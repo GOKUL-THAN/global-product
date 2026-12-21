@@ -68,10 +68,15 @@ const counsellingProcesses = [
 ];
 
 export default async function CollegeGuidePage() {
-  const rows = await prisma.institution.findMany({
-    where: { isActive: true },
-    orderBy: { name: 'asc' },
-  });
+  let rows: Awaited<ReturnType<typeof prisma.institution.findMany>> = [];
+  try {
+    rows = await prisma.institution.findMany({
+      where: { isActive: true },
+      orderBy: { name: 'asc' },
+    });
+  } catch {
+    rows = [];
+  }
 
   const institutions = rows.map((r) => ({
     id: r.id,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Phone, Mail, CheckCircle2, Plus, Search, ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react';
 import { enquirySourceLabel, ENQUIRY_STATUSES, ENQUIRY_STATUS_STYLES } from '@/lib/enquiry-status';
 import { classifyEnquiry, ENQUIRY_CLASSIFICATIONS, type EnquiryClassification } from '@/lib/enquiry-classification';
@@ -52,7 +52,7 @@ export default function AdminEnquiriesPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
-  const load = async () => {
+  const load = useCallback(async () => {
     const params = new URLSearchParams({ page: String(page), ...(status ? { status } : {}), ...(query.trim() ? { q: query.trim() } : {}) });
     const res = await fetch(`/api/admin/admissions?${params}`).catch(() => null);
     setLoading(false);
@@ -67,14 +67,14 @@ export default function AdminEnquiriesPage() {
       setBatches(data.batches || []);
       setIsSuperAdmin(data.userRole === 'SUPER_ADMIN');
     }
-  };
+  }, [page, status, query]);
 
   // Reload on filter changes (typing is debounced) and every minute for new enquiries.
   useEffect(() => {
     const wait = setTimeout(load, 300);
     const refresh = setInterval(load, 60_000);
     return () => { clearTimeout(wait); clearInterval(refresh); };
-  }, [page, status, query]);
+  }, [load]);
 
   const updateStatus = async (id: string, status: string) => {
     await fetch(`/api/admin/enquiries/${id}`, {

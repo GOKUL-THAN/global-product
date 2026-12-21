@@ -29,7 +29,10 @@ async function getExam(slug: string): Promise<ExamDetail | null> {
     });
     // Serialise dates to strings to keep the same shape the API returned.
     return exam ? (JSON.parse(JSON.stringify(exam)) as ExamDetail) : null;
-  } catch { return null; }
+  } catch (err) {
+    console.error('[entrance-exams] getExam failed for slug', slug, err);
+    return null;
+  }
 }
 
 function formatDate(dateStr: string | null): string {
