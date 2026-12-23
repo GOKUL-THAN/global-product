@@ -1,0 +1,2 @@
+import { PublicForm } from '../public-card';
+export default function P() { return <PublicForm title="Join your organization" endpoint="/auth/invitations/accept" needsToken submit="Accept invitation" done="Invitation accepted. You can now sign in." intro="New to Global Minds? Set your name and password. Already have an account? Leave both blank." fields={[{ name: 'fullName', label: 'Full name', required: false }, { name: 'password', label: 'Password', type: 'password', min: 10, required: false }]} />; }

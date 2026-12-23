@@ -1,0 +1,23 @@
+{
+  "name": "global-minds-suite",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @gm/api",
+    "dev:web": "npm run dev --workspace @gm/web",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspace @gm/api",
+    "lint": "npm run lint --workspaces --if-present",
+    "db:start": "node scripts/dev-postgres.mjs",
+    "db:migrate": "npm run db:migrate --workspace @gm/api",
+    "db:seed": "npm run db:seed --workspace @gm/api",
+    "test:e2e": "node scripts/e2e.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

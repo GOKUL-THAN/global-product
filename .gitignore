@@ -1,0 +1,22 @@
+node_modules
+dist
+.next
+.data
+.env
+coverage
+
+test-results
+playwright-report
+
+.env.local
+*.tsbuildinfo
+dist-e2e
+.next-e2e
+
+backups
+infrastructure/certs
+
+
+# Meeting recordings (private, too large for GitHub)
+AQUA requirement call/
+*.mp4

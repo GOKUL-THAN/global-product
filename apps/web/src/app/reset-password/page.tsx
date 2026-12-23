@@ -1,0 +1,2 @@
+import { PublicForm } from '../public-card';
+export default function P() { return <PublicForm title="Choose a new password" endpoint="/auth/reset-password" needsToken submit="Reset password" done="Password updated. You can now sign in with your new password." fields={[{ name: 'password', label: 'New password', type: 'password', min: 10 }, { name: 'confirmPassword', label: 'Confirm password', type: 'password', min: 10 }]} />; }

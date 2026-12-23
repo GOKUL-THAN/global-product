@@ -1,0 +1,272 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from '../common/audit.service';
+import type { AuthUser } from '../common/auth.types';
+import { LedgerService, Tx } from './ledger.service';
+import { computeTotals } from './gst';
+import { STATE_RE } from './coa';
+import * as d from './books.dto';
+import { BooksExtraService } from './notes.service';
+
+const day = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00.000Z`);
+type Kind = 'invoice' | 'bill';
+
+@Injectable()
+export class BooksService {
+  constructor(private prisma: PrismaService, private ledger: LedgerService, private audit: AuditService, private extra: BooksExtraService) {}
+
+  // ───────── helpers ─────────
+  private async orgState(orgId: string) {
+    const o = await this.prisma.organization.findUniqueOrThrow({ where: { id: orgId } });
+    const s = o.stateCode ?? o.gstin?.slice(0, 2);
+    if (!s || !STATE_RE.test(s)) throw new BadRequestException('Set your organization GSTIN or state code (Admin → Organization) before creating tax documents');
+    return s;
+  }
+  private async party(orgId: string, id: string, kind: 'CUSTOMER' | 'VENDOR') {
+    const p = await this.prisma.booksParty.findFirst({ where: { id, organizationId: orgId, kind, deletedAt: null } });
+    if (!p) throw new BadRequestException(`${kind.toLowerCase()} not found`);
+    return p;
+  }
+  private async prepare(u: AuthUser, partyId: string, kind: 'CUSTOMER' | 'VENDOR', pos: string | undefined, lines: d.LineDto[], issue: string, due: string) {
+    await this.ledger.ensureChart(u.organizationId);
+    if (day(due) < day(issue)) throw new BadRequestException('dueDate cannot be before issueDate');
+    const party = await this.party(u.organizationId, partyId, kind);
+    const org = await this.orgState(u.organizationId);
+    const placeOfSupply = pos ?? party.stateCode ?? org;
+    if (!STATE_RE.test(placeOfSupply)) throw new BadRequestException('Invalid place of supply state code');
+    // Customers: tax split depends on place of supply. Vendors: on the vendor's supply location, i.e. its state.
+    const t = computeTotals(lines, placeOfSupply === org);
+    return { party, placeOfSupply, t };
+  }
+  private lineRows(t: ReturnType<typeof computeTotals>) {
+    return t.lines.map((l) => ({ description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: BigInt(l.ratePaise), gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise }));
+  }
+  private async log(u: AuthUser, action: string, entityId?: string, metadata?: any) {
+    await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: `books.${action}`, entity: 'books', entityId, metadata });
+  }
+
+  // ───────── accounts ─────────
+  async accounts(u: AuthUser) {
+    await this.ledger.ensureChart(u.organizationId);
+    return this.prisma.booksAccount.findMany({ where: { organizationId: u.organizationId }, orderBy: { code: 'asc' } });
+  }
+  async createAccount(u: AuthUser, b: d.AccountDto) {
+    await this.ledger.ensureChart(u.organizationId);
+    try { const a = await this.prisma.booksAccount.create({ data: { ...b, organizationId: u.organizationId } }); await this.log(u, 'account.created', a.id); return a; }
+    catch (e: any) { if (e.code === 'P2002') throw new ConflictException('Account code already exists'); throw e; }
+  }
+  async patchAccount(u: AuthUser, id: string, b: d.AccountPatchDto) {
+    const a = await this.prisma.booksAccount.findFirst({ where: { id, organizationId: u.organizationId } });
+    if (!a) throw new NotFoundException('Account not found');
+    if (b.active === 'false' && a.systemKey) throw new BadRequestException('System accounts cannot be deactivated');
+    return this.prisma.booksAccount.update({ where: { id }, data: { name: b.name, isActive: b.active === undefined ? undefined : b.active === 'true' } });
+  }
+
+  // ───────── parties ─────────
+  async listParties(u: AuthUser, q: d.ListQ) {
+    const page = q.page ?? 1, pageSize = q.pageSize ?? 20;
+    const where: any = { organizationId: u.organizationId, deletedAt: null };
+    if (q.kind) where.kind = q.kind;
+    if (q.q) where.OR = [{ name: { contains: q.q, mode: 'insensitive' } }, { email: { contains: q.q, mode: 'insensitive' } }, { gstin: { contains: q.q, mode: 'insensitive' } }];
+    const [total, items] = await Promise.all([this.prisma.booksParty.count({ where }), this.prisma.booksParty.findMany({ where, orderBy: { name: 'asc' }, skip: (page - 1) * pageSize, take: pageSize })]);
+    return { total, page, pageSize, items };
+  }
+  async createParty(u: AuthUser, b: d.PartyDto) {
+    const stateCode = b.stateCode ?? b.gstin?.slice(0, 2);
+    if (stateCode && !STATE_RE.test(stateCode)) throw new BadRequestException('Invalid state code');
+    if (b.gstin && b.stateCode && b.gstin.slice(0, 2) !== b.stateCode) throw new BadRequestException('GSTIN state does not match stateCode');
+    const p = await this.prisma.booksParty.create({ data: { ...b, stateCode, organizationId: u.organizationId } });
+    await this.log(u, 'party.created', p.id); return p;
+  }
+  async patchParty(u: AuthUser, id: string, b: d.PartyPatchDto) {
+    const p = await this.prisma.booksParty.findFirst({ where: { id, organizationId: u.organizationId, deletedAt: null } });
+    if (!p) throw new NotFoundException('Party not found');
+    const data: any = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined));
+    if (data.gstin && !data.stateCode) data.stateCode = data.gstin.slice(0, 2);
+    const gstin = data.gstin === undefined ? p.gstin : data.gstin, state = data.stateCode === undefined ? p.stateCode : data.stateCode;
+    if (gstin && state && gstin.slice(0, 2) !== state) throw new BadRequestException('GSTIN state does not match stateCode');
+    if (data.name === null) throw new BadRequestException('name is required');
+    if (data.stateCode && !STATE_RE.test(data.stateCode)) throw new BadRequestException('Invalid state code');
+    return this.prisma.booksParty.update({ where: { id }, data });
+  }
+  async deleteParty(u: AuthUser, id: string) {
+    const p = await this.prisma.booksParty.findFirst({ where: { id, organizationId: u.organizationId, deletedAt: null }, include: { _count: { select: { invoices: true, bills: true } } } });
+    if (!p) throw new NotFoundException('Party not found');
+    if (p._count.invoices + p._count.bills > 0) throw new ConflictException('Party has documents and cannot be deleted');
+    await this.prisma.booksParty.update({ where: { id }, data: { deletedAt: new Date() } });
+    return { deleted: true };
+  }
+
+  // ───────── invoices & bills (shared) ─────────
+  private model(k: Kind): any { return k === 'invoice' ? this.prisma.booksInvoice : this.prisma.booksBill; }
+  private lineModel(tx: Tx, k: Kind): any { return k === 'invoice' ? tx.booksInvoiceLine : tx.booksBillLine; }
+  private fk(k: Kind) { return k === 'invoice' ? 'invoiceId' : 'billId'; }
+
+  async listDocs(u: AuthUser, k: Kind, q: d.ListQ) {
+    const page = q.page ?? 1, pageSize = q.pageSize ?? 20; const pf = k === 'invoice' ? 'customerId' : 'vendorId';
+    const where: any = { organizationId: u.organizationId };
+    if (q.status) where.status = q.status; if (q.partyId) where[pf] = q.partyId;
+    if (q.q) where.OR = [{ number: { contains: q.q, mode: 'insensitive' } }, { [k === 'invoice' ? 'customer' : 'vendor']: { name: { contains: q.q, mode: 'insensitive' } } }];
+    const [total, items] = await Promise.all([this.model(k).count({ where }), this.model(k).findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * pageSize, take: pageSize, include: { [k === 'invoice' ? 'customer' : 'vendor']: { select: { id: true, name: true } } } })]);
+    return { total, page, pageSize, items };
+  }
+  async getDoc(u: AuthUser, k: Kind, id: string) {
+    const doc = await this.model(k).findFirst({ where: { id, organizationId: u.organizationId }, include: { lines: true, payments: true, [k === 'invoice' ? 'customer' : 'vendor']: true } });
+    if (!doc) throw new NotFoundException(`${k} not found`);
+    return doc;
+  }
+  async createInvoice(u: AuthUser, b: d.InvoiceDto) {
+    const { placeOfSupply, t } = await this.prepare(u, b.customerId, 'CUSTOMER', b.placeOfSupply, b.lines, b.issueDate, b.dueDate);
+    const inv = await this.prisma.booksInvoice.create({ data: { organizationId: u.organizationId, customerId: b.customerId, issueDate: day(b.issueDate), dueDate: day(b.dueDate), placeOfSupply, notes: b.notes,
+      subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, totalPaise: t.total, lines: { create: this.lineRows(t) } }, include: { lines: true } });
+    await this.log(u, 'invoice.created', inv.id); return inv;
+  }
+  async createBill(u: AuthUser, b: d.BillDto) {
+    const acct = await this.prisma.booksAccount.findFirst({ where: { id: b.expenseAccountId, organizationId: u.organizationId, type: { in: ['EXPENSE', 'ASSET'] }, isActive: true } });
+    if (!acct) throw new BadRequestException('expenseAccountId must be an active expense or asset account');
+    const { placeOfSupply, t } = await this.prepare(u, b.vendorId, 'VENDOR', b.placeOfSupply, b.lines, b.issueDate, b.dueDate);
+    const bill = await this.prisma.booksBill.create({ data: { organizationId: u.organizationId, vendorId: b.vendorId, vendorRef: b.vendorRef, expenseAccountId: b.expenseAccountId, issueDate: day(b.issueDate), dueDate: day(b.dueDate), placeOfSupply, notes: b.notes,
+      subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, totalPaise: t.total, lines: { create: this.lineRows(t) } }, include: { lines: true } });
+    await this.log(u, 'bill.created', bill.id); return bill;
+  }
+  async updateDraft(u: AuthUser, k: Kind, id: string, b: any) {
+    const cur = await this.model(k).findFirst({ where: { id, organizationId: u.organizationId } });
+    if (!cur) throw new NotFoundException(`${k} not found`);
+    if (cur.status !== 'DRAFT') throw new ConflictException('Only drafts can be edited');
+    if (k === 'bill' && cur.purchaseOrderId && b.lines) throw new ConflictException('Lines of a bill raised from a purchase order cannot be edited — delete the draft and bill again');
+    const pf = k === 'invoice' ? 'customerId' : 'vendorId';
+    const lines = b.lines ?? (await this.lineModel(this.prisma as any, k).findMany({ where: { [this.fk(k)]: id } })).map((l: any) => ({ description: l.description, hsn: l.hsn ?? undefined, quantity: Number(l.quantity), ratePaise: Number(l.ratePaise), gstRate: l.gstRate }));
+    const issue = b.issueDate ?? cur.issueDate.toISOString(); const due = b.dueDate ?? cur.dueDate.toISOString();
+    const { placeOfSupply, t } = await this.prepare(u, b[pf] ?? cur[pf], k === 'invoice' ? 'CUSTOMER' : 'VENDOR', b.placeOfSupply ?? (b[pf] ? undefined : cur.placeOfSupply), lines, issue, due);
+    const row = await this.prisma.$transaction(async (tx) => {
+      if (b.lines) { await this.lineModel(tx, k).deleteMany({ where: { [this.fk(k)]: id } }); }
+      return (tx as any)[k === 'invoice' ? 'booksInvoice' : 'booksBill'].update({ where: { id }, include: { lines: true }, data: { [pf]: b[pf], issueDate: b.issueDate ? day(b.issueDate) : undefined, dueDate: b.dueDate ? day(b.dueDate) : undefined, notes: b.notes, placeOfSupply,
+        subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, totalPaise: t.total, ...(b.lines ? { lines: { create: this.lineRows(t) } } : {}) } });
+    });
+    await this.log(u, `${k}.updated`, id); return row;
+  }
+  async deleteDraft(u: AuthUser, k: Kind, id: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const cur = await (tx as any)[k === 'invoice' ? 'booksInvoice' : 'booksBill'].findFirst({ where: { id, organizationId: u.organizationId, status: 'DRAFT' } });
+      if (!cur) throw new ConflictException('Only existing drafts can be deleted');
+      if (k === 'bill' && cur.purchaseOrderId) await this.extra.releasePoQty(tx, id);
+      await (tx as any)[k === 'invoice' ? 'booksInvoice' : 'booksBill'].delete({ where: { id } });
+    });
+    await this.log(u, `${k}.deleted`, id); return { deleted: true };
+  }
+
+  async prepareLedger(organizationId: string) { await this.ledger.ensureChart(organizationId); }
+
+  /** Issue an invoice / approve a bill: assigns the gapless number and posts the journal entry atomically. */
+  async finalize(u: AuthUser, k: Kind, id: string) {
+    await this.ledger.ensureChart(u.organizationId);
+    const doc = await this.prisma.$transaction((tx) => this.issueTx(tx, u.organizationId, k, id, u.id));
+    await this.log(u, `${k}.issued`, id, { number: doc.number }); return doc;
+  }
+  /** The issue step inside the caller's transaction. Call prepareLedger first. */
+  async issueTx(tx: any, org: string, k: Kind, id: string, userId?: string): Promise<any> {
+    const claimed = await (tx as any)[k === 'invoice' ? 'booksInvoice' : 'booksBill'].updateMany({ where: { id, organizationId: org, status: 'DRAFT' }, data: { status: k === 'invoice' ? 'SENT' : 'OPEN' } });
+    if (!claimed.count) throw new ConflictException('Only existing drafts can be issued');
+    const doc = await (tx as any)[k === 'invoice' ? 'booksInvoice' : 'booksBill'].findUniqueOrThrow({ where: { id } });
+    if (doc.totalPaise <= 0n) throw new BadRequestException('Total must be greater than zero');
+    const number = await this.ledger.nextNumber(tx, org, k.toUpperCase(), k === 'invoice' ? 'INV' : 'BILL');
+    const L = (key: string) => this.ledger.sys(tx, org, key);
+    const lines = k === 'invoice' ? [
+      { accountId: await L('AR'), debit: doc.totalPaise, partyId: doc.customerId },
+      { accountId: await L('SALES'), credit: doc.subtotalPaise },
+      { accountId: await L('GST_OUT_CGST'), credit: doc.cgstPaise }, { accountId: await L('GST_OUT_SGST'), credit: doc.sgstPaise }, { accountId: await L('GST_OUT_IGST'), credit: doc.igstPaise },
+    ] : [
+      { accountId: doc.expenseAccountId, debit: doc.subtotalPaise },
+      { accountId: await L('GST_IN_CGST'), debit: doc.cgstPaise }, { accountId: await L('GST_IN_SGST'), debit: doc.sgstPaise }, { accountId: await L('GST_IN_IGST'), debit: doc.igstPaise },
+      { accountId: await L('AP'), credit: doc.totalPaise, partyId: doc.vendorId },
+    ];
+    const je = await this.ledger.post(tx, org, { date: doc.issueDate, memo: `${k === 'invoice' ? 'Invoice' : 'Bill'} ${number}`, source: k.toUpperCase(), sourceId: id, userId, lines });
+    return (tx as any)[k === 'invoice' ? 'booksInvoice' : 'booksBill'].update({ where: { id }, data: { number, journalEntryId: je.id } });
+  }
+  async voidDoc(u: AuthUser, k: Kind, id: string) {
+    const doc = await this.prisma.$transaction(async (tx) => {
+      const cur = await (tx as any)[k === 'invoice' ? 'booksInvoice' : 'booksBill'].findFirst({ where: { id, organizationId: u.organizationId } });
+      if (!cur) throw new NotFoundException(`${k} not found`);
+      if (cur.status === 'DRAFT') throw new ConflictException('Delete drafts instead of voiding them');
+      if (cur.status === 'VOID') throw new ConflictException('Already void');
+      if (cur.paidPaise > 0n) throw new ConflictException('Document has payments; it cannot be voided');
+      if (cur.creditedPaise > 0n) throw new ConflictException('Document has credit/debit notes; void those first');
+      await this.ledger.reverse(tx, u.organizationId, cur.journalEntryId, u.id, `Void ${cur.number}`);
+      if (k === 'bill' && cur.purchaseOrderId) await this.extra.releasePoQty(tx, id);
+      return (tx as any)[k === 'invoice' ? 'booksInvoice' : 'booksBill'].update({ where: { id }, data: { status: 'VOID' } });
+    });
+    await this.log(u, `${k}.voided`, id); return doc;
+  }
+
+  // ───────── payments ─────────
+  async listPayments(u: AuthUser, q: d.ListQ) {
+    const page = q.page ?? 1, pageSize = q.pageSize ?? 20; const where = { organizationId: u.organizationId };
+    const [total, items] = await Promise.all([this.prisma.booksPayment.count({ where }), this.prisma.booksPayment.findMany({ where, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], skip: (page - 1) * pageSize, take: pageSize, include: { invoice: { select: { number: true, customer: { select: { name: true } } } }, bill: { select: { number: true, vendor: { select: { name: true } } } } } })]);
+    return { total, page, pageSize, items };
+  }
+  async recordPayment(u: AuthUser, b: d.PaymentDto) {
+    await this.ledger.ensureChart(u.organizationId);
+    const acct = await this.prisma.booksAccount.findFirst({ where: { id: b.accountId, organizationId: u.organizationId, type: 'ASSET', isActive: true, OR: [{ systemKey: null }, { systemKey: { in: ['BANK', 'CASH'] } }] } });
+    if (!acct) throw new BadRequestException('accountId must be an active bank or cash account');
+    const recv = b.kind === 'RECEIVED'; const table = recv ? 'books_invoices' : 'books_bills';
+    const pay = await this.prisma.$transaction(async (tx) => {
+      const doc = await (tx as any)[recv ? 'booksInvoice' : 'booksBill'].findFirst({ where: { id: b.documentId, organizationId: u.organizationId } });
+      if (!doc) throw new NotFoundException(recv ? 'invoice not found' : 'bill not found');
+      const amt = BigInt(b.amountPaise);
+      // Atomic guard: cannot overpay, cannot pay drafts/void, safe under concurrent requests.
+      const open = recv ? ['SENT', 'PARTIAL'] : ['OPEN', 'PARTIAL'];
+      const n = await tx.$executeRawUnsafe(
+        `UPDATE ${table} SET "paidPaise" = "paidPaise" + $1, status = CASE WHEN "paidPaise" + "creditedPaise" + $1 = "totalPaise" THEN 'PAID' ELSE 'PARTIAL' END, "updatedAt" = now()
+         WHERE id = $2::uuid AND "organizationId" = $3::uuid AND status = ANY($4) AND "totalPaise" - "paidPaise" - "creditedPaise" >= $1`, amt, b.documentId, u.organizationId, open);
+      if (!n) throw new ConflictException(`Payment exceeds the outstanding amount, or the ${recv ? 'invoice' : 'bill'} is not open`);
+      const L = (key: string) => this.ledger.sys(tx, u.organizationId, key);
+      const partyId = recv ? doc.customerId : doc.vendorId;
+      const je = await this.ledger.post(tx, u.organizationId, { date: day(b.date), memo: `Payment ${recv ? 'received for' : 'made for'} ${doc.number}`, source: 'PAYMENT', sourceId: doc.id, userId: u.id,
+        lines: recv ? [{ accountId: b.accountId, debit: amt }, { accountId: await L('AR'), credit: amt, partyId }] : [{ accountId: await L('AP'), debit: amt, partyId }, { accountId: b.accountId, credit: amt }] });
+      return tx.booksPayment.create({ data: { organizationId: u.organizationId, kind: b.kind, invoiceId: recv ? doc.id : undefined, billId: recv ? undefined : doc.id, amountPaise: amt, date: day(b.date), method: b.method ?? 'BANK', reference: b.reference, accountId: b.accountId, journalEntryId: je.id } });
+    });
+    await this.log(u, 'payment.recorded', pay.id, { kind: b.kind, amountPaise: b.amountPaise }); return pay;
+  }
+
+  // ───────── expenses & manual journal ─────────
+  async createExpense(u: AuthUser, b: d.ExpenseDto) {
+    await this.ledger.ensureChart(u.organizationId);
+    const [exp, from] = await Promise.all([
+      this.prisma.booksAccount.findFirst({ where: { id: b.expenseAccountId, organizationId: u.organizationId, type: 'EXPENSE', isActive: true } }),
+      this.prisma.booksAccount.findFirst({ where: { id: b.paidFromId, organizationId: u.organizationId, type: 'ASSET', isActive: true, OR: [{ systemKey: null }, { systemKey: { in: ['BANK', 'CASH'] } }] } }),
+    ]);
+    if (!exp) throw new BadRequestException('expenseAccountId must be an active expense account');
+    if (!from) throw new BadRequestException('paidFromId must be an active bank or cash account');
+    if (b.vendorId) await this.party(u.organizationId, b.vendorId, 'VENDOR');
+    const row = await this.prisma.$transaction(async (tx) => {
+      const amt = BigInt(b.amountPaise);
+      const je = await this.ledger.post(tx, u.organizationId, { date: day(b.date), memo: b.description, source: 'EXPENSE', userId: u.id, lines: [{ accountId: exp.id, debit: amt, partyId: b.vendorId }, { accountId: from.id, credit: amt }] });
+      return tx.booksExpense.create({ data: { organizationId: u.organizationId, date: day(b.date), expenseAccountId: exp.id, paidFromId: from.id, amountPaise: amt, description: b.description, vendorId: b.vendorId, journalEntryId: je.id } });
+    });
+    await this.log(u, 'expense.created', row.id); return row;
+  }
+  async listExpenses(u: AuthUser, q: d.ListQ) {
+    const page = q.page ?? 1, pageSize = q.pageSize ?? 20; const where = { organizationId: u.organizationId };
+    const [total, items] = await Promise.all([this.prisma.booksExpense.count({ where }), this.prisma.booksExpense.findMany({ where, orderBy: { date: 'desc' }, skip: (page - 1) * pageSize, take: pageSize })]);
+    return { total, page, pageSize, items };
+  }
+  async manualJournal(u: AuthUser, b: d.JournalDto) {
+    await this.ledger.ensureChart(u.organizationId);
+    const je = await this.prisma.$transaction((tx) => this.ledger.post(tx, u.organizationId, { date: day(b.date), memo: b.memo, source: 'MANUAL', userId: u.id, lines: b.lines.map((l) => ({ accountId: l.accountId, debit: BigInt(l.debitPaise ?? 0), credit: BigInt(l.creditPaise ?? 0), description: l.description })) }));
+    await this.log(u, 'journal.posted', je.id); return je;
+  }
+  async reverseJournal(u: AuthUser, id: string) {
+    const je = await this.prisma.$transaction(async (tx) => {
+      const e = await tx.booksJournalEntry.findFirst({ where: { id, organizationId: u.organizationId } });
+      if (!e) throw new NotFoundException('Entry not found');
+      if (e.source !== 'MANUAL') throw new BadRequestException('Only manual entries can be reversed here; void the source document instead');
+      return this.ledger.reverse(tx, u.organizationId, id, u.id, `Reversal of ${e.number}`);
+    });
+    await this.log(u, 'journal.reversed', id); return je;
+  }
+  async listJournal(u: AuthUser, q: d.ListQ) {
+    const page = q.page ?? 1, pageSize = q.pageSize ?? 20; const where = { organizationId: u.organizationId };
+    const [total, items] = await Promise.all([this.prisma.booksJournalEntry.count({ where }), this.prisma.booksJournalEntry.findMany({ where, orderBy: [{ date: 'desc' }, { number: 'desc' }], skip: (page - 1) * pageSize, take: pageSize, include: { lines: { include: { account: { select: { code: true, name: true } } } } } })]);
+    return { total, page, pageSize, items };
+  }
+}

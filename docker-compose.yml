@@ -1,0 +1,18 @@
+# NOT YET VERIFIED: Docker is not installed on the development machine. Use `npm run db:start` for local Postgres.
+services:
+  postgres:
+    image: postgres:17
+    environment: { POSTGRES_USER: gm, POSTGRES_PASSWORD: gm_local_dev, POSTGRES_DB: globalminds }
+    ports: ["54329:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U gm -d globalminds"], interval: 5s, retries: 10 }
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment: { MINIO_ROOT_USER: gm_minio, MINIO_ROOT_PASSWORD: gm_minio_local_dev }
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+volumes: { pgdata: {}, miniodata: {} }

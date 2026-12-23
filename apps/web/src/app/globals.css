@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+body { @apply bg-slate-50 text-slate-900 antialiased; }
+html.dark body { @apply bg-slate-950 text-slate-100; }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff !important; color: #000 !important; }
+}
+
+html.dark { color-scheme: dark; }
+html.dark :is(.bg-white) { background-color: #0f172a; }
+html.dark :is(.bg-slate-50, .bg-slate-100, .hover\:bg-slate-50:hover, .hover\:bg-slate-100:hover) { background-color: #1e293b; }
+html.dark :is(.bg-indigo-50) { background-color: #1e1b4b; }
+html.dark :is(.bg-amber-50) { background-color: #422006; }
+html.dark :is(.bg-green-50) { background-color: #052e16; }
+html.dark :is(.text-slate-900, .text-slate-800, .text-slate-700) { color: #e2e8f0; }
+html.dark :is(.text-slate-600, .text-slate-500) { color: #94a3b8; }
+html.dark :is(.text-indigo-600, .text-indigo-700) { color: #a5b4fc; }
+html.dark :is(.text-amber-900, .text-amber-800, .text-amber-700) { color: #fcd34d; }
+html.dark :is(.text-green-800, .text-green-700) { color: #86efac; }
+html.dark :is(.text-red-600) { color: #fca5a5; }
+html.dark :is(.ring-slate-200, .ring-slate-300) { --tw-ring-color: #334155; }
+html.dark :is(.border-slate-200, .border-slate-300, .border, .border-t, .border-b, .border-r, .divide-y > *) { border-color: #334155; }
+html.dark :is(input, select, textarea):not([type='checkbox'], [type='radio']) { background-color: #0f172a; color: #e2e8f0; }

@@ -1,0 +1,32 @@
+// Default chart of accounts (Indian SME). `systemKey` accounts are used by automatic postings.
+export const DEFAULT_COA: { code: string; name: string; type: string; systemKey?: string }[] = [
+  { code: '1000', name: 'Cash in Hand', type: 'ASSET', systemKey: 'CASH' },
+  { code: '1010', name: 'Bank Account', type: 'ASSET', systemKey: 'BANK' },
+  { code: '1100', name: 'Accounts Receivable', type: 'ASSET', systemKey: 'AR' },
+  { code: '1300', name: 'Inventory', type: 'ASSET', systemKey: 'INVENTORY' },
+  { code: '1200', name: 'GST Input Credit – CGST', type: 'ASSET', systemKey: 'GST_IN_CGST' },
+  { code: '1210', name: 'GST Input Credit – SGST', type: 'ASSET', systemKey: 'GST_IN_SGST' },
+  { code: '1220', name: 'GST Input Credit – IGST', type: 'ASSET', systemKey: 'GST_IN_IGST' },
+  { code: '2000', name: 'Accounts Payable', type: 'LIABILITY', systemKey: 'AP' },
+  { code: '2100', name: 'GST Output – CGST', type: 'LIABILITY', systemKey: 'GST_OUT_CGST' },
+  { code: '2110', name: 'GST Output – SGST', type: 'LIABILITY', systemKey: 'GST_OUT_SGST' },
+  { code: '2120', name: 'GST Output – IGST', type: 'LIABILITY', systemKey: 'GST_OUT_IGST' },
+  { code: '2050', name: 'Goods Received Not Billed', type: 'LIABILITY', systemKey: 'GRNI' },
+  { code: '2200', name: 'TDS Payable', type: 'LIABILITY' },
+  { code: '2300', name: 'Salaries Payable', type: 'LIABILITY', systemKey: 'SALARY_PAY' },
+  { code: '2310', name: 'Employee Reimbursements Payable', type: 'LIABILITY', systemKey: 'EMP_PAY' },
+  { code: '2320', name: 'Payroll Deductions Payable', type: 'LIABILITY', systemKey: 'PAY_DEDUCT' },
+  { code: '3000', name: "Owner's Equity", type: 'EQUITY' },
+  { code: '4000', name: 'Sales', type: 'INCOME', systemKey: 'SALES' },
+  { code: '4100', name: 'Other Income', type: 'INCOME' },
+  { code: '5000', name: 'Cost of Goods Sold', type: 'EXPENSE', systemKey: 'COGS' },
+  { code: '5100', name: 'Rent', type: 'EXPENSE' },
+  { code: '5200', name: 'Salaries & Wages', type: 'EXPENSE' },
+  { code: '5250', name: 'Payroll Expense', type: 'EXPENSE', systemKey: 'SALARY_EXP' },
+  { code: '5300', name: 'Utilities', type: 'EXPENSE' },
+  { code: '5400', name: 'Inventory Adjustments', type: 'EXPENSE', systemKey: 'INV_ADJ' },
+  { code: '5500', name: 'Employee Expense Claims', type: 'EXPENSE', systemKey: 'CLAIM_EXP' },
+  { code: '5900', name: 'Other Expenses', type: 'EXPENSE' },
+];
+export const GST_RATES = [0, 5, 12, 18, 28] as const;
+export const STATE_RE = /^(0[1-9]|[12][0-9]|3[0-8]|97|99)$/;

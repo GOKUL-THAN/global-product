@@ -1,0 +1,23 @@
+'use client';
+import { useState } from 'react';
+import Link from 'next/link';
+import { api } from '@/lib/api';
+import { btn, DataTable, inr, inputCls, useList } from '@/components/ui';
+import { useMe } from '@/lib/me';
+
+const INV = false;
+export default function List() {
+  const canWrite = useMe().permissions.includes('books.write');
+  const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [page, setPage] = useState(1);
+  const { data, error } = useList(() => api(`/books/bills?page=${page}&pageSize=15&q=${encodeURIComponent(q)}&status=${status}`), [q, status, page]);
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">{INV ? 'Invoices' : 'Bills'}</h1>{canWrite && <Link href="/books/bills/new" className={btn}>{INV ? 'New invoice' : 'New bill'}</Link>}</div>
+      <div className="flex gap-2"><input aria-label="Search" placeholder="Search number or name" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
+        <select aria-label="Status filter" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={inputCls + ' max-w-[10rem]'}><option value="">All statuses</option>{(INV ? ['DRAFT', 'SENT', 'PARTIAL', 'PAID', 'CREDITED', 'VOID'] : ['DRAFT', 'OPEN', 'PARTIAL', 'PAID', 'VOID']).map((s) => <option key={s}>{s}</option>)}</select></div>
+      <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage}
+        columns={[{ header: 'Number', cell: (r: any) => <Link className="text-indigo-600" href={`/books/bills/${r.id}`}>{r.number ?? '(draft)'}</Link> }, { header: INV ? 'Customer' : 'Vendor', cell: (r: any) => (INV ? r.customer : r.vendor).name },
+          { header: 'Issued', cell: (r: any) => r.issueDate.slice(0, 10) }, { header: 'Due', cell: (r: any) => r.dueDate.slice(0, 10) }, { header: 'Total', cell: (r: any) => inr(r.totalPaise) }, { header: 'Balance', cell: (r: any) => inr(r.totalPaise - r.paidPaise - r.creditedPaise) }, { header: 'Status', cell: (r: any) => r.status }]} />
+    </div>
+  );
+}

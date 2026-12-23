@@ -1,0 +1,26 @@
+# NOT YET RUN: the repository has no remote.
+name: ci
+on: [push, pull_request]
+jobs:
+  api-and-web:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: gm, POSTGRES_PASSWORD: gm_ci_only, POSTGRES_DB: globalminds }
+        ports: ["54329:5432"]
+        options: --health-cmd "pg_isready -U gm" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://gm:gm_ci_only@localhost:54329/globalminds
+      JWT_ACCESS_SECRET: ci-only-access-secret-not-used-anywhere-else
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-not-used-anywhere-else
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx prisma generate
+        working-directory: apps/api
+      - run: npm run lint --workspace @gm/api
+      - run: npm test
+      - run: npm run build
