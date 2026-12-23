@@ -11,7 +11,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
-    "db:seed": "ts-node prisma/seed.ts"
+    "db:seed": "ts-node prisma/seed.ts",
+    "vercel-build": "prisma generate && DATABASE_URL=\"${DIRECT_URL:-$DATABASE_URL}\" prisma migrate deploy && nest build"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
@@ -26,6 +27,7 @@
     "@nestjs/throttler": "^6.0.0",
     "@node-rs/argon2": "^2.0.0",
     "@prisma/client": "^6.19.0",
+    "@vercel/functions": "^4.0.7",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "cookie-parser": "^1.4.7",

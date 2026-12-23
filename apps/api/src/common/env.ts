@@ -1,6 +1,6 @@
 export interface Env {
   accessSecret: string; refreshSecret: string; accessTtl: number; refreshTtlDays: number;
-  webOrigin: string; isProd: boolean; throttleLimit: number;
+  webOrigin: string; isProd: boolean; throttleLimit: number; cookiePath: string;
 }
 export function loadEnv(): Env {
   const e = process.env;
@@ -16,5 +16,6 @@ export function loadEnv(): Env {
     webOrigin: e.WEB_ORIGIN ?? 'http://localhost:3000',
     isProd: e.NODE_ENV === 'production',
     throttleLimit: Number(e.THROTTLE_LIMIT ?? 100),
+    cookiePath: e.COOKIE_PATH ?? '/auth', // '/api/auth' when the web app proxies the API under /api
   };
 }

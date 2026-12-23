@@ -70,6 +70,7 @@ import { DeskExtrasController, DeskExtrasService, PublicCsatController } from '.
 import { StockTakeController, StockTakeService } from './inventory/stocktake';
 import { BooksPlanningController, BooksPlanningService } from './books/planning';
 
+import { CronController } from './platform/cron';
 import { FileLinkController, PublicLinkController, QuoteLinkController, ShareLinkService } from './public/share-links';
 
 @Controller()
@@ -86,7 +87,7 @@ if (process.env.ENABLE_TEST_MAILBOX === 'true' && process.env.NODE_ENV === 'prod
     PrismaModule, CommonModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: Number(process.env.THROTTLE_LIMIT ?? 100) }]),
   ],
-  controllers: [HealthController, QuoteLinkController, FileLinkController, PublicLinkController, DeskExtrasController, PublicCsatController, WebhookController, UnsubscribeController, PublicPortalsController, SearchController, MailboxController, AiController, CreatorController, CommerceController, PublicShopController, BillingController, FlowController, ExpenseController, RecruitController, FormsController, PublicFormsController, NotificationsController, AuthController, AdminController, CrmController, BooksController, StockTakeController, InventoryController, BooksPlanningController, PlanningController, ProjectsController, PeopleController, DeskController, AnalyticsController, CampaignsController, WorkDriveController, SignController, SignPublicController, IntegrationController, ...(process.env.ENABLE_TEST_MAILBOX === 'true' ? [TestMailboxController] : [])],
+  controllers: [HealthController, CronController, QuoteLinkController, FileLinkController, PublicLinkController, DeskExtrasController, PublicCsatController, WebhookController, UnsubscribeController, PublicPortalsController, SearchController, MailboxController, AiController, CreatorController, CommerceController, PublicShopController, BillingController, FlowController, ExpenseController, RecruitController, FormsController, PublicFormsController, NotificationsController, AuthController, AdminController, CrmController, BooksController, StockTakeController, InventoryController, BooksPlanningController, PlanningController, ProjectsController, PeopleController, DeskController, AnalyticsController, CampaignsController, WorkDriveController, SignController, SignPublicController, IntegrationController, ...(process.env.ENABLE_TEST_MAILBOX === 'true' ? [TestMailboxController] : [])],
   providers: [
     AuthService, AdminService, ShareLinkService, StockTakeService, BooksPlanningService, DeskExtrasService, WebhookService, UnsubscribeService, DeskWatch, PublicPortalsService, SearchService, MailboxService, AiService, AiModel, AiTools, CreatorService, CommerceService, BillingService, FlowService, ExpenseService, RecruitService, FormsService, DriveIntegration, CrmIntegration, CatalogService, CrmService, BooksService, ReportsService, LedgerService, InventoryService, StockService, OutboxService, BooksIntegration, ProjectsService, PlanningService, PeopleService, DeskService, BooksExtraService, CrmQuotesService, BooksReconService, AnalyticsService, CampaignsService, WorkDriveService, SignService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },

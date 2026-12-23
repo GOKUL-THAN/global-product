@@ -24,7 +24,7 @@ export class AuthController {
    * Origin themselves, so page script (including injected script) cannot ask for the token. Other clients still get it.
    */
   private withCookie<T extends { refreshToken: string }>(req: Request, res: Response, t: T): T | Omit<T, 'refreshToken'> {
-    res.cookie('gm_refresh', t.refreshToken, { httpOnly: true, sameSite: 'strict', secure: this.env.isProd, path: '/auth', maxAge: this.env.refreshTtlDays * 86400e3 });
+    res.cookie('gm_refresh', t.refreshToken, { httpOnly: true, sameSite: 'strict', secure: this.env.isProd, path: this.env.cookiePath, maxAge: this.env.refreshTtlDays * 86400e3 });
     if (req.headers.origin !== this.env.webOrigin) return t;
     const { refreshToken: _, ...rest } = t;
     return rest;
@@ -44,7 +44,7 @@ export class AuthController {
   }
   @Post('logout') @HttpCode(200)
   logout(@CurrentUser() u: AuthUser, @Res({ passthrough: true }) res: Response) {
-    res.clearCookie('gm_refresh', { path: '/auth' });
+    res.clearCookie('gm_refresh', { path: this.env.cookiePath });
     return this.auth.logout(u.sessionId, u.id);
   }
   @Public() @HttpCode(200) @Post('verify-email') verify(@Body() d: dto.TokenDto) { return this.auth.verifyEmail(d.token); }

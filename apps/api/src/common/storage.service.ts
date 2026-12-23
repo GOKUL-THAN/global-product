@@ -6,7 +6,8 @@ import * as path from 'path';
 export interface UploadedBlob { originalname: string; buffer: Buffer; size: number; mimetype: string }
 export interface StoredFile { storageKey: string; sizeBytes: number; checksum: string; mimeType: string; name: string }
 
-export const MAX_UPLOAD_BYTES = Number(process.env.MAX_UPLOAD_MB ?? 25) * 1024 * 1024;
+// Vercel rejects request bodies over 4.5 MB.
+export const MAX_UPLOAD_BYTES = Number(process.env.MAX_UPLOAD_MB ?? (process.env.VERCEL ? 4 : 25)) * 1024 * 1024;
 const KEY = /^[0-9a-f-]{36}\/[0-9a-f-]{36}$/;
 const BLOCKED_EXT = /\.(exe|dll|msi|bat|cmd|com|scr|ps1|vbs|jse?|jar|sh|hta|html?|svg)$/i;
 
@@ -25,7 +26,8 @@ export const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex'
  */
 @Injectable()
 export class StorageService {
-  private root = path.resolve(process.env.STORAGE_DIR ?? path.join(__dirname, '../../../../.data/files'));
+  // On Vercel only /tmp is writable, and it is wiped between instances: uploads there are for demos only.
+  private root = path.resolve(process.env.STORAGE_DIR ?? (process.env.VERCEL ? '/tmp/gm-files' : path.join(__dirname, '../../../../.data/files')));
 
   async put(organizationId: string, file: UploadedBlob | undefined, opts: { allow?: string[] } = {}): Promise<StoredFile> {
     if (!file?.buffer?.length) throw new BadRequestException('A non-empty file is required');
