@@ -113,9 +113,9 @@ async function touchSession(token: string): Promise<boolean> {
   return true;
 }
 
-/** Admin accounts must use an authenticator app before they can do anything else. */
+/** Set ADMIN_MFA_REQUIRED=true to make admin accounts use an authenticator app before anything else. */
 export function mfaPending(user: { role: UserRole; mfaEnabled: boolean }): boolean {
-  return process.env.ADMIN_MFA_REQUIRED !== 'false' && isAdminRole(user.role) && !user.mfaEnabled;
+  return process.env.ADMIN_MFA_REQUIRED === 'true' && isAdminRole(user.role) && !user.mfaEnabled;
 }
 
 async function loadSessionUser(): Promise<User | null> {

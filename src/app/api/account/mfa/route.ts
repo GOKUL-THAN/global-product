@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
     }
 
     // disable: needs the password and a current code (or a backup code)
-    if (isAdminRole(admin.role) && process.env.ADMIN_MFA_REQUIRED !== 'false') {
+    if (isAdminRole(admin.role) && process.env.ADMIN_MFA_REQUIRED === 'true') {
       return NextResponse.json({ error: 'Admin accounts must keep two-factor authentication on.' }, { status: 403 });
     }
     if (!(await verifyPassword(input.password, admin.passwordHash))) {
