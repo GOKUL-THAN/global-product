@@ -1,10 +1,13 @@
 'use client';
 
 import { T } from '@/components/site/SiteText';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { isLoginPortal, LOGIN_PORTALS, type LoginPortal } from '@/lib/rbac';
+import { isAdminAllowedOnHost } from '@/lib/adminHost';
+import { loginErrors, type LoginErrors } from '@/lib/validations';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, CheckCircle } from 'lucide-react';
 
 function LoginForm() {
@@ -12,28 +15,47 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const verified = searchParams.get('verified');
   const reset = searchParams.get('reset');
+  const closed = searchParams.get('closed');
 
+  // A link such as /login?next=/parent/fees opens on the matching tab.
+  const hinted = searchParams.get('role') ?? searchParams.get('next')?.split('/')[1];
+  const [portal, setPortal] = useState<LoginPortal>(isLoginPortal(hinted) ? hinted : 'student');
+  const [showAdminLink, setShowAdminLink] = useState(false);
+  useEffect(() => setShowAdminLink(isAdminAllowedOnHost(window.location.host)), []);
   const [email, setEmail] = useState('');
+  const [remember, setRemember] = useState(false);
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaCode, setMfaCode] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<LoginErrors>({});
+  const [capsLock, setCapsLock] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError('');
+    const problems = loginErrors({ email, password, ...(mfaRequired ? { mfaCode } : {}) });
+    setFieldErrors(problems);
+    const first = Object.keys(problems)[0];
+    if (first) {
+      document.getElementById(first)?.focus();
+      return;
+    }
+    setLoading(true);
 
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ portal, email, password, remember, ...(mfaRequired ? { mfaCode } : {}) }),
       });
 
       const data = await res.json();
 
       if (!res.ok) {
+        if (data.mfaRequired) setMfaRequired(true);
         setError(data.error || 'Login failed');
         return;
       }
@@ -95,7 +117,13 @@ function LoginForm() {
           </Link>
 
           <h2 className="text-2xl font-display font-bold text-gray-900 mb-2"><T>Sign in to your account</T></h2>
-          <p className="text-gray-500 mb-8"><T>Access your student, parent, instructor, or admin account.</T></p>
+          <p className="text-gray-500 mb-8"><T>Choose who you are, then enter your own email and password.</T></p>
+
+          {closed === '1' && (
+            <div role="status" className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              <T>New registrations are closed. Please contact the academy.</T>
+            </div>
+          )}
 
           {verified === '1' && (
             <div className="flex items-center gap-2 bg-success-50 text-success-700 px-4 py-3 rounded-xl text-sm mb-6">
@@ -117,22 +145,54 @@ function LoginForm() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <div role="group" aria-label="Who is signing in" className="mb-6 grid grid-cols-3 gap-2 rounded-2xl bg-slate-100 p-1.5">
+            {(Object.keys(LOGIN_PORTALS) as LoginPortal[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={portal === key}
+                onClick={() => {
+                  setPortal(key);
+                  setError('');
+                  setEmail('');
+                  setPassword('');
+                  setFieldErrors({});
+                  setMfaRequired(false);
+                  setMfaCode('');
+                }}
+                className={`rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+                  portal === key ? 'bg-white text-brand-700 shadow' : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                <T>{LOGIN_PORTALS[key].label}</T>
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={handleSubmit} noValidate className="space-y-5">
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1"><T>Email Address</T></label>
+              <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1"><T>Email or User ID</T></label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   id="email"
-                  type="email"
+                  type="text"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                  }}
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? 'email-error' : undefined}
+                  maxLength={254}
                   className="input-field pl-10"
                   placeholder="you@example.com"
+                  name={`${portal}-email`}
                   required
-                  autoComplete="email"
+                  autoComplete="username"
                 />
               </div>
+              {fieldErrors.email && <p id="email-error" className="mt-1 text-xs font-medium text-danger-600"><T>{fieldErrors.email}</T></p>}
             </div>
 
             <div>
@@ -148,7 +208,14 @@ function LoginForm() {
                   id="password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                  }}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'password-error' : undefined}
+                  onKeyUp={(e) => setCapsLock(e.getModifierState('CapsLock'))}
+                  maxLength={128}
                   className="input-field pl-10 pr-10"
                   placeholder="Enter your password"
                   required
@@ -163,7 +230,22 @@ function LoginForm() {
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              {fieldErrors.password && <p id="password-error" className="mt-1 text-xs font-medium text-danger-600"><T>{fieldErrors.password}</T></p>}
+              {capsLock && <p className="mt-1 text-xs font-medium text-amber-700"><T>Caps Lock is on</T></p>}
             </div>
+
+            {mfaRequired && (
+              <div>
+                <label htmlFor="mfaCode" className="block text-sm font-medium text-gray-700 mb-1"><T>Authenticator code</T></label>
+                <input id="mfaCode" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} inputMode="numeric" maxLength={20} autoComplete="one-time-code" className="input-field tracking-widest" />
+                {fieldErrors.mfaCode && <p className="mt-1 text-xs font-medium text-danger-600"><T>{fieldErrors.mfaCode}</T></p>}
+              </div>
+            )}
+
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+              <T>Remember me on this device for 7 days</T>
+            </label>
 
             <button
               type="submit"
@@ -181,10 +263,18 @@ function LoginForm() {
             </button>
           </form>
 
+          {showAdminLink && (
+            <p className="mt-6 text-center text-sm text-gray-600">
+              <Link href="/admin-login" className="font-semibold text-brand-600 hover:text-brand-700">
+                <T>Administrator sign in</T>
+              </Link>
+            </p>
+          )}
+
           <p className="mt-6 text-center text-sm text-gray-600">
-            <T>New student or parent?</T>{' '}
-            <Link href="/register" className="font-semibold text-brand-600 hover:text-brand-700">
-              <T>Create a free account</T>
+            <T>New student, parent or teacher? The academy creates your account.</T>{' '}
+            <Link href="/contact" className="font-semibold text-brand-600 hover:text-brand-700">
+              <T>Contact us</T>
             </Link>
           </p>
         </div>

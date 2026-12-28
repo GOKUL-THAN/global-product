@@ -1,11 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Calendar, CheckCircle2 } from 'lucide-react';
+import { Calendar } from 'lucide-react';
+import { apiRequest } from '@/lib/clientApi';
+import Notice, { type NoticeState } from '@/components/dashboard/Notice';
+import { formatDate, todayIST } from '@/lib/dates';
 
 interface StudentRow {
   id: string;
   user: { firstName: string; lastName: string; email: string };
+  batchStudents: { batchId: string }[];
 }
 
 interface BatchItem {
@@ -29,24 +33,24 @@ export default function TeacherAttendancePage() {
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [batches, setBatches] = useState<BatchItem[]>([]);
   const [recent, setRecent] = useState<RecentRec[]>([]);
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayIST);
   const [sessionName, setSessionName] = useState('Evening Batch');
   const [batchId, setBatchId] = useState('');
   const [mode, setMode] = useState<'OFFLINE' | 'ONLINE'>('OFFLINE');
   const [statuses, setStatuses] = useState<Record<string, 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED'>>({});
-  const [savedMsg, setSavedMsg] = useState('');
+  const [notice, setNotice] = useState<NoticeState>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Picking a batch limits the register to its students, so nobody else is marked by accident.
+  const roster = batchId ? students.filter((s) => s.batchStudents.some((b) => b.batchId === batchId)) : students;
 
   const load = async () => {
-    const res = await fetch('/api/teacher/attendance');
+    const res = await apiRequest<{ students: StudentRow[]; batches: BatchItem[]; recentRecords: RecentRec[] }>('/api/teacher/attendance');
     if (res.ok) {
-      const data = await res.json();
-      setStudents(data.students || []);
-      setBatches(data.batches || []);
-      setRecent(data.recentRecords || []);
-      const init: Record<string, 'PRESENT'> = {};
-      for (const s of data.students || []) init[s.id] = 'PRESENT';
-      setStatuses(init);
-    }
+      setStudents(res.data.students || []);
+      setBatches(res.data.batches || []);
+      setRecent(res.data.recentRecords || []);
+    } else setNotice({ type: 'error', message: res.error });
   };
 
   useEffect(() => {
@@ -55,22 +59,22 @@ export default function TeacherAttendancePage() {
 
   const submitAttendance = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavedMsg('');
-    const records = students.map((s) => ({
+    setNotice(null);
+    const records = roster.map((s) => ({
       studentId: s.id,
       status: statuses[s.id] || 'PRESENT',
     }));
     if (records.length === 0) return;
 
-    const res = await fetch('/api/teacher/attendance', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date, sessionName, batchId: batchId || null, mode, records }),
-    });
-    if (res.ok) {
-      setSavedMsg('Attendance saved and parent absence notifications triggered.');
-      load();
+    setSaving(true);
+    const res = await apiRequest('/api/teacher/attendance', 'POST', { date, sessionName, batchId: batchId || null, mode, records });
+    setSaving(false);
+    if (!res.ok) {
+      setNotice({ type: 'error', message: res.error });
+      return;
     }
+    setNotice({ type: 'success', message: `Attendance saved for ${records.length} student(s). Parents of absent students have been alerted.` });
+    load();
   };
 
   return (
@@ -82,39 +86,37 @@ export default function TeacherAttendancePage() {
 
       <form onSubmit={submitAttendance} className="card p-6 space-y-4">
         <div className="grid sm:grid-cols-4 gap-3">
-          <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className="input-field py-2 text-sm" />
-          <input required value={sessionName} onChange={(e) => setSessionName(e.target.value)} placeholder="Session name" className="input-field py-2 text-sm" />
-          <select value={batchId} onChange={(e) => setBatchId(e.target.value)} className="input-field py-2 text-sm">
+          <input type="date" aria-label="Date" required max={todayIST()} value={date} onChange={(e) => setDate(e.target.value)} className="input-field py-2 text-sm" />
+          <input aria-label="Session name" required value={sessionName} onChange={(e) => setSessionName(e.target.value)} placeholder="Session name" className="input-field py-2 text-sm" />
+          <select aria-label="Batch" value={batchId} onChange={(e) => setBatchId(e.target.value)} className="input-field py-2 text-sm">
             <option value="">All Students / General</option>
             {batches.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.mode})</option>)}
           </select>
-          <select value={mode} onChange={(e) => setMode(e.target.value as 'OFFLINE' | 'ONLINE')} className="input-field py-2 text-sm">
+          <select aria-label="Class mode" value={mode} onChange={(e) => setMode(e.target.value as 'OFFLINE' | 'ONLINE')} className="input-field py-2 text-sm">
             <option value="OFFLINE">Offline Classroom</option>
             <option value="ONLINE">Online Live Session</option>
           </select>
         </div>
 
-        {savedMsg && (
-          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4" /> {savedMsg}
-          </div>
-        )}
+        <Notice notice={notice} />
 
         <div className="divide-y divide-gray-100 border border-gray-100 rounded-xl overflow-hidden">
-          {students.map((s) => (
+          {roster.length === 0 && <p className="p-4 text-xs text-gray-500">No students to mark. Students appear here once they are enrolled in your courses or placed in your batches.</p>}
+          {roster.map((s) => (
             <div key={s.id} className="p-3 flex flex-wrap items-center justify-between gap-2 bg-white">
               <div>
                 <p className="font-medium text-sm text-gray-900">{s.user.firstName} {s.user.lastName}</p>
                 <p className="text-xs text-gray-400">{s.user.email}</p>
               </div>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'] as const).map((st) => (
                   <button
                     key={st}
                     type="button"
                     onClick={() => setStatuses((prev) => ({ ...prev, [s.id]: st }))}
+                    aria-pressed={(statuses[s.id] || 'PRESENT') === st}
                     className={`px-3 py-1 rounded-lg text-xs font-semibold border ${
-                      statuses[s.id] === st
+                      (statuses[s.id] || 'PRESENT') === st
                         ? st === 'PRESENT'
                           ? 'bg-emerald-600 text-white border-emerald-600'
                           : st === 'ABSENT'
@@ -131,7 +133,9 @@ export default function TeacherAttendancePage() {
           ))}
         </div>
 
-        <button type="submit" className="btn-primary px-6 py-2.5 text-sm">Save Attendance</button>
+        <button type="submit" disabled={saving || roster.length === 0} className="btn-primary px-6 py-2.5 text-sm disabled:opacity-40">
+          {saving ? 'Saving...' : 'Save Attendance'}
+        </button>
       </form>
 
       <div className="card p-5 space-y-3">
@@ -142,7 +146,7 @@ export default function TeacherAttendancePage() {
           {recent.slice(0, 15).map((r) => (
             <div key={r.id} className="py-2 flex justify-between items-center">
               <span>{r.student.user.firstName} {r.student.user.lastName} · {r.sessionName} ({r.mode})</span>
-              <span className="font-bold">{r.status} · {new Date(r.date).toLocaleDateString('en-IN')}</span>
+              <span className="font-bold">{r.status} · {formatDate(r.date)}</span>
             </div>
           ))}
         </div>

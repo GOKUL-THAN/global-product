@@ -1,5 +1,6 @@
 import { T } from '@/components/site/SiteText';
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import { notFound } from 'next/navigation';
 import prisma from '@/lib/db';
 import Navbar from '@/components/layout/Navbar';
@@ -8,6 +9,8 @@ import DetailHero from '@/components/layout/DetailHero';
 import Link from 'next/link';
 import { ArrowRight, ExternalLink, GraduationCap, AlertCircle, CheckCircle2, BookOpen, FileText, BarChart3, ClipboardCheck, Phone } from 'lucide-react';
 import { PhoneLink, PhoneText } from '@/components/site/SiteContact';
+
+import { EXAM_LANDING_PAGES } from '@/data/seo/canonicals';
 
 interface ExamDetail {
   id: string; name: string; shortName: string; slug: string; category: string;
@@ -77,10 +80,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { examSlug } = await params;
   const exam = await getExam(examSlug);
   if (!exam) return { title: 'Exam Not Found' };
-  return {
-    title: `${exam.name} Preparation — ${CATEGORY_LABEL[exam.category] ?? exam.category}`,
-    description: exam.description?.slice(0, 155) || `Prepare for ${exam.name} with expert-designed courses and practice tests at Global Minds Academy, Perumbakkam Chennai.`,
-  };
+  return pageMetadata({
+    title: `${exam.name} — Eligibility, Pattern, Syllabus & Preparation`,
+    description: `${exam.name}: eligibility, exam pattern, syllabus, key dates and official website. ${exam.description ?? ''}`.trim().slice(0, 158),
+    path: EXAM_LANDING_PAGES[examSlug] ?? `/entrance-exams/${examSlug}`,
+  });
 }
 
 export default async function ExamDetailPage({ params }: PageProps) {
@@ -276,7 +280,7 @@ export default async function ExamDetailPage({ params }: PageProps) {
               <T>Call</T>{' '}<PhoneLink className="text-white font-bold hover:underline"><PhoneText /></PhoneLink>{' '}<T>to book a free demo class or fill the enquiry form.</T>
             </p>
             <div className="flex flex-wrap justify-center gap-4">
-              <Link href="/register" className="inline-flex items-center gap-2 bg-white text-brand-700 px-8 py-3 rounded-xl font-semibold hover:bg-gray-50 shadow-xl">
+              <Link href="/admissions" className="inline-flex items-center gap-2 bg-white text-brand-700 px-8 py-3 rounded-xl font-semibold hover:bg-gray-50 shadow-xl">
                 <T>Enrol Now</T>{' '}<ArrowRight className="w-4 h-4" />
               </Link>
               <PhoneLink className="inline-flex items-center gap-2 border-2 border-white/30 text-white px-8 py-3 rounded-xl font-semibold hover:bg-white/10">

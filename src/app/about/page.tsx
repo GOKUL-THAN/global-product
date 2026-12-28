@@ -1,5 +1,6 @@
 import { T } from '@/components/site/SiteText';
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import Image from 'next/image';
@@ -11,11 +12,11 @@ import {
 import { PhoneLink, EmailLink, PhoneText, EmailText } from '@/components/site/SiteContact';
 import PageHero from '@/components/layout/PageHero';
 
-export const metadata: Metadata = {
-  title: 'About Us',
-  description:
-    'Global Minds Academy supports JEE and NEET preparation in Perumbakkam, Chennai. Build Skills | Own the Future.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'About Us — Tuition & Coaching Centre in Perumbakkam, Chennai',
+  description: 'About Global Minds Academy, a tuition and coaching centre in Perumbakkam, Chennai since 2020: school boards, JEE, NEET and languages, taught in English and Tamil.',
+  path: '/about',
+});
 
 const values = [
   { icon: GraduationCap, title: 'Academic Focus', desc: 'Study resources and practice for entrance-exam preparation.' },

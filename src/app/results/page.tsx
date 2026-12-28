@@ -1,16 +1,17 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { AlertCircle, ArrowRight, ExternalLink } from 'lucide-react';
 import PageHero from '@/components/layout/PageHero';
 
-export const metadata: Metadata = {
-  title: 'Exam Results & Official Portals',
-  description:
-    'Find official exam result portals and information about exam preparation at Global Minds Academy.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Exam Results & Official Result Portals',
+  description: 'Official result portals for CBSE, Tamil Nadu Board, JEE, NEET and other examinations.',
+  path: '/results',
+});
 
 const officialLinks = [
   { label: 'JEE Main', url: 'https://jeemain.nta.nic.in/', source: 'National Testing Agency' },

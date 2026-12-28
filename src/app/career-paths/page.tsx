@@ -1,5 +1,6 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
@@ -8,11 +9,11 @@ import { ArrowRight, ExternalLink, CheckCircle2, AlertCircle } from 'lucide-reac
 import PageHero from '@/components/layout/PageHero';
 import FaqSection from '@/components/layout/FaqSection';
 
-export const metadata: Metadata = {
-  title: 'Career Paths — Engineering, Medicine, Commerce, Arts & More',
-  description:
-    'Explore career pathways in Engineering (IIT/NIT via JEE), Medicine (MBBS via NEET), Commerce, Science, Arts, Law, and Defence. Official exam links and guidance.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Career Guidance After 10th & 12th — Career Paths',
+  description: 'Explore career paths after Class 10 and 12: engineering, medicine, commerce, arts and more, with the entrance exams each one needs.',
+  path: '/career-paths',
+});
 
 const streams = [
   {

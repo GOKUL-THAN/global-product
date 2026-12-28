@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { HelpCircle, Sparkles, Send, Loader2, AlertCircle } from 'lucide-react';
+import { apiRequest } from '@/lib/clientApi';
+import Notice, { type NoticeState } from '@/components/dashboard/Notice';
 
 interface DoubtItem {
   id: string;
@@ -17,6 +19,8 @@ export default function StudentDoubtsPage() {
   const [doubts, setDoubts] = useState<DoubtItem[]>([]);
   const [form, setForm] = useState({ title: '', subjectName: 'Physics', description: '' });
   const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<NoticeState>(null);
+  const [aiError, setAiError] = useState<NoticeState>(null);
 
   const [aiMode, setAiMode] = useState<'DOUBT' | 'STUDY_PLAN' | 'FLASHCARDS'>('DOUBT');
   const [aiPrompt, setAiPrompt] = useState('');
@@ -25,11 +29,9 @@ export default function StudentDoubtsPage() {
   const [aiLoading, setAiLoading] = useState(false);
 
   const loadDoubts = async () => {
-    const res = await fetch('/api/student/doubts');
-    if (res.ok) {
-      const data = await res.json();
-      setDoubts(data.doubts || []);
-    }
+    const res = await apiRequest<{ doubts: DoubtItem[] }>('/api/student/doubts');
+    if (res.ok) setDoubts(res.data.doubts || []);
+    else setNotice({ type: 'error', message: res.error });
   };
 
   useEffect(() => {
@@ -39,35 +41,26 @@ export default function StudentDoubtsPage() {
   const submitDoubt = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    try {
-      const res = await fetch('/api/student/doubts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      });
-      if (res.ok) {
-        setForm({ title: '', subjectName: 'Physics', description: '' });
-        loadDoubts();
-      }
-    } finally {
-      setSaving(false);
+    setNotice(null);
+    const res = await apiRequest('/api/student/doubts', 'POST', form);
+    setSaving(false);
+    if (!res.ok) {
+      setNotice({ type: 'error', message: res.error });
+      return;
     }
+    setNotice({ type: 'success', message: 'Your doubt has been sent to the faculty.' });
+    setForm({ title: '', subjectName: 'Physics', description: '' });
+    loadDoubts();
   };
 
   const askAi = async (e: React.FormEvent) => {
     e.preventDefault();
     setAiLoading(true);
-    try {
-      const res = await fetch('/api/ai/assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: aiMode, prompt: aiPrompt, subject: aiSubject }),
-      });
-      const data = await res.json();
-      if (res.ok) setAiResponse(data);
-    } finally {
-      setAiLoading(false);
-    }
+    setAiError(null);
+    const res = await apiRequest('/api/ai/assistant', 'POST', { mode: aiMode, prompt: aiPrompt, subject: aiSubject });
+    if (res.ok) setAiResponse(res.data);
+    else setAiError({ type: 'error', message: res.error });
+    setAiLoading(false);
   };
 
   return (
@@ -82,16 +75,20 @@ export default function StudentDoubtsPage() {
           <h2 className="font-display font-bold text-gray-900 flex items-center gap-2">
             <HelpCircle className="w-5 h-5 text-brand-600" /> Ask a Faculty Member
           </h2>
+          <Notice notice={notice} />
           <form onSubmit={submitDoubt} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
-              <input
+              <input aria-label="Topic / Question title"
                 required
+                minLength={3}
+                maxLength={200}
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
                 placeholder="Topic / Question title"
                 className="input-field py-2 text-sm"
               />
               <select
+                aria-label="Subject"
                 value={form.subjectName}
                 onChange={(e) => setForm({ ...form, subjectName: e.target.value })}
                 className="input-field py-2 text-sm"
@@ -104,8 +101,10 @@ export default function StudentDoubtsPage() {
                 <option>Tamil</option>
               </select>
             </div>
-            <textarea
+            <textarea aria-label="Describe your doubt and where you got stuck"
               required
+              minLength={10}
+              maxLength={5000}
               rows={3}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
@@ -143,12 +142,12 @@ export default function StudentDoubtsPage() {
           </h2>
           <form onSubmit={askAi} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
-              <select value={aiMode} onChange={(e) => setAiMode(e.target.value as typeof aiMode)} className="input-field py-2 text-sm">
+              <select aria-label="Type of help" value={aiMode} onChange={(e) => setAiMode(e.target.value as typeof aiMode)} className="input-field py-2 text-sm">
                 <option value="DOUBT">Concept Explanation</option>
                 <option value="STUDY_PLAN">Study Plan Guidance</option>
                 <option value="FLASHCARDS">Flashcard Generator</option>
               </select>
-              <select value={aiSubject} onChange={(e) => setAiSubject(e.target.value)} className="input-field py-2 text-sm">
+              <select aria-label="Subject" value={aiSubject} onChange={(e) => setAiSubject(e.target.value)} className="input-field py-2 text-sm">
                 <option>Physics</option>
                 <option>Chemistry</option>
                 <option>Mathematics</option>
@@ -156,8 +155,10 @@ export default function StudentDoubtsPage() {
                 <option>English</option>
               </select>
             </div>
-            <textarea
+            <textarea aria-label="Ask a conceptual question or request flashcards for a chapter"
               required
+              minLength={3}
+              maxLength={1500}
               rows={3}
               value={aiPrompt}
               onChange={(e) => setAiPrompt(e.target.value)}
@@ -168,6 +169,8 @@ export default function StudentDoubtsPage() {
               {aiLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Get Study Guidance'}
             </button>
           </form>
+
+          <Notice notice={aiError} />
 
           {aiResponse && (
             <div className="space-y-2 pt-2">

@@ -1,14 +1,15 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { LogOut } from 'lucide-react';
 
 export default function MobileLogoutButton() {
-  const router = useRouter();
-
   const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    router.push('/login');
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      // A full navigation drops cached portal pages, so Back cannot show them after signing out.
+      window.location.assign('/login');
+    }
   };
 
   return (

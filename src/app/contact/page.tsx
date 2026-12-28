@@ -186,7 +186,7 @@ export default function ContactPage() {
                       </div>
                       <div>
                         <label htmlFor="cphone" className="block text-sm font-medium text-gray-700 mb-1"><T>Phone / WhatsApp *</T></label>
-                        <input id="cphone" type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-field" required minLength={10} placeholder="+91 9XXXXXXXXX" />
+                        <input id="cphone" type="tel" pattern="\+?[0-9 \(\)\.\-]{10,20}" title="10 to 15 digits; spaces, + - ( ) are allowed" maxLength={20} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-field" required minLength={10} placeholder="+91 9XXXXXXXXX" />
                       </div>
                     </div>
                     <div>

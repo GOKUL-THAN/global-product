@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requirePermission, verifyPassword } from '@/lib/auth';
+import { getSessionUser, isAdminRole, verifyPassword } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { apiError, readJson } from '@/lib/apiAuth';
 import { generateBackupCodes, recordAudit } from '@/lib/audit';
@@ -15,19 +15,24 @@ const schema = z.discriminatedUnion('step', [
   z.object({ step: z.literal('disable'), code: z.string().trim().min(6).max(20), password: z.string().min(1) }),
 ]);
 
+async function signedIn() {
+  const user = await getSessionUser();
+  if (!user) throw new Error('UNAUTHORIZED');
+  return user;
+}
+
 export async function GET() {
   try {
-    const admin = await requirePermission('admin:dashboard');
-    return NextResponse.json({ mfaEnabled: admin.mfaEnabled });
+    return NextResponse.json({ mfaEnabled: (await signedIn()).mfaEnabled });
   } catch (error) {
     return apiError(error);
   }
 }
 
-/** Authenticator-app (TOTP) enrolment for the signed-in admin. */
+/** Authenticator-app (TOTP) enrolment for the signed-in account. */
 export async function POST(request: NextRequest) {
   try {
-    const admin = await requirePermission('admin:dashboard');
+    const admin = await signedIn();
     const parsed = schema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 });
     const input = parsed.data;
@@ -50,6 +55,9 @@ export async function POST(request: NextRequest) {
     }
 
     // disable: needs the password and a current code (or a backup code)
+    if (isAdminRole(admin.role) && process.env.ADMIN_MFA_REQUIRED !== 'false') {
+      return NextResponse.json({ error: 'Admin accounts must keep two-factor authentication on.' }, { status: 403 });
+    }
     if (!(await verifyPassword(input.password, admin.passwordHash))) {
       await recordAudit({ request, userId: admin.id, userRole: admin.role, action: 'MFA_DISABLE_FAILED', entity: 'User', entityId: admin.id, status: 'FAILURE' });
       return NextResponse.json({ error: 'Password is incorrect.' }, { status: 400 });

@@ -1,5 +1,7 @@
+import * as React from 'react';
+import { isLoginAllowed } from './loginAllowlist';
 ﻿import bcrypt from 'bcryptjs';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import { cookies } from 'next/headers';
 import prisma from './db';
@@ -36,9 +38,15 @@ export function isAdminRole(role: UserRole): boolean {
   return ADMIN_PANEL_ROLES.includes(role);
 }
 
-export function generateToken(payload: { userId: string; role: UserRole }): string {
-  const expiresIn = isAdminRole(payload.role) ? `${ADMIN_SESSION_HOURS}h` : JWT_EXPIRY;
-  return jwt.sign(payload, getJwtSecret(), { expiresIn: expiresIn as SignOptions['expiresIn'] });
+/** How long a sign-in lasts. Only students, parents and teachers may ask to be remembered. */
+export function sessionHours(role: UserRole, remember = false): number {
+  if (isAdminRole(role)) return ADMIN_SESSION_HOURS;
+  return remember ? 7 * 24 : 12;
+}
+
+export function generateToken(payload: { userId: string; role: UserRole }, remember = false): string {
+  // The random ID makes every session token different, even for two sign-ins in the same second.
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: sessionHours(payload.role, remember) * 3600, jwtid: randomUUID() });
 }
 
 export function verifyToken(token: string): { userId: string; role: UserRole } | null {
@@ -59,11 +67,10 @@ export async function createSessionRecord(params: {
   role?: UserRole;
   userAgent?: string | null;
   ipAddress?: string | null;
+  remember?: boolean;
 }) {
-  try {
-    const lifetimeMs =
-      params.role && isAdminRole(params.role) ? ADMIN_SESSION_HOURS * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
-    const expiresAt = new Date(Date.now() + lifetimeMs);
+    const expiresAt = new Date(Date.now() + sessionHours(params.role ?? 'STUDENT', params.remember) * 60 * 60 * 1000);
+    // A sign-in without a stored session would be rejected, so failures here are not swallowed.
     await prisma.session.create({
       data: {
         userId: params.userId,
@@ -73,9 +80,6 @@ export async function createSessionRecord(params: {
         expiresAt,
       },
     });
-  } catch {
-    // Non-fatal if session log cannot be written
-  }
 }
 
 export async function revokeSessionByToken(token: string | undefined) {
@@ -89,15 +93,17 @@ export async function revokeSessionByToken(token: string | undefined) {
   }
 }
 
-async function touchAdminSession(token: string): Promise<boolean> {
+/** Sessions can be ended from the server, and expire when idle unless the user asked to be remembered. */
+async function touchSession(token: string): Promise<boolean> {
   const session = await prisma.session.findUnique({
     where: { token: hashSessionToken(token) },
-    select: { id: true, expiresAt: true, lastSeenAt: true },
+    select: { id: true, expiresAt: true, lastSeenAt: true, createdAt: true },
   });
   if (!session) return false;
   const now = Date.now();
   const idleLimitMs = ADMIN_IDLE_MINUTES * 60 * 1000;
-  if (session.expiresAt.getTime() <= now || now - session.lastSeenAt.getTime() > idleLimitMs) {
+  const remembered = session.expiresAt.getTime() - session.createdAt.getTime() > 24 * 60 * 60 * 1000;
+  if (session.expiresAt.getTime() <= now || (!remembered && now - session.lastSeenAt.getTime() > idleLimitMs)) {
     await prisma.session.deleteMany({ where: { id: session.id } }).catch(() => {});
     return false;
   }
@@ -107,7 +113,12 @@ async function touchAdminSession(token: string): Promise<boolean> {
   return true;
 }
 
-export async function getCurrentUser(): Promise<User | null> {
+/** Admin accounts must use an authenticator app before they can do anything else. */
+export function mfaPending(user: { role: UserRole; mfaEnabled: boolean }): boolean {
+  return process.env.ADMIN_MFA_REQUIRED !== 'false' && isAdminRole(user.role) && !user.mfaEnabled;
+}
+
+async function loadSessionUser(): Promise<User | null> {
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get('auth_token')?.value;
@@ -120,14 +131,25 @@ export async function getCurrentUser(): Promise<User | null> {
       where: { id: decoded.userId, status: 'ACTIVE' },
     });
     if (!user) return null;
+    // Also ends sessions opened before an account was left off the sign-in list.
+    if (!(await isLoginAllowed(user))) return null;
 
-    // Admin-panel accounts need a live server-side session (revocable, expires when idle).
-    if (isAdminRole(user.role) && !(await touchAdminSession(token))) return null;
+    // Every account needs a live server-side session, so it can be signed out remotely.
+    if (!(await touchSession(token))) return null;
 
     return user;
   } catch {
     return null;
   }
+}
+
+// `cache` exists only in React's server build, so plain Node (tests, scripts) calls straight through.
+/** The signed-in person, even if an admin who still has to set up MFA. Use only for that setup. */
+export const getSessionUser: typeof loadSessionUser = typeof React.cache === 'function' ? React.cache(loadSessionUser) : loadSessionUser;
+
+export async function getCurrentUser(): Promise<User | null> {
+  const user = await getSessionUser();
+  return user && !mfaPending(user) ? user : null;
 }
 
 export async function requireAuth(allowedRoles?: UserRole[]): Promise<User> {

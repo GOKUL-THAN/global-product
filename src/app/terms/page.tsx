@@ -1,13 +1,15 @@
 import { T } from '@/components/site/SiteText';
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import PageHero from '@/components/layout/PageHero';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Terms of Service',
-  description: 'Terms of Service for Global Minds Academy — rules and conditions for using our education platform.',
-};
+  description: 'Terms of service for the Global Minds Academy website and programmes.',
+  path: '/terms',
+});
 
 export default function TermsPage() {
   return (

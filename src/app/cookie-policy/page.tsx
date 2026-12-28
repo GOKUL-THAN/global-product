@@ -1,15 +1,16 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import PageHero from '@/components/layout/PageHero';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Cookie Policy',
-  description: 'How Global Minds Academy uses cookies and similar technologies.',
-  robots: { index: true, follow: true },
-};
+  description: 'How the Global Minds Academy website uses cookies.',
+  path: '/cookie-policy',
+});
 
 const sections = [
   {

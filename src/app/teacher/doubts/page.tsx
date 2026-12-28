@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { HelpCircle, Send } from 'lucide-react';
+import { apiRequest } from '@/lib/clientApi';
+import Notice, { type NoticeState } from '@/components/dashboard/Notice';
 
 interface DoubtItem {
   id: string;
@@ -16,13 +18,13 @@ interface DoubtItem {
 export default function TeacherDoubtsPage() {
   const [doubts, setDoubts] = useState<DoubtItem[]>([]);
   const [replyText, setReplyText] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<NoticeState>(null);
+  const [sendingId, setSendingId] = useState('');
 
   const load = async () => {
-    const res = await fetch('/api/teacher/doubts');
-    if (res.ok) {
-      const data = await res.json();
-      setDoubts(data.doubts || []);
-    }
+    const res = await apiRequest<{ doubts: DoubtItem[] }>('/api/teacher/doubts');
+    if (res.ok) setDoubts(res.data.doubts || []);
+    else setNotice({ type: 'error', message: res.error });
   };
 
   useEffect(() => {
@@ -31,16 +33,21 @@ export default function TeacherDoubtsPage() {
 
   const sendReply = async (doubtId: string) => {
     const content = replyText[doubtId]?.trim();
-    if (!content) return;
-    const res = await fetch('/api/teacher/doubts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ doubtId, content, resolve: true }),
-    });
-    if (res.ok) {
-      setReplyText((prev) => ({ ...prev, [doubtId]: '' }));
-      load();
+    if (!content || content.length < 2) {
+      setNotice({ type: 'error', message: 'Write a reply before sending.' });
+      return;
     }
+    setSendingId(doubtId);
+    setNotice(null);
+    const res = await apiRequest('/api/teacher/doubts', 'POST', { doubtId, content, resolve: true });
+    setSendingId('');
+    if (!res.ok) {
+      setNotice({ type: 'error', message: res.error });
+      return;
+    }
+    setNotice({ type: 'success', message: 'Reply sent to the student.' });
+    setReplyText((prev) => ({ ...prev, [doubtId]: '' }));
+    load();
   };
 
   return (
@@ -49,6 +56,8 @@ export default function TeacherDoubtsPage() {
         <h1 className="text-2xl font-display font-bold text-gray-900">Student Doubt Resolution Queue</h1>
         <p className="text-sm text-gray-500 mt-1">Review student questions and post clear explanations.</p>
       </div>
+
+      <Notice notice={notice} />
 
       {doubts.length === 0 ? (
         <div className="card p-10 text-center text-gray-500">
@@ -70,15 +79,15 @@ export default function TeacherDoubtsPage() {
                   <strong>{r.user.firstName}:</strong> {r.content}
                 </div>
               ))}
-              <div className="flex gap-2 pt-2">
-                <input
+              <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                <input aria-label="Reply"
                   value={replyText[d.id] || ''}
                   onChange={(e) => setReplyText({ ...replyText, [d.id]: e.target.value })}
-                  placeholder="Write explanation / reply..."
+                  placeholder={d.status === 'RESOLVED' ? 'Add a follow-up...' : 'Write explanation / reply...'}
                   className="input-field py-2 text-xs flex-1"
                 />
-                <button type="button" onClick={() => sendReply(d.id)} className="btn-primary py-2 px-4 text-xs">
-                  <Send className="w-3.5 h-3.5" /> Reply &amp; Resolve
+                <button type="button" disabled={sendingId === d.id} onClick={() => sendReply(d.id)} className="btn-primary py-2 px-4 text-xs">
+                  <Send className="w-3.5 h-3.5" /> {d.status === 'RESOLVED' ? 'Send follow-up' : 'Reply & Resolve'}
                 </button>
               </div>
             </div>

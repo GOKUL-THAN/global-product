@@ -1,15 +1,17 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import PageHero from '@/components/layout/PageHero';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Accessibility Statement',
-  description: 'Global Minds Academy is committed to making our platform accessible to all students, including those with disabilities.',
-};
+  description: 'Accessibility statement for the Global Minds Academy website.',
+  path: '/accessibility',
+});
 
 const implemented = [
   'Semantic HTML5 elements (nav, main, header, footer, section, article)',

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/auth';
-import { apiError } from '@/lib/apiAuth';
+import { apiError, readBody } from '@/lib/apiAuth';
 import prisma from '@/lib/db';
 import { createNotification } from '@/lib/notifications';
 import { z } from 'zod';
@@ -12,6 +12,12 @@ const msgSchema = z.object({
   subject: z.string().trim().min(2).max(200),
   body: z.string().trim().min(2).max(5000),
 });
+
+/** The only people a parent may write to. */
+const STAFF_CONTACTS = {
+  status: 'ACTIVE' as const,
+  role: { in: ['TEACHER' as const, 'MENTOR' as const, 'ACADEMIC_ADMIN' as const, 'SUPER_ADMIN' as const] },
+};
 
 export async function GET() {
   try {
@@ -28,10 +34,7 @@ export async function GET() {
         take: 100,
       }),
       prisma.user.findMany({
-        where: {
-          status: 'ACTIVE',
-          role: { in: ['TEACHER', 'MENTOR', 'ACADEMIC_ADMIN', 'SUPER_ADMIN'] },
-        },
+        where: STAFF_CONTACTS,
         select: { id: true, firstName: true, lastName: true, role: true },
         orderBy: { firstName: 'asc' },
       }),
@@ -47,11 +50,17 @@ export async function POST(request: NextRequest) {
   try {
     const user = await requirePermission('parent:portal');
 
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = msgSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Validation failed' }, { status: 400 });
     }
+
+    const receiver = await prisma.user.findFirst({
+      where: { ...STAFF_CONTACTS, id: parsed.data.receiverId },
+      select: { id: true },
+    });
+    if (!receiver) return NextResponse.json({ error: 'Choose a recipient from the list' }, { status: 400 });
 
     const message = await prisma.directMessage.create({
       data: {
@@ -68,6 +77,7 @@ export async function POST(request: NextRequest) {
       message: `${user.firstName} ${user.lastName} sent you a message.`,
       type: 'INFO',
       category: 'ACADEMIC',
+      link: '/teacher/messages',
     });
 
     return NextResponse.json({ message }, { status: 201 });

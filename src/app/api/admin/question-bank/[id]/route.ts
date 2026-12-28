@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { check, dataError, questionUpdate } from '@/lib/adminSchemas';
+import { readBody } from '@/lib/apiAuth';
 import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
 
@@ -11,7 +13,9 @@ export async function PATCH(
   try {
     const admin = await requirePermission('questions:write');
     const { id } = await params;
-    const body = await request.json();
+    const body = await readBody(request);
+    const invalid = check(questionUpdate, body).error;
+    if (invalid) return invalid;
 
     const updated = await prisma.question.update({
       where: { id },
@@ -37,6 +41,8 @@ export async function PATCH(
 
     return NextResponse.json({ question: updated });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }
@@ -54,6 +60,8 @@ export async function DELETE(
     await prisma.question.delete({ where: { id } });
     return NextResponse.json({ deleted: true });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }

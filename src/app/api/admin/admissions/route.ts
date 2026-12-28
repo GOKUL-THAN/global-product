@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { admissionActions, checkAction, dataError } from '@/lib/adminSchemas';
+import { readBody } from '@/lib/apiAuth';
 import { requirePermission, hashPassword } from '@/lib/auth';
 import crypto from 'crypto';
 import prisma from '@/lib/db';
@@ -68,6 +70,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ enquiries, total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)), counts, applications, counsellors, courses, batches, userRole: admin.role });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }
@@ -78,7 +82,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const admin = await requirePermission('admissions:manage');
-    const body = await request.json();
+    const body = await readBody(request);
+    const invalid = checkAction(admissionActions, body).error;
+    if (invalid) return invalid;
     const action = body?.action as string;
 
     if (action === 'ADD_FOLLOWUP') {
@@ -189,6 +195,10 @@ export async function POST(request: NextRequest) {
               emailVerified: true,
             },
           });
+          // Marks the account as created by an administrator, which sign-in requires.
+          await tx.auditLog.create({
+            data: { userId: admin.id, action: 'CREATE_STUDENT_ACCOUNT', entity: 'User', entityId: user.id },
+          });
         }
 
         const sp = await tx.studentProfile.upsert({
@@ -268,6 +278,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && err.message === 'NOT_FOUND') {
       return NextResponse.json({ error: 'Application not found' }, { status: 404 });
     }

@@ -1,5 +1,6 @@
 import { T } from '@/components/site/SiteText';
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
@@ -11,21 +12,13 @@ import prisma from '@/lib/db';
 import { getContent } from '@/lib/content/server';
 import { Megaphone } from 'lucide-react';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
-export const metadata: Metadata = {
-  title: { absolute: 'Global Minds Academy — Build Skills | Own the Future | JEE & NEET' },
-  description: 'Global Minds Academy in Perumbakkam, Chennai. Expert tuition for Classes 6-12 (CBSE, IB, IGCSE) and JEE Main, JEE Advanced, NEET UG preparation.',
-  keywords: ['Global Minds Academy', 'tuition Chennai', 'JEE coaching Tamil Nadu', 'NEET preparation Chennai', 'CBSE tuition Perumbakkam', 'IB tuition Chennai', 'IGCSE tuition Chennai', 'entrance exam preparation', 'Perumbakkam tuition'],
-  openGraph: {
-    type: 'website', locale: 'en_IN', siteName: 'Global Minds Academy',
-    title: 'Global Minds Academy — Build Skills | Own the Future',
-    description: 'School tuition, JEE, NEET, and competitive exam preparation in Perumbakkam, Chennai.',
-    url: process.env.NEXT_PUBLIC_APP_URL,
-    images: [{ url: '/logo-new.png', alt: 'Global Minds Academy logo' }],
-  },
-  alternates: { canonical: '/' },
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Tuition Centre in Perumbakkam, Chennai — JEE, NEET, CBSE, IB | Global Minds Academy',
+  description: 'Global Minds Academy, Perumbakkam, Chennai: CBSE, ICSE, TN Board, IB and IGCSE tuition for Classes 6–12, JEE and NEET coaching. Small batches. Free demo class.',
+  path: '/',
+});
 
 export default async function HomePage() {
   let announcement: { title: string; body?: string; ctaHref?: string; ctaLabel?: string } | null = null;

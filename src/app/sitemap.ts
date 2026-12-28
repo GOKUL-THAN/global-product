@@ -6,8 +6,10 @@ import { SITE_URL } from '@/lib/seo';
 import { SUBJECT_PAGES } from '@/data/seo/subjects';
 import { AREA_PAGES } from '@/data/seo/areas';
 import { BLOG_POSTS } from '@/data/blog/posts';
+import { EXAM_LANDING_PAGES } from '@/data/seo/canonicals';
 
 const BASE_URL = SITE_URL;
+export const revalidate = 3600;
 
 const staticRoutes: MetadataRoute.Sitemap = [
   { url: `${BASE_URL}/`, changeFrequency: 'weekly', priority: 1.0 },
@@ -23,7 +25,7 @@ const staticRoutes: MetadataRoute.Sitemap = [
     priority: 0.7,
   })),
   { url: `${BASE_URL}/subjects`, changeFrequency: 'monthly', priority: 0.8 },
-  ...['japanese', 'tamil', 'english', 'german', 'french'].map((subjectSlug) => ({
+  ...['tamil', 'english'].map((subjectSlug) => ({
     url: `${BASE_URL}/subjects/${subjectSlug}`,
     changeFrequency: 'monthly' as const,
     priority: 0.6,
@@ -40,7 +42,9 @@ const staticRoutes: MetadataRoute.Sitemap = [
     changeFrequency: 'monthly' as const,
     priority: 0.7,
   })),
-  { url: `${BASE_URL}/search`, changeFrequency: 'weekly', priority: 0.7 },
+  { url: `${BASE_URL}/faq`, changeFrequency: 'monthly', priority: 0.8 },
+  { url: `${BASE_URL}/ta`, changeFrequency: 'monthly', priority: 0.8 },
+  { url: `${BASE_URL}/neet-pg`, changeFrequency: 'yearly', priority: 0.3 },
   { url: `${BASE_URL}/study-planner`, changeFrequency: 'monthly', priority: 0.6 },
   { url: `${BASE_URL}/admissions`, changeFrequency: 'monthly', priority: 0.7 },
   { url: `${BASE_URL}/college-guide`, changeFrequency: 'monthly', priority: 0.8 },
@@ -74,6 +78,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     });
 
     for (const exam of exams) {
+      if (EXAM_LANDING_PAGES[exam.slug]) continue;
       routes.push({
         url: `${BASE_URL}/entrance-exams/${exam.slug}`,
         changeFrequency: 'monthly',

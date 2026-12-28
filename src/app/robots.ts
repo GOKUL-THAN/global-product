@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/seo';
 
 // Private areas are never meant to appear in search or be used for AI training/answers.
-const PRIVATE = ['/api/', '/admin', '/student', '/teacher', '/parent', '/login', '/register', '/admin-login'];
+const PRIVATE = ['/api/', '/admin', '/student/', '/student$', '/teacher/', '/teacher$', '/parent/', '/parent$', '/login', '/register', '/admin-login'];
 
 // AI search and answer crawlers are explicitly allowed to read public pages so the academy can be cited.
 // Blocking is a business decision for the owner; remove an entry here to opt out of that crawler.

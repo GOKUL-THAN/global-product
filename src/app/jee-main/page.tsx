@@ -54,7 +54,7 @@ export default async function JEEMainPage() {
           icon="target"
           title="JEE Main Preparation"
           text="A national entrance-examination resource covering subject preparation, B.E./B.Tech and architecture/planning pathways, revision planning and official updates."
-          actions={[{"label":"Create an account","href":"/register","accent":true},{"label":"Ask about preparation","href":"/contact"}]}
+          actions={[{"label":"Apply for admission","href":"/admissions","accent":true},{"label":"Ask about preparation","href":"/contact"}]}
         />
 
         <BenefitCards
@@ -148,7 +148,7 @@ export default async function JEEMainPage() {
                 ))}
               </div>
               <div className="flex gap-3 mt-8">
-                <Link href="/register" className="btn-primary"><T>Enrol Now</T></Link>
+                <Link href="/admissions" className="btn-primary"><T>Enrol Now</T></Link>
                 <Link href="/admissions" className="btn-secondary"><T>Explore Admissions</T></Link>
               </div>
             </div>

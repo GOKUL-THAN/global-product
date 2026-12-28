@@ -1,8 +1,10 @@
+import QuestionAttachment from '@/components/exam/QuestionAttachment';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CheckCircle2, XCircle, MinusCircle } from 'lucide-react';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
+import { canViewSolutions } from '@/lib/testAccess';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,6 +45,12 @@ export default async function AttemptResultDetailPage({
     redirect('/student/results');
   }
 
+  // A running attempt must never show the answer key.
+  if (attempt.status === 'IN_PROGRESS') {
+    redirect(`/student/tests/${attempt.testId}/take`);
+  }
+  const showSolutions = canViewSolutions(attempt.test);
+
   const respMap = new Map(attempt.responses.map((r) => [r.questionNum, r]));
   const correctCount = attempt.responses.filter((r) => r.isCorrect === true).length;
   const wrongCount = attempt.responses.filter((r) => r.isCorrect === false).length;
@@ -79,7 +87,14 @@ export default async function AttemptResultDetailPage({
 
       <div className="space-y-4">
         <h2 className="text-lg font-display font-bold text-gray-900">Detailed Answer Review</h2>
-        {attempt.test.questions.map((tq) => {
+        {!showSolutions && (
+          <div className="card p-5 text-sm text-gray-600">
+            {attempt.test.showResults === 'AFTER_DEADLINE'
+              ? 'Solutions will appear here after the test window closes.'
+              : 'Your faculty will release the solutions for this test.'}
+          </div>
+        )}
+        {showSolutions && attempt.test.questions.map((tq) => {
           const resp = respMap.get(tq.number);
           const isCorrect = resp?.isCorrect === true;
           const isWrong = resp?.isCorrect === false;
@@ -99,7 +114,14 @@ export default async function AttemptResultDetailPage({
                 </span>
               </div>
 
-              <p className="text-sm font-medium text-gray-900">{tq.question.text}</p>
+              <p className="text-sm font-medium text-gray-900 whitespace-pre-line">{tq.question.text}</p>
+              {tq.question.diagramUrl && <QuestionAttachment url={tq.question.diagramUrl} />}
+
+              {['NUMERICAL', 'INTEGER', 'SHORT_ANSWER'].includes(tq.question.type) && (
+                <p className="text-xs text-gray-700">
+                  <strong>Your answer:</strong> {resp?.answer || '—'}
+                </p>
+              )}
 
               <div className="space-y-1.5">
                 {tq.question.options.map((opt) => {

@@ -145,7 +145,7 @@ export default function JEEAdvancedPage() {
             ))}
           </div>
           <div className="mt-8 flex gap-4 justify-center">
-            <Link href="/register" className="btn-primary"><T>Start Preparation</T></Link>
+            <Link href="/admissions" className="btn-primary"><T>Start Preparation</T></Link>
             <Link href="/contact" className="btn-secondary"><T>Book Counselling</T></Link>
           </div>
         </div>

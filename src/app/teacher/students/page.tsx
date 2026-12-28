@@ -1,5 +1,6 @@
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
+import { isTeachingAdmin, ownCourseWhere } from '@/lib/teacherAccess';
 import { Users } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -10,12 +11,21 @@ export default async function TeacherStudentsPage() {
   if (!user) return null;
 
   const enrolments = await prisma.enrolment.findMany({
+    // A teacher sees students of their own courses and batches, not everyone's contact details.
+    where: isTeachingAdmin(user.role)
+      ? {}
+      : {
+          OR: [
+            { course: ownCourseWhere(user) },
+            { user: { studentProfile: { batchStudents: { some: { batch: { teacher: { userId: user.id } } } } } } },
+          ],
+        },
     include: {
       user: { select: { firstName: true, lastName: true, email: true, phone: true } },
       course: { select: { title: true } },
     },
     orderBy: { enrolledAt: 'desc' },
-    take: 100,
+    take: 200,
   });
 
   return (
@@ -31,8 +41,8 @@ export default async function TeacherStudentsPage() {
           No enrolled students found yet.
         </div>
       ) : (
-        <div className="card overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="card overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-100">
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Student</th>

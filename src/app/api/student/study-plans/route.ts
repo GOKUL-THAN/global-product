@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
+import { readBody, queryParam } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = planSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Validation failed' }, { status: 400 });
@@ -75,8 +76,9 @@ export async function PATCH(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-    const body = (await request.json()) as { id?: string; title?: string; data?: unknown };
-    if (!body.id) return NextResponse.json({ error: 'Plan ID required' }, { status: 400 });
+    const parsed = planSchema.partial().extend({ id: z.string().min(1) }).safeParse(await readBody(request));
+    if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 });
+    const body = parsed.data;
 
     const existing = await prisma.studyPlan.findUnique({ where: { id: body.id } });
     if (!existing || existing.userId !== user.id) {
@@ -87,7 +89,7 @@ export async function PATCH(request: NextRequest) {
       where: { id: body.id },
       data: {
         ...(body.title ? { title: body.title } : {}),
-        ...(body.data !== undefined ? { data: body.data as never } : {}),
+        ...(body.data !== undefined ? { data: body.data } : {}),
       },
     });
 
@@ -104,7 +106,7 @@ export async function DELETE(request: NextRequest) {
     if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
+    const id = queryParam(searchParams, 'id');
     if (!id) return NextResponse.json({ error: 'Plan ID required' }, { status: 400 });
 
     const existing = await prisma.studyPlan.findUnique({ where: { id } });

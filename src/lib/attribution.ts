@@ -49,3 +49,8 @@ export function enquirySource(): string {
     return 'WEBSITE';
   }
 }
+
+/** Sends a Google Analytics 4 event. Does nothing until NEXT_PUBLIC_GA_ID is configured. No personal data. */
+export function trackEvent(name: string, params: Record<string, string> = {}) {
+  (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag?.('event', name, params);
+}

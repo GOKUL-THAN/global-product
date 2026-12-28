@@ -1,5 +1,6 @@
 import { getCurrentUser } from '@/lib/auth';
 import { getParentLinkedChildren } from '@/lib/parentData';
+import NoChildren from '../NoChildren';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Academic Progress — Parent Portal' };
@@ -7,7 +8,10 @@ export const metadata = { title: 'Academic Progress — Parent Portal' };
 export default async function ParentProgressPage() {
   const user = await getCurrentUser();
   if (!user) return null;
-  const links = await getParentLinkedChildren(user.id);
+  const links = await getParentLinkedChildren(user.id, {
+    user: { select: { firstName: true, lastName: true, enrolments: { include: { course: { select: { title: true } } } } } },
+    batchStudents: { include: { batch: true } },
+  });
 
   return (
     <div className="max-w-5xl space-y-6">
@@ -17,7 +21,7 @@ export default async function ParentProgressPage() {
       </div>
 
       {links.length === 0 ? (
-        <div className="card p-10 text-center text-gray-500">Link a child account first to view progress.</div>
+        <NoChildren />
       ) : (
         links.map((l) => (
           <div key={l.id} className="card p-6 space-y-4">

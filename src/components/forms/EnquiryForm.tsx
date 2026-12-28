@@ -27,7 +27,7 @@ const initialForm: FormState = {
   consentGiven: false,
 };
 
-import { enquirySource } from '@/lib/attribution';
+import { enquirySource, trackEvent } from '@/lib/attribution';
 
 export default function EnquiryForm({ onSuccess }: EnquiryFormProps) {
   const interests = useInterests();
@@ -58,6 +58,7 @@ export default function EnquiryForm({ onSuccess }: EnquiryFormProps) {
 
       const successMsg = `Thank you! Your enquiry has been submitted. Reference: ${data.referenceNo}`;
       setSuccess(successMsg);
+      trackEvent('generate_lead', { interest: form.interest });
       setForm(initialForm);
       onSuccess?.(data.referenceNo as string);
     } catch {
@@ -104,7 +105,7 @@ export default function EnquiryForm({ onSuccess }: EnquiryFormProps) {
             </label>
             <input
               id="enq-phone"
-              type="tel"
+              type="tel" pattern="\+?[0-9 \(\)\.\-]{10,20}" title="10 to 15 digits; spaces, + - ( ) are allowed" maxLength={20}
               value={form.phone}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
               className="input-field"

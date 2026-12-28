@@ -8,7 +8,7 @@ import { TextProvider } from '@/components/site/SiteText';
 import { getContact, getContent, getTextOverrides } from '@/lib/content/server';
 import AttributionCapture from '@/components/seo/AttributionCapture';
 import JsonLdScript from '@/components/seo/JsonLd';
-import { organizationJsonLd, websiteJsonLd } from '@/lib/seo';
+import { organizationJsonLd, websiteJsonLd, SITE_URL, DEFAULT_OG_IMAGE } from '@/lib/seo';
 import './globals.css';
 
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
@@ -39,13 +39,13 @@ export const metadata: Metadata = {
     title: 'Global Minds Academy — Tuition & JEE/NEET Coaching in Perumbakkam, Chennai',
     description:
       'School tuition, JEE and NEET coaching in Perumbakkam, Chennai. Small batches, English and Tamil.',
-    images: [{ url: '/logo-new.png', alt: 'Global Minds Academy logo' }],
+    images: [{ url: DEFAULT_OG_IMAGE, width: 1200, height: 630, alt: 'Global Minds Academy, Perumbakkam, Chennai' }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Global Minds Academy — Tuition & JEE/NEET Coaching in Perumbakkam, Chennai',
     description: 'School tuition, JEE and NEET coaching in Perumbakkam, Chennai.',
-    images: ['/logo-new.png'],
+    images: [DEFAULT_OG_IMAGE],
   },
   verification: GSC_VERIFICATION ? { google: GSC_VERIFICATION } : undefined,
   robots: {
@@ -53,11 +53,11 @@ export const metadata: Metadata = {
     follow: true,
   },
   icons: {
-    icon: '/logo.svg',
-    shortcut: '/logo-new.png',
-    apple: '/logo.png',
+    icon: '/logo-192.png',
+    shortcut: '/logo-192.png',
+    apple: '/logo-192.png',
   },
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'),
+  metadataBase: new URL(SITE_URL),
   alternates: {
     canonical: './',
   },
@@ -74,7 +74,6 @@ export default async function RootLayout({
     <html lang="en" className={`scroll-smooth ${body.variable} ${heading.variable}`}>
       <head>
         <link rel="manifest" href="/manifest.json" />
-        <link rel="icon" href="/logo-new.png" type="image/png" />
         <meta name="theme-color" content="#102A43" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />

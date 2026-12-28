@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
+import { QUESTION_FILE_URL } from '@/lib/questionFiles';
+import { draftTestWhere } from '@/lib/teacherAccess';
+import { readBody, intParam, queryParam } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +23,8 @@ const createQuestionSchema = z.object({
   hint: z.string().optional(),
   source: z.string().optional(),
   licence: z.string().optional(),
+  testId: z.string().max(60).optional(),
+  diagramUrl: z.string().regex(QUESTION_FILE_URL).optional(),
   tags: z.array(z.string()).optional().default([]),
   options: z.array(z.object({
     text: z.string().min(1),
@@ -33,24 +38,25 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    // The bank holds questions used in exams, so only staff may browse it.
+    if (!['TEACHER', 'MENTOR', 'CONTENT_EDITOR', 'ACADEMIC_ADMIN', 'SUPER_ADMIN'].includes(user.role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     const { searchParams } = new URL(request.url);
-    const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10));
-    const limit = Math.min(50, parseInt(searchParams.get('limit') ?? '20', 10));
-    const subjectId = searchParams.get('subjectId') ?? undefined;
-    const chapterId = searchParams.get('chapterId') ?? undefined;
-    const difficulty = searchParams.get('difficulty') ?? undefined;
-    const type = searchParams.get('type') ?? undefined;
-    const search = searchParams.get('q') ?? undefined;
-
-    const isPrivileged = ['MENTOR', 'CONTENT_EDITOR', 'ACADEMIC_ADMIN', 'SUPER_ADMIN'].includes(user.role);
+    const page = intParam(searchParams, 'page', 1, 1, 10000);
+    const limit = intParam(searchParams, 'limit', 20, 1, 50);
+    const subjectId = queryParam(searchParams, 'subjectId');
+    const chapterId = queryParam(searchParams, 'chapterId');
+    const difficulty = createQuestionSchema.shape.difficulty.removeDefault().safeParse(searchParams.get('difficulty')).data;
+    const type = createQuestionSchema.shape.type.removeDefault().safeParse(searchParams.get('type')).data;
+    const search = queryParam(searchParams, 'q');
 
     const where = {
-      ...(isPrivileged ? {} : { isPublished: true }),
       ...(subjectId ? { subjectId } : {}),
       ...(chapterId ? { chapterId } : {}),
-      ...(difficulty ? { difficulty: difficulty as 'EASY' | 'MEDIUM' | 'HARD' | 'VERY_HARD' } : {}),
-      ...(type ? { type: type as 'SINGLE_MCQ' | 'MULTI_MCQ' | 'NUMERICAL' | 'INTEGER' | 'TRUE_FALSE' | 'MATCH' | 'ASSERTION_REASON' | 'SHORT_ANSWER' | 'LONG_ANSWER' } : {}),
+      ...(difficulty ? { difficulty } : {}),
+      ...(type ? { type } : {}),
       ...(search ? { text: { contains: search, mode: 'insensitive' as const } } : {}),
     };
 
@@ -60,7 +66,7 @@ export async function GET(request: NextRequest) {
         select: {
           id: true, text: true, type: true, difficulty: true,
           marks: true, negativeMarks: true, isPublished: true,
-          tags: true, createdAt: true,
+          tags: true, createdAt: true, diagramUrl: true,
           subject: { select: { name: true } },
           chapter: { select: { name: true } },
           _count: { select: { options: true } },
@@ -84,15 +90,28 @@ export async function GET(request: NextRequest) {
 // POST /api/question-bank — create a question (authorized staff)
 export async function POST(request: NextRequest) {
   try {
-    const user = await requireAuth(['MENTOR', 'CONTENT_EDITOR', 'ACADEMIC_ADMIN', 'SUPER_ADMIN']);
+    const user = await requireAuth(['TEACHER', 'MENTOR', 'CONTENT_EDITOR', 'ACADEMIC_ADMIN', 'SUPER_ADMIN']);
 
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = createQuestionSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten().fieldErrors }, { status: 400 });
     }
 
-    const { options, ...questionData } = parsed.data;
+    const { options, testId, ...questionData } = parsed.data;
+
+    if (['SINGLE_MCQ', 'MULTI_MCQ', 'TRUE_FALSE'].includes(questionData.type)) {
+      if (options.length < 2 || !options.some((o) => o.isCorrect)) {
+        return NextResponse.json({ error: 'Give at least two options and mark the correct one' }, { status: 400 });
+      }
+      if (new Set(options.map((o) => o.text.trim().toLowerCase())).size !== options.length) {
+        return NextResponse.json({ error: 'Each option must be different' }, { status: 400 });
+      }
+    }
+
+    if (testId && !(await prisma.test.count({ where: { AND: [{ id: testId }, draftTestWhere(user)] } }))) {
+      return NextResponse.json({ error: 'That test is published or not yours to edit.' }, { status: 403 });
+    }
 
     const question = await prisma.question.create({
       data: {
@@ -104,6 +123,13 @@ export async function POST(request: NextRequest) {
       },
       include: { options: { orderBy: { sortOrder: 'asc' } } },
     });
+
+    if (testId) {
+      const last = await prisma.testQuestion.aggregate({ where: { testId }, _max: { number: true } });
+      await prisma.testQuestion.create({ data: { testId, questionId: question.id, number: (last._max.number ?? 0) + 1 } });
+      const all = await prisma.testQuestion.findMany({ where: { testId }, select: { marks: true, question: { select: { marks: true } } } });
+      await prisma.test.update({ where: { id: testId }, data: { totalMarks: all.reduce((sum, t) => sum + (t.marks ?? t.question.marks), 0) } });
+    }
 
     return NextResponse.json(question, { status: 201 });
   } catch (err) {

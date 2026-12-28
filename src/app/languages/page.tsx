@@ -1,5 +1,6 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import LanguageHubClient from '@/components/languages/LanguageHubClient';
@@ -7,11 +8,11 @@ import { Globe } from 'lucide-react';
 import PageHero from '@/components/layout/PageHero';
 import FaqSection from '@/components/layout/FaqSection';
 
-export const metadata: Metadata = {
-  title: 'Language Learning Hub — Japanese, German & French',
-  description:
-    'Interactive Japanese, German, and French learning across Beginner, Intermediate, and Advanced levels at Global Minds Academy.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Japanese, German & French Classes in Chennai',
+  description: 'Japanese, German and French language classes in Perumbakkam, Chennai and live online, with JLPT, Goethe and DELF exam preparation.',
+  path: '/languages',
+});
 
 export default function LanguagesPage() {
   return (

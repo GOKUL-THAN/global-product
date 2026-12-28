@@ -1,5 +1,6 @@
 'use client';
 
+import { adminFetch } from '@/lib/adminFetch';
 import { useEffect, useState } from 'react';
 import { Plus, Megaphone, Sparkles, GraduationCap } from 'lucide-react';
 
@@ -32,7 +33,7 @@ export default function AdminCmsPage() {
 
   const saveAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/cms', {
+    const res = await adminFetch('/api/admin/cms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -49,7 +50,7 @@ export default function AdminCmsPage() {
 
   const createActivity = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/cms', {
+    const res = await adminFetch('/api/admin/cms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'CREATE_ACTIVITY', ...actForm }),
@@ -62,7 +63,7 @@ export default function AdminCmsPage() {
 
   const createInstitution = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/cms', {
+    const res = await adminFetch('/api/admin/cms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

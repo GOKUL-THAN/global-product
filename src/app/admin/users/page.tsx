@@ -16,7 +16,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: R
   if (!user) return null;
   if (!['ACADEMIC_ADMIN', 'SUPER_ADMIN'].includes(user.role)) redirect('/');
 
-  const [users, courses] = await Promise.all([
+  const [users, courses, classes] = await Promise.all([
     prisma.user.findMany({
       where: {
         ...(searchParams.role ? { role: searchParams.role as never } : {}),
@@ -39,16 +39,17 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: R
       select: { id: true, title: true },
       orderBy: { title: 'asc' },
     }),
+    prisma.class.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
   ]);
 
   return (
     <div className="max-w-6xl space-y-6">
       <div>
         <h1 className="text-2xl font-display font-bold text-gray-900">User &amp; Role Management</h1>
-        <p className="text-gray-500 mt-1 text-sm">Provision student accounts, assign roles, and manage account status.</p>
+        <p className="text-gray-500 mt-1 text-sm">Create student, parent and teacher accounts, assign roles, and manage account status.</p>
       </div>
 
-      <CreateStudentForm courses={courses} />
+      <CreateStudentForm courses={courses} classes={classes} canCreateAdmin={user.role === 'SUPER_ADMIN'} />
 
       <form action="/users" className="card flex flex-wrap items-center gap-2 p-3">
         <input name="q" defaultValue={searchParams.q} placeholder="Search name or email" className="input-field w-56" />

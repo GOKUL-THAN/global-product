@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { requireAuth } from '@/lib/auth';
 import { z } from 'zod';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -105,7 +106,7 @@ export async function PUT(
     await requireAuth(['SUPER_ADMIN', 'ACADEMIC_ADMIN']);
     const { slug } = await params;
 
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = courseUpdateSchema.safeParse(body);
 
     if (!parsed.success) {

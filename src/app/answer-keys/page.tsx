@@ -1,15 +1,16 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { Key, ExternalLink, AlertCircle, ArrowRight } from 'lucide-react';
 
-export const metadata: Metadata = {
-  title: 'Answer Keys & Solutions — JEE Main, NEET, CUET',
-  description:
-    'Find official answer-key guidance for JEE Main, JEE Advanced, NEET UG, CUET UG, and BITSAT.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Exam Answer Keys — Official Sources',
+  description: 'Where to find official answer keys for major entrance and board examinations.',
+  path: '/answer-keys',
+});
 
 const answerKeyExams = [
   {

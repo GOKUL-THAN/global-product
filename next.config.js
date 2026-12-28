@@ -10,6 +10,26 @@ const nextConfig = {
       bodySizeLimit: '2mb',
     },
   },
+  async redirects() {
+    // The production vercel.app hostname forwards public pages to the real domain. Admin and portals stay reachable.
+    // The portal sign-in addresses all lead to the one sign-in system.
+    const to = (source, destination) => ({ source, destination, permanent: false });
+    return [
+      to('/student/login', '/login?role=student'),
+      to('/parent/login', '/login?role=parent'),
+      to('/teacher/login', '/login?role=teacher'),
+      to('/admin/login', '/admin-login'),
+      to('/super-admin/login', '/admin-login'),
+      to('/super-admin/dashboard', '/admin'),
+      to('/admin/dashboard', '/admin'),
+      {
+        source: '/:path((?!admin|super-admin|api|login|register|student|teacher|parent|forgot-password|reset-password|verify-email|_next|sw\\.js|manifest\\.json|offline\\.html).*)',
+        has: [{ type: 'host', value: 'gmt-academy-ten.vercel.app' }],
+        destination: 'https://globalmindsacademy.space/:path',
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
@@ -50,6 +70,14 @@ const nextConfig = {
               "form-action 'self'",
             ].join('; '),
           },
+        ],
+      },
+      // PDF exam attachments are shown inside the exam page; later entries win for the same header.
+      {
+        source: '/api/question-files/:path*',
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
         ],
       },
     ];

@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { cmsActions, checkAction, dataError } from '@/lib/adminSchemas';
+import { readBody } from '@/lib/apiAuth';
+import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { broadcastNotification } from '@/lib/notifications';
@@ -27,6 +30,8 @@ export async function GET() {
 
     return NextResponse.json({ cmsItems, siteConfigs, activities, institutions });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }
@@ -36,7 +41,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await readBody(request);
+    const invalid = checkAction(cmsActions, body).error;
+    if (invalid) return invalid;
     const action = body?.action as string;
 
     if (action === 'SAVE_SITE_CONFIG') {
@@ -83,6 +90,7 @@ export async function POST(request: NextRequest) {
             authorId: admin.id,
           },
         });
+        revalidatePath('/'); // home page shows the announcement
         return NextResponse.json({ cms: updated });
       }
       const created = await prisma.cmsContent.create({
@@ -96,6 +104,7 @@ export async function POST(request: NextRequest) {
           authorId: admin.id,
         },
       });
+      revalidatePath('/'); // home page shows the announcement
       return NextResponse.json({ cms: created }, { status: 201 });
     }
 
@@ -172,6 +181,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }

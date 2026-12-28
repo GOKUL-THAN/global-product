@@ -1,15 +1,16 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import ClassesExplorerClient from '@/components/boards/ClassesExplorerClient';
 import { getClassInfo } from '@/data/education';
 
-export const metadata: Metadata = {
-  title: 'Classes 6-12 Tuition and Curriculum Information',
-  description:
-    'Explore class-level learning stages, subject areas, and related board pathways for Classes 6-12.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Class 6 to 12 Tuition in Perumbakkam, Chennai',
+  description: 'Tuition for Classes 6 to 12 across CBSE, ICSE, Tamil Nadu Board, IB and IGCSE at Global Minds Academy, Perumbakkam, Chennai.',
+  path: '/classes',
+});
 
 interface ClassesPageProps {
   searchParams?: Promise<{ class?: string | string[] }>;

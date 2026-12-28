@@ -1,3 +1,4 @@
+import prisma from '@/lib/db';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
@@ -26,6 +27,7 @@ export default async function UserDetailPage({ params }: { params: { id: string 
   const { user, sessions, actorLogs, targetLogs, student, teacher } = snap;
   const canWrite = hasPermission(admin.role, 'users:write');
   const isSuper = admin.role === 'SUPER_ADMIN';
+  const detail = await prisma.accountDetail.findUnique({ where: { userId: user.id } });
   const locked = Boolean(user.lockedUntil && user.lockedUntil.getTime() > Date.now());
 
   const initial: Record<string, string | boolean> = {
@@ -42,7 +44,7 @@ export default async function UserDetailPage({ params }: { params: { id: string 
       <div>
         <Link href="/users" className="text-sm font-semibold text-blue-700">← Users &amp; roles</Link>
         <h1 className="mt-2">{user.firstName} {user.lastName}</h1>
-        <p className="admin-subtitle">{user.email} · {user.role.replace(/_/g, ' ')} · {user.status.replace(/_/g, ' ')}{locked && ' · LOCKED'}</p>
+        <p className="admin-subtitle">{detail && `${detail.loginId} · `}{user.email} · {user.role.replace(/_/g, ' ')} · {user.status.replace(/_/g, ' ')}{locked && ' · LOCKED'}</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

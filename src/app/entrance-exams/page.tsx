@@ -1,5 +1,6 @@
 import { T } from '@/components/site/SiteText';
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import Link from 'next/link';
@@ -7,10 +8,11 @@ import { ArrowRight, BookOpen, Target, Stethoscope, Atom, FileText, GraduationCa
 import PageHero from '@/components/layout/PageHero';
 import FaqSection from '@/components/layout/FaqSection';
 
-export const metadata: Metadata = {
-  title: 'Entrance Exam Preparation',
-  description: 'Prepare for JEE Main, JEE Advanced, NEET UG, BITSAT, CUET, and other competitive examinations with mock tests, study material, and expert guidance.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Entrance Exams After 12th — JEE, NEET, BITSAT, CUET & More',
+  description: 'Eligibility, pattern, syllabus and official websites for JEE, NEET, BITSAT, CUET, CLAT, NDA and other entrance exams.',
+  path: '/entrance-exams',
+});
 
 const examCategories = [
   {
@@ -188,7 +190,7 @@ export default function EntranceExamsPage() {
                 <p className="text-sm text-gray-600 mb-6 max-w-2xl"><T>{cat.summary}</T></p>
                 <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
                   {cat.exams.map((exam) => (
-                    <Link key={exam.slug} href={`/entrance-exams/${exam.slug}`} className="card-hover group p-6">
+                    <Link key={exam.slug} href={exam.slug === 'olympiads' ? '/olympiads' : `/entrance-exams/${exam.slug}`} className="card-hover group p-6">
                       <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${exam.color} flex items-center justify-center mb-4 shadow-lg group-hover:scale-110 transition-transform`}>
                         <exam.icon className="w-6 h-6 text-white" />
                       </div>

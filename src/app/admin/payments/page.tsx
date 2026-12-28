@@ -1,5 +1,6 @@
 'use client';
 
+import { adminFetch } from '@/lib/adminFetch';
 import { useEffect, useState } from 'react';
 import { CreditCard, Plus, CheckCircle2 } from 'lucide-react';
 
@@ -47,7 +48,7 @@ export default function AdminPaymentsPage() {
 
   const createInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/payments', {
+    const res = await adminFetch('/api/admin/payments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(form),
@@ -59,7 +60,7 @@ export default function AdminPaymentsPage() {
   };
 
   const markPaid = async (invoiceId: string) => {
-    await fetch('/api/admin/payments', {
+    await adminFetch('/api/admin/payments', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'MARK_INVOICE_PAID', invoiceId }),
@@ -68,7 +69,7 @@ export default function AdminPaymentsPage() {
   };
 
   const reviewRefund = async (refundId: string, status: string) => {
-    await fetch('/api/admin/payments', {
+    await adminFetch('/api/admin/payments', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'REVIEW_REFUND', refundId, status }),

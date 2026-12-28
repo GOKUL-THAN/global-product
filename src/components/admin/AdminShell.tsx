@@ -8,6 +8,7 @@ import {
   Activity, BarChart3, Bell, BookOpen, CalendarDays, ClipboardCheck, CreditCard, FileText, GraduationCap,
   Layers, LayoutTemplate, LogOut, Menu, MessageSquare, Quote, Settings, Shield, ShieldAlert, Eye, ClipboardList, Users, X, type LucideIcon,
 } from 'lucide-react';
+import AdminErrorToast from './AdminErrorToast';
 
 const ICONS: Record<string, LucideIcon> = {
   Activity, BarChart3, Bell, BookOpen, CalendarDays, ClipboardCheck, CreditCard, FileText, GraduationCap,
@@ -38,6 +39,7 @@ export default function AdminShell({ groups, user, children }: {
 
   return (
     <div className="admin-shell">
+      <AdminErrorToast />
       {open && <button type="button" className="admin-backdrop" aria-label="Close menu" onClick={() => setOpen(false)} />}
 
       <aside className={`admin-sidebar ${open ? 'is-open' : ''}`}>

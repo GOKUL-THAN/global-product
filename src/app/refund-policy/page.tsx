@@ -1,14 +1,16 @@
 import { T } from '@/components/site/SiteText';
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { EmailText } from '@/components/site/SiteContact';
 import PageHero from '@/components/layout/PageHero';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Cancellation & Refund Policy',
-  description: 'Refund and cancellation policy for Global Minds Academy — understand your rights and our procedures.',
-};
+  description: 'Cancellation and refund terms for Global Minds Academy programmes.',
+  path: '/refund-policy',
+});
 
 export default function RefundPolicyPage() {
   return (

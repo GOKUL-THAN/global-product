@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { check, checkAction, dataError, subjectActions, subjectUpdate } from '@/lib/adminSchemas';
+import { readBody } from '@/lib/apiAuth';
 import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
 
@@ -24,6 +26,8 @@ export async function GET() {
 
     return NextResponse.json({ subjects, boards });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }
@@ -34,7 +38,9 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     await requirePermission('subjects:write');
-    const body = await request.json();
+    const body = await readBody(request);
+    const invalid = checkAction(subjectActions, body).error;
+    if (invalid) return invalid;
 
     if (body?.action === 'CREATE_SUBJECT') {
       const slug = (body.slug || body.name || '')
@@ -95,6 +101,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }
@@ -105,8 +113,9 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     await requirePermission('subjects:write');
-    const body = await request.json();
-    if (!body?.id) return NextResponse.json({ error: 'Subject ID required' }, { status: 400 });
+    const body = await readBody(request);
+    const invalid = check(subjectUpdate, body).error;
+    if (invalid) return invalid;
 
     const updated = await prisma.subject.update({
       where: { id: body.id },
@@ -118,6 +127,8 @@ export async function PATCH(request: NextRequest) {
     });
     return NextResponse.json({ subject: updated });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }

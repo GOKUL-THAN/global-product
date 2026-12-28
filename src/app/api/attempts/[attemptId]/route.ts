@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
+import { canViewSolutions, isAttemptExpired } from '@/lib/testAccess';
+import { countViolations, isCurrentSession, MAX_VIOLATIONS } from '@/lib/examIntegrity';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,6 +62,7 @@ export async function GET(
         where: {
           parent: { userId: user.id },
           student: { userId: attempt.userId },
+          verified: true,
         },
       });
       isAuthorizedParent = Boolean(link);
@@ -70,11 +74,7 @@ export async function GET(
 
     const canViewAnswers =
       isPrivileged ||
-      (attempt.status !== 'IN_PROGRESS' && attempt.test.showResults === 'AFTER_SUBMIT') ||
-      (attempt.status !== 'IN_PROGRESS' &&
-        attempt.test.showResults === 'AFTER_DEADLINE' &&
-        attempt.test.availableUntil &&
-        new Date() > attempt.test.availableUntil);
+      (attempt.status !== 'IN_PROGRESS' && canViewSolutions(attempt.test));
 
     const sanitizedQuestions = attempt.test.questions.map((tq) => ({
       ...tq,
@@ -127,7 +127,7 @@ export async function PATCH(
     const { attemptId } = await params;
     const attempt = await prisma.testAttempt.findUnique({
       where: { id: attemptId },
-      select: { id: true, userId: true, status: true },
+      select: { id: true, userId: true, status: true, startedAt: true, test: { select: { durationMinutes: true } } },
     });
 
     if (!attempt) {
@@ -140,7 +140,18 @@ export async function PATCH(
       return NextResponse.json({ error: 'Attempt is already submitted' }, { status: 400 });
     }
 
-    const body = await request.json();
+    if (isAttemptExpired(attempt.startedAt, attempt.test.durationMinutes)) {
+      return NextResponse.json({ error: 'Time is up for this test.' }, { status: 400 });
+    }
+
+    if (!(await isCurrentSession(attemptId, request.headers.get('x-exam-session')))) {
+      return NextResponse.json({ error: 'This test is open on another screen.' }, { status: 409 });
+    }
+    if ((await countViolations(attemptId)) >= MAX_VIOLATIONS) {
+      return NextResponse.json({ error: 'Answers are locked after too many rule violations.' }, { status: 403 });
+    }
+
+    const body = await readBody(request);
     const parsed = saveResponseSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

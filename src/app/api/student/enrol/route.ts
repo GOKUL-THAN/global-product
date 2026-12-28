@@ -4,6 +4,7 @@ import prisma from '@/lib/db';
 import { createRazorpayOrder, isRazorpayConfigured } from '@/lib/payments';
 import { createNotification } from '@/lib/notifications';
 import { z } from 'zod';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,11 @@ export async function POST(request: NextRequest) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
-    const body = await request.json();
+    if (user.role !== 'STUDENT') {
+      return NextResponse.json({ error: 'Only student accounts can enrol in courses.' }, { status: 403 });
+    }
+
+    const body = await readBody(request);
     const parsed = enrolSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Course ID is required' }, { status: 400 });
@@ -73,6 +78,22 @@ export async function POST(request: NextRequest) {
         },
         { status: 201 }
       );
+    }
+
+    // Reuse an unpaid order, so clicking "Enrol" again does not stack up duplicate invoices.
+    const pending = await prisma.order.findFirst({
+      where: { userId: user.id, courseId: course.id, status: 'PENDING', amount: effectivePrice },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (pending) {
+      const pendingInvoice = await prisma.feeInvoice.findFirst({ where: { orderId: pending.id } });
+      return NextResponse.json({
+        paymentRequired: true,
+        razorpayConfigured: isRazorpayConfigured(),
+        razorpayKeyId: isRazorpayConfigured() ? process.env.RAZORPAY_KEY_ID : null,
+        order: pending,
+        invoice: pendingInvoice,
+      });
     }
 
     // Paid course: create Order & FeeInvoice on server, never auto-activate without payment verification

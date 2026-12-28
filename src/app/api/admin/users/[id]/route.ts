@@ -73,6 +73,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ error: 'You cannot change your own role or status' }, { status: 400 });
     }
 
+    // The first Super Admin can never be demoted, disabled or removed by another account.
+    if (target.role === 'SUPER_ADMIN' && (d.role || d.status)) {
+      const primary = await prisma.user.findFirst({ where: { role: 'SUPER_ADMIN' }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+      if (primary?.id === id) return NextResponse.json({ error: 'The primary Super Admin cannot be changed' }, { status: 403 });
+    }
+
     const userData: Prisma.UserUpdateInput = {};
     const previous: Record<string, unknown> = {};
     const next: Record<string, unknown> = {};
@@ -104,7 +110,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (Object.keys(userData).length) await tx.user.update({ where: { id }, data: userData });
       if (studentPatch) await tx.studentProfile.update({ where: { userId: id }, data: studentPatch });
       if (teacherPatch) await tx.teacherProfile.update({ where: { userId: id }, data: teacherPatch });
-      if (d.status && d.status !== 'ACTIVE') await tx.session.deleteMany({ where: { userId: id } });
+      // A new role or a suspension applies at once.
+      if (next.role || (d.status && d.status !== 'ACTIVE')) await tx.session.deleteMany({ where: { userId: id } });
     });
 
     const roleOrStatus = Boolean(next.role || next.status);

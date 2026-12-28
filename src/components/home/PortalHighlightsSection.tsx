@@ -48,10 +48,10 @@ export default function PortalHighlightsSection() {
           </div>
           <div className="flex flex-wrap gap-3">
             <Link
-              href="/register"
+              href="/admissions"
               className="inline-flex items-center gap-2 rounded-xl bg-accent-500 px-5 py-3 text-sm font-bold text-slate-950 hover:bg-accent-400 transition"
             >
-              Create Free Account <ArrowRight className="h-4 w-4" />
+              Apply for Admission <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               href="/study-planner"

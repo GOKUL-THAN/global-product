@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { BookOpen, Plus, Loader2 } from 'lucide-react';
+import { apiRequest } from '@/lib/clientApi';
+import Notice, { type NoticeState } from '@/components/dashboard/Notice';
 
 interface CourseItem {
   id: string;
@@ -27,18 +29,14 @@ export default function TeacherCoursesPage() {
   const [lessonContent, setLessonContent] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
   const [resourceUrl, setResourceUrl] = useState('');
+  const [notice, setNotice] = useState<NoticeState>(null);
+  const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch('/api/teacher/courses');
-      if (res.ok) {
-        const data = await res.json();
-        setCourses(data.courses || []);
-      }
-    } finally {
-      setLoading(false);
-    }
+    const res = await apiRequest<{ courses: CourseItem[] }>('/api/teacher/courses');
+    if (res.ok) setCourses(res.data.courses || []);
+    else setNotice({ type: 'error', message: res.error });
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -47,39 +45,43 @@ export default function TeacherCoursesPage() {
 
   const addModule = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/teacher/courses', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'CREATE_MODULE', courseId: modCourseId, title: modTitle }),
-    });
-    if (res.ok) {
-      setModTitle('');
-      load();
+    setSaving(true);
+    setNotice(null);
+    const res = await apiRequest('/api/teacher/courses', 'POST', { action: 'CREATE_MODULE', courseId: modCourseId, title: modTitle });
+    setSaving(false);
+    if (!res.ok) {
+      setNotice({ type: 'error', message: res.error });
+      return;
     }
+    setNotice({ type: 'success', message: 'Module added.' });
+    setModTitle('');
+    load();
   };
 
   const addLesson = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/teacher/courses', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'CREATE_LESSON',
-        moduleId: lessonModId,
-        title: lessonTitle,
-        content: lessonContent,
-        videoUrl,
-        resourceUrl,
-        isPublished: true,
-      }),
+    setSaving(true);
+    setNotice(null);
+    const res = await apiRequest('/api/teacher/courses', 'POST', {
+      action: 'CREATE_LESSON',
+      moduleId: lessonModId,
+      title: lessonTitle,
+      content: lessonContent,
+      videoUrl,
+      resourceUrl,
+      isPublished: true,
     });
-    if (res.ok) {
-      setLessonTitle('');
-      setLessonContent('');
-      setVideoUrl('');
-      setResourceUrl('');
-      load();
+    setSaving(false);
+    if (!res.ok) {
+      setNotice({ type: 'error', message: res.error });
+      return;
     }
+    setNotice({ type: 'success', message: 'Lesson published.' });
+    setLessonTitle('');
+    setLessonContent('');
+    setVideoUrl('');
+    setResourceUrl('');
+    load();
   };
 
   return (
@@ -89,30 +91,35 @@ export default function TeacherCoursesPage() {
         <p className="text-sm text-gray-500 mt-1">Manage course modules, video lessons, study notes, and PDF resources.</p>
       </div>
 
+      <Notice notice={notice} />
+      {!loading && courses.length === 0 && (
+        <div className="card p-5 text-sm text-gray-600">No courses are assigned to you yet. Ask the academic team to assign one.</div>
+      )}
+
       <div className="grid md:grid-cols-2 gap-6">
         <form onSubmit={addModule} className="card p-5 space-y-3">
           <h2 className="font-display font-bold text-sm text-gray-900">Add Course Module</h2>
-          <select required value={modCourseId} onChange={(e) => setModCourseId(e.target.value)} className="input-field py-2 text-sm">
+          <select aria-label="Course" required value={modCourseId} onChange={(e) => setModCourseId(e.target.value)} className="input-field py-2 text-sm">
             <option value="">Select course...</option>
             {courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
           </select>
-          <input required value={modTitle} onChange={(e) => setModTitle(e.target.value)} placeholder="Module title" className="input-field py-2 text-sm" />
-          <button type="submit" className="btn-primary text-xs px-4 py-2"><Plus className="w-3.5 h-3.5" /> Add Module</button>
+          <input aria-label="Module title" required minLength={2} maxLength={200} value={modTitle} onChange={(e) => setModTitle(e.target.value)} placeholder="Module title" className="input-field py-2 text-sm" />
+          <button type="submit" disabled={saving} className="btn-primary text-xs px-4 py-2"><Plus className="w-3.5 h-3.5" /> Add Module</button>
         </form>
 
         <form onSubmit={addLesson} className="card p-5 space-y-3">
           <h2 className="font-display font-bold text-sm text-gray-900">Add Lesson to Module</h2>
-          <select required value={lessonModId} onChange={(e) => setLessonModId(e.target.value)} className="input-field py-2 text-sm">
+          <select aria-label="Module" required value={lessonModId} onChange={(e) => setLessonModId(e.target.value)} className="input-field py-2 text-sm">
             <option value="">Select module...</option>
             {courses.flatMap((c) => c.modules.map((m) => (
               <option key={m.id} value={m.id}>{c.title} — Module {m.number}: {m.title}</option>
             )))}
           </select>
-          <input required value={lessonTitle} onChange={(e) => setLessonTitle(e.target.value)} placeholder="Lesson title" className="input-field py-2 text-sm" />
-          <input type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Optional embed video URL" className="input-field py-2 text-sm" />
-          <input type="url" value={resourceUrl} onChange={(e) => setResourceUrl(e.target.value)} placeholder="Optional PDF notes URL" className="input-field py-2 text-sm" />
-          <textarea rows={2} value={lessonContent} onChange={(e) => setLessonContent(e.target.value)} placeholder="Lesson notes / explanation" className="input-field py-2 text-sm" />
-          <button type="submit" className="btn-primary text-xs px-4 py-2"><Plus className="w-3.5 h-3.5" /> Publish Lesson</button>
+          <input aria-label="Lesson title" required minLength={2} maxLength={200} value={lessonTitle} onChange={(e) => setLessonTitle(e.target.value)} placeholder="Lesson title" className="input-field py-2 text-sm" />
+          <input aria-label="Optional embed video URL" type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Optional embed video URL" className="input-field py-2 text-sm" />
+          <input aria-label="Optional PDF notes URL" type="url" value={resourceUrl} onChange={(e) => setResourceUrl(e.target.value)} placeholder="Optional PDF notes URL" className="input-field py-2 text-sm" />
+          <textarea aria-label="Lesson notes / explanation" rows={2} value={lessonContent} onChange={(e) => setLessonContent(e.target.value)} placeholder="Lesson notes / explanation" className="input-field py-2 text-sm" />
+          <button type="submit" disabled={saving} className="btn-primary text-xs px-4 py-2"><Plus className="w-3.5 h-3.5" /> Publish Lesson</button>
         </form>
       </div>
 

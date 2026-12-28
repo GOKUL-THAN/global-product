@@ -1,14 +1,16 @@
 import { T } from '@/components/site/SiteText';
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import PageHero from '@/components/layout/PageHero';
 import { EmailText } from '@/components/site/SiteContact';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Privacy Policy',
-  description: 'Privacy Policy for Global Minds Academy — how we collect, use, and protect your personal data.',
-};
+  description: 'How Global Minds Academy collects, uses and protects personal information.',
+  path: '/privacy',
+});
 
 export default function PrivacyPage() {
   return (

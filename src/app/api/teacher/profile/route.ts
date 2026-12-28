@@ -3,13 +3,17 @@ import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
 import { notifyAdmins, recordAudit } from '@/lib/audit';
+import { optionalPhone } from '@/lib/fields';
+import { isTeachingAdmin } from '@/lib/teacherAccess';
+import { TEACHER_PROFILE_FIELDS } from '@/lib/changeRequests';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
 const profileSchema = z.object({
   firstName: z.string().trim().min(1).max(100).optional(),
   lastName: z.string().trim().min(1).max(100).optional(),
-  phone: z.string().trim().max(20).optional().nullable(),
+  phone: optionalPhone.optional().nullable(),
   bio: z.string().max(1500).optional().nullable(),
   qualification: z.string().max(300).optional().nullable(),
   experience: z.string().max(300).optional().nullable(),
@@ -34,7 +38,7 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({ teacher });
+    return NextResponse.json({ teacher, needsApproval: !isTeachingAdmin(user.role) });
   } catch (err) {
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
@@ -46,13 +50,17 @@ export async function GET() {
 export async function PATCH(request: NextRequest) {
   try {
     const user = await requirePermission('teacher:portal');
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = profileSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Validation failed' }, { status: 400 });
+      return NextResponse.json({ error: 'Check the name and phone number' }, { status: 400 });
     }
+    if (!Object.keys(parsed.data).length) return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
 
     const d = parsed.data;
+    if (!isTeachingAdmin(user.role) && TEACHER_PROFILE_FIELDS.some((key) => d[key] !== undefined)) {
+      return NextResponse.json({ error: 'Credential and subject changes need admin approval' }, { status: 403 });
+    }
     const teacher = await prisma.$transaction(async (tx) => {
       if (d.firstName || d.lastName || d.phone !== undefined || d.bio !== undefined) {
         await tx.user.update({

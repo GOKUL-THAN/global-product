@@ -1,7 +1,10 @@
+import { notInPendingExam } from '@/lib/examIntegrity';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
+import { isAttemptExpired } from '@/lib/testAccess';
+import { readBody, intParam, queryParam } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,14 +22,16 @@ export async function GET(request: NextRequest) {
     if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
-    const subjectSlug = searchParams.get('subject') || undefined;
-    const chapterId = searchParams.get('chapterId') || undefined;
-    const difficulty = searchParams.get('difficulty') || undefined;
-    const limit = Math.min(60, Math.max(5, parseInt(searchParams.get('limit') || '15', 10)));
+    const subjectSlug = queryParam(searchParams, 'subject');
+    const chapterId = queryParam(searchParams, 'chapterId');
+    const requested = searchParams.get('difficulty');
+    const difficulty = ['EASY', 'MEDIUM', 'HARD', 'VERY_HARD'].find((level) => level === requested);
+    const limit = intParam(searchParams, 'limit', 15, 5, 60);
 
     const questions = await prisma.question.findMany({
       where: {
         isPublished: true,
+        ...notInPendingExam(user.id),
         ...(subjectSlug ? { subject: { slug: subjectSlug } } : {}),
         ...(chapterId ? { chapterId } : {}),
         ...(difficulty ? { difficulty: difficulty as never } : {}),
@@ -65,7 +70,7 @@ export async function POST(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = checkSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid answer payload' }, { status: 400 });
@@ -76,8 +81,23 @@ export async function POST(request: NextRequest) {
       include: { options: { orderBy: { sortOrder: 'asc' } } },
     });
 
-    if (!question || !question.isPublished) {
+    const inExam = question && !(await prisma.question.count({ where: { id: question.id, ...notInPendingExam(user.id) } }));
+    if (!question || !question.isPublished || inExam) {
       return NextResponse.json({ error: 'Question not found' }, { status: 404 });
+    }
+
+    // Otherwise a second tab would reveal the answers to a test in progress.
+    const inLiveTest = await prisma.testAttempt.findFirst({
+      where: {
+        userId: user.id,
+        status: 'IN_PROGRESS',
+        startedAt: { gte: new Date(Date.now() - 6 * 60 * 60 * 1000) },
+        test: { sections: { some: { questions: { some: { questionId: question.id } } } } },
+      },
+      select: { startedAt: true, test: { select: { durationMinutes: true } } },
+    });
+    if (inLiveTest && !isAttemptExpired(inLiveTest.startedAt, inLiveTest.test.durationMinutes)) {
+      return NextResponse.json({ error: 'This question is in a test you are taking. Submit the test first.' }, { status: 409 });
     }
 
     const correctOpts = question.options.filter((o) => o.isCorrect);

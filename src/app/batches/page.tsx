@@ -1,14 +1,16 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { ArrowRight, BookOpen, FlaskConical, GraduationCap, Stethoscope, Clock, Users, Phone, Calendar, CheckCircle2 } from 'lucide-react';
 
-export const metadata: Metadata = {
-  title: 'Batches & Programmes — Timings, Fees & Schedule | Global Minds Academy',
-  description: 'View batch schedules, timings, fees, and intake dates for all programmes at Global Minds Academy, Perumbakkam Chennai — CBSE, ICSE, TN Board, JEE, NEET.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Batch Timings & Fees — Perumbakkam, Chennai',
+  description: 'Batch schedules, timings and fees at Global Minds Academy, Perumbakkam, Chennai for school tuition (CBSE, ICSE, TN Board), JEE and NEET.',
+  path: '/batches',
+});
 
 const batchSchedule = [
   {
@@ -166,7 +168,7 @@ export default function BatchesPage() {
             </div>
             <p className="text-xs text-gray-400 text-center mt-6">
               <T>* All fees are indicative. Final fees confirmed at the counselling session.</T>{' '}
-              <Link href="/scholarships" className="text-brand-600 hover:underline"><T>Merit scholarships and sibling concessions available.</T></Link>
+              <Link href="/contact" className="text-brand-600 hover:underline"><T>Merit scholarships and sibling concessions available.</T></Link>
             </p>
           </div>
         </section>

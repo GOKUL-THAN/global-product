@@ -24,9 +24,13 @@ export async function POST(request: NextRequest) {
     const { summary, ...payload } = parsed.data;
     if (!Object.keys(payload).length) return NextResponse.json({ error: 'Nothing to change' }, { status: 400 });
 
-    const created = await prisma.changeRequest.create({
-      data: { requesterId: user.id, entity: 'TeacherProfile', entityId: user.id, summary, payload },
+    const waiting = await prisma.changeRequest.findFirst({
+      where: { requesterId: user.id, entity: 'TeacherProfile', status: 'PENDING' },
+      select: { id: true },
     });
+    const created = waiting
+      ? await prisma.changeRequest.update({ where: { id: waiting.id }, data: { summary, payload } })
+      : await prisma.changeRequest.create({ data: { requesterId: user.id, entity: 'TeacherProfile', entityId: user.id, summary, payload } });
     await recordAudit({ request, userId: user.id, userRole: user.role, action: 'SUBMIT_CHANGE_REQUEST', entity: 'ChangeRequest', entityId: created.id, next: payload });
     await notifyAdmins({ title: 'Teacher update awaiting approval', message: `${user.firstName} ${user.lastName}: ${summary}`, type: 'INFO', link: '/approvals', includeAcademic: true });
     return NextResponse.json({ id: created.id, status: created.status }, { status: 201 });

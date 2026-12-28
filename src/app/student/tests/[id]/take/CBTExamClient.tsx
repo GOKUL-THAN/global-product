@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import QuestionAttachment from '@/components/exam/QuestionAttachment';
+import ExamGuard from '@/components/exam/ExamGuard';
 import { Clock, Flag, ChevronLeft, ChevronRight, CheckCircle2, Loader2, Eraser } from 'lucide-react';
 
 interface QuestionOpt {
@@ -46,6 +48,14 @@ interface LocalResponse {
 }
 
 export default function CBTExamClient({ testId }: { testId: string }) {
+  const [started, setStarted] = useState(false);
+  const [sessionKey, setSessionKey] = useState('');
+  const [violations, setViolations] = useState(0);
+  const [maxViolations, setMaxViolations] = useState(3);
+  const [candidate, setCandidate] = useState('');
+  const [confirming, setConfirming] = useState('');
+  const [accessCode, setAccessCode] = useState('');
+  const [gateError, setGateError] = useState('');
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -56,26 +66,48 @@ export default function CBTExamClient({ testId }: { testId: string }) {
   const [secondsLeft, setSecondsLeft] = useState(3600);
   const [submitting, setSubmitting] = useState(false);
   const [savingMsg, setSavingMsg] = useState('');
+  const [submitError, setSubmitError] = useState('');
+  // The countdown follows a fixed end time, so a sleeping or throttled tab cannot stretch it.
+  const deadline = useRef(0);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
+    if (!started) return;
     let active = true;
     (async () => {
       try {
-        const res = await fetch(`/api/tests/${testId}/attempt`, { method: 'POST' });
+        const res = await fetch(`/api/tests/${testId}/attempt`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accessCode }),
+        });
         const data = await res.json();
         if (!res.ok) {
+          if (active && data.codeRequired) {
+            // Back to the rules page to type the code again.
+            setGateError(data.error);
+            setStarted(false);
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+            return;
+          }
           if (active) setError(data.error || 'Could not start exam.');
           return;
         }
         if (!active) return;
         setAttemptId(data.attempt.id);
         setTest(data.test);
+        setSessionKey(data.sessionKey);
+        setViolations(data.violations);
+        setMaxViolations(data.maxViolations);
+        setCandidate(data.candidate);
 
         const elapsed = Math.floor(
           (Date.now() - new Date(data.attempt.startedAt).getTime()) / 1000
         );
         const totalSec = (data.test.durationMinutes || 60) * 60;
-        setSecondsLeft(Math.max(10, totalSec - elapsed));
+        const remaining = Math.max(0, totalSec - elapsed);
+        deadline.current = Date.now() + remaining * 1000;
+        setSecondsLeft(remaining);
 
         const initMap: Record<number, LocalResponse> = {};
         for (const r of data.attempt.responses || []) {
@@ -102,11 +134,15 @@ export default function CBTExamClient({ testId }: { testId: string }) {
     return () => {
       active = false;
     };
-  }, [testId]);
+    // The code is read once, when the student presses start.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [testId, started]);
 
   const submitExam = useCallback(async () => {
-    if (!attemptId || !test || submitting) return;
+    if (!attemptId || !test || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
+    setSubmitError('');
     try {
       const payload = test.questions.map((tq) => {
         const r = responses[tq.number];
@@ -117,51 +153,66 @@ export default function CBTExamClient({ testId }: { testId: string }) {
           flagged: r?.flagged || false,
         };
       });
-      const totalSec = (test.durationMinutes || 60) * 60;
       const res = await fetch(`/api/attempts/${attemptId}/submit`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          timeSpentSec: Math.max(1, totalSec - secondsLeft),
-          responses: payload,
-        }),
+        headers: { 'Content-Type': 'application/json', 'x-exam-session': sessionKey },
+        body: JSON.stringify({ responses: payload }),
       });
       if (res.ok) {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         router.push(`/student/results/${attemptId}`);
         router.refresh();
       } else {
         const data = await res.json();
-        setError(data.error || 'Submission failed.');
+        setSubmitError(data.error || 'Submission failed. Please try again.');
+        submittingRef.current = false;
         setSubmitting(false);
       }
     } catch {
-      setError('Network error submitting exam.');
+      setSubmitError('Network error. Your answers are still here — press Submit Test again.');
+      submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [attemptId, test, submitting, responses, secondsLeft, router]);
+  }, [attemptId, test, responses, router, sessionKey]);
+
+  // Kept in a ref so the timer is not restarted on every answer.
+  const submitRef = useRef(submitExam);
+  submitRef.current = submitExam;
 
   useEffect(() => {
-    if (loading || !test || submitting) return;
-    const timer = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          submitExam();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    if (loading || !test) return;
+    let autoSubmitted = false;
+    const tick = () => {
+      const remaining = Math.max(0, Math.round((deadline.current - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      if (remaining === 0 && !autoSubmitted) {
+        autoSubmitted = true;
+        submitRef.current();
+      }
+    };
+    const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [loading, test, submitting, submitExam]);
+  }, [loading, test]);
+
+  const confirmSubmit = () => {
+    if (!test) return;
+    const unanswered = test.questions.filter((q) => {
+      const r = responses[q.number];
+      return !r || (r.selectedIds.length === 0 && !r.answer.trim());
+    }).length;
+    // An in-page dialog: window.confirm would drop the browser out of full screen.
+    setConfirming(unanswered
+      ? `${unanswered} question(s) are unanswered. Submit the test anyway?`
+      : 'Submit the test? You cannot change your answers afterwards.');
+  };
 
   const persistResponse = async (questionNum: number, resp: LocalResponse) => {
     if (!attemptId) return;
     setSavingMsg('Saving...');
     try {
-      await fetch(`/api/attempts/${attemptId}`, {
+      const res = await fetch(`/api/attempts/${attemptId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-exam-session': sessionKey },
         body: JSON.stringify({
           questionNum,
           selectedIds: resp.selectedIds,
@@ -169,11 +220,69 @@ export default function CBTExamClient({ testId }: { testId: string }) {
           flagged: resp.flagged,
         }),
       });
-      setSavingMsg('Saved');
+      if (res.status === 409) setSubmitError('This test was opened on another screen. Continue there, or reload this page.');
+      setSavingMsg(res.ok ? 'Saved' : 'Not saved — will retry on submit');
     } catch {
       setSavingMsg('Offline — retry on submit');
     }
   };
+
+  const reportViolation = useCallback(async (type: string) => {
+    try {
+      const res = await fetch(`/api/attempts/${attemptId}/violation`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type }),
+        keepalive: true,
+      });
+      if (res.ok) setViolations((await res.json()).violations);
+    } catch {
+      // Offline: the server still enforces the time limit and the single screen.
+    }
+  }, [attemptId]);
+
+  // Also covers reopening an attempt that had already reached the limit.
+  useEffect(() => {
+    if (test && violations >= maxViolations) submitRef.current();
+  }, [test, violations, maxViolations]);
+
+  if (!started) {
+    return (
+      <div className="card p-8 space-y-4 text-sm text-gray-700">
+        <h1 className="font-display font-bold text-gray-900 text-lg">Exam rules</h1>
+        <ul className="list-disc ml-5 space-y-1.5">
+          <li>The exam runs in full screen. Stay on it until you submit.</li>
+          <li>Switching tab or app, leaving full screen or pressing Print Screen is recorded as a violation.</li>
+          <li>At 3 violations your test is submitted automatically. Your teacher sees the report.</li>
+          <li>Copying, pasting, right-click and printing are switched off.</li>
+          <li>Keep the test open on one device only. Turn off notifications before you start.</li>
+          <li>Disconnect any second screen. Do not use the back button.</li>
+        </ul>
+        <label className="block text-xs font-semibold text-gray-600">
+          Exam code (only if your teacher gave one)
+          <input value={accessCode} onChange={(e) => setAccessCode(e.target.value)} maxLength={20} autoComplete="off" className="input-field py-2 text-sm mt-1 max-w-xs" />
+        </label>
+        {gateError && <p role="alert" className="text-sm font-semibold text-red-700">{gateError}</p>}
+        <button
+          type="button"
+          className="btn-primary px-6 py-3 text-sm"
+          onClick={() => {
+            if ((window.screen as Screen & { isExtended?: boolean }).isExtended) {
+              setGateError('A second screen is connected. Disconnect it, then start.');
+              return;
+            }
+            setGateError('');
+            setLoading(true);
+            // Full screen is only allowed straight from a click. Some phones do not support it.
+            document.documentElement.requestFullscreen?.().catch(() => {});
+            setStarted(true);
+          }}
+        >
+          I agree — start the exam
+        </button>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -229,7 +338,19 @@ export default function CBTExamClient({ testId }: { testId: string }) {
   const isTextType = ['NUMERICAL', 'INTEGER', 'SHORT_ANSWER'].includes(activeTq.question.type);
 
   return (
+    <ExamGuard candidate={candidate} violations={violations} maxViolations={maxViolations} onViolation={reportViolation} paused={submitting}>
     <div className="space-y-4">
+      {confirming && (
+        <div role="dialog" aria-modal="true" aria-label="Submit test" className="fixed inset-0 z-[120] bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="card p-6 max-w-sm w-full space-y-4">
+            <p className="text-sm text-gray-800">{confirming}</p>
+            <div className="flex justify-end gap-3">
+              <button type="button" onClick={() => setConfirming('')} className="btn-secondary text-xs px-4 py-2">Keep working</button>
+              <button type="button" onClick={() => { setConfirming(''); submitExam(); }} className="btn-primary text-xs px-4 py-2">Submit now</button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="card p-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display font-bold text-gray-900 text-lg">{test.title}</h1>
@@ -248,7 +369,7 @@ export default function CBTExamClient({ testId }: { testId: string }) {
           <button
             type="button"
             disabled={submitting}
-            onClick={submitExam}
+            onClick={confirmSubmit}
             className="btn-primary px-5 py-2.5 text-xs bg-emerald-600 hover:bg-emerald-700"
           >
             {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : (
@@ -259,6 +380,12 @@ export default function CBTExamClient({ testId }: { testId: string }) {
           </button>
         </div>
       </div>
+
+      {submitError && (
+        <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+          {submitError}
+        </div>
+      )}
 
       {test.sections.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -287,7 +414,7 @@ export default function CBTExamClient({ testId }: { testId: string }) {
         <div className="lg:col-span-2 card p-6 space-y-6">
           <div className="flex items-center justify-between text-xs text-gray-500 border-b border-gray-100 pb-3">
             <span className="font-bold text-brand-700">
-              Q{qNum} · {activeTq.question.type.replace(/_/g, ' ')}
+              Q{currentIdx + 1} · {activeTq.question.type.replace(/_/g, ' ')}
             </span>
             <span>
               +{activeTq.marks ?? activeTq.question.marks} marks
@@ -299,11 +426,15 @@ export default function CBTExamClient({ testId }: { testId: string }) {
             {activeTq.question.text}
           </p>
 
+          {activeTq.question.diagramUrl && <QuestionAttachment key={activeTq.question.id} url={activeTq.question.diagramUrl} />}
+
           {isTextType ? (
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-2">Enter Numerical / Short Answer</label>
               <input
                 type="text"
+                autoComplete="off"
+                spellCheck={false}
                 value={curResp.answer}
                 onChange={(e) => updateCurrent({ answer: e.target.value }, false)}
                 onBlur={() => persistResponse(qNum, curResp)}
@@ -409,7 +540,7 @@ export default function CBTExamClient({ testId }: { testId: string }) {
                     isCur ? 'ring-2 ring-brand-600 ring-offset-1' : ''
                   }`}
                 >
-                  {q.number}
+                  {idx + 1}
                 </button>
               );
             })}
@@ -424,5 +555,6 @@ export default function CBTExamClient({ testId }: { testId: string }) {
         </aside>
       </div>
     </div>
+    </ExamGuard>
   );
 }

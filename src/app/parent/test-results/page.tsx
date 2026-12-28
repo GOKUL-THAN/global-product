@@ -1,5 +1,6 @@
 import { getCurrentUser } from '@/lib/auth';
 import { getParentLinkedChildren } from '@/lib/parentData';
+import NoChildren from '../NoChildren';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Test Results — Parent Portal' };
@@ -7,7 +8,19 @@ export const metadata = { title: 'Test Results — Parent Portal' };
 export default async function ParentTestResultsPage() {
   const user = await getCurrentUser();
   if (!user) return null;
-  const links = await getParentLinkedChildren(user.id);
+  const links = await getParentLinkedChildren(user.id, {
+    user: {
+      select: {
+        firstName: true, lastName: true,
+        testAttempts: {
+          where: { status: { in: ['SUBMITTED', 'GRADED'] } },
+          include: { test: { select: { title: true, testType: true } } },
+          orderBy: { submittedAt: 'desc' },
+          take: 20,
+        },
+      },
+    },
+  });
 
   return (
     <div className="max-w-5xl space-y-6">
@@ -15,6 +28,8 @@ export default async function ParentTestResultsPage() {
         <h1 className="text-2xl font-display font-bold text-gray-900">Test &amp; Exam Results</h1>
         <p className="text-sm text-gray-500 mt-1">View your children&apos;s mock test scores and diagnostic summaries.</p>
       </div>
+
+      {links.length === 0 && <NoChildren />}
 
       {links.map((l) => (
         <div key={l.id} className="card p-6 space-y-3">

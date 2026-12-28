@@ -1,11 +1,13 @@
 'use client';
 
+import { adminFetch } from '@/lib/adminFetch';
 import { useEffect, useState } from 'react';
 import { Plus, CheckCircle2 } from 'lucide-react';
 
 interface QuestionRow {
   id: string;
   text: string;
+  diagramUrl?: string | null;
   type: string;
   difficulty: string;
   marks: number;
@@ -39,7 +41,7 @@ export default function AdminQuestionBankPage() {
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/question-bank', {
+    const res = await adminFetch('/api/question-bank', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -68,7 +70,7 @@ export default function AdminQuestionBankPage() {
   };
 
   const togglePublish = async (q: QuestionRow) => {
-    await fetch(`/api/admin/question-bank/${q.id}`, {
+    await adminFetch(`/api/admin/question-bank/${q.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ isPublished: !q.isPublished, isReviewed: true }),
@@ -114,7 +116,10 @@ export default function AdminQuestionBankPage() {
         {questions.map((q) => (
           <div key={q.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="max-w-2xl">
-              <p className="font-medium text-gray-900">{q.text}</p>
+              <p className="font-medium text-gray-900 whitespace-pre-line">{q.text}</p>
+              {q.diagramUrl && (
+                <a href={q.diagramUrl} target="_blank" rel="noreferrer" className="text-xs font-semibold text-brand-700 hover:underline">View attachment</a>
+              )}
               <p className="text-gray-400 mt-0.5">{q.subject?.name || 'General'} · {q.type} · {q.difficulty} · {q.marks} marks</p>
             </div>
             <button

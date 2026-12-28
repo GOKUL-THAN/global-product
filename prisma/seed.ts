@@ -1,7 +1,7 @@
 /**
- * Global Minds Academy â€” Database Seed Script
+ * Global Minds Academy — Database Seed Script
  * Idempotent: safe to run multiple times (uses upsert throughout).
- * Never overwrites production data â€” all demo records are clearly labelled.
+ * Never overwrites production data — all demo records are clearly labelled.
  */
 
 import { PrismaClient } from '@prisma/client';
@@ -16,12 +16,12 @@ async function hash(password: string) {
 }
 
 async function main() {
-  console.log('ðŸŒ±  Starting seed...');
+  console.log('🌱  Starting seed...');
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ──────────────────────────────────────────────────────────────────────────
   // 1. SUBJECTS
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  console.log('  â†’ Subjects');
+  // ──────────────────────────────────────────────────────────────────────────
+  console.log('  → Subjects');
 
   const subjectData = [
     { name: 'Mathematics', slug: 'mathematics', iconName: 'calculator', color: '#2563eb', sortOrder: 1 },
@@ -54,10 +54,10 @@ async function main() {
     subjects[s.slug] = subject;
   }
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ──────────────────────────────────────────────────────────────────────────
   // 2. CHAPTERS (sample data for key subjects)
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  console.log('  â†’ Chapters');
+  // ──────────────────────────────────────────────────────────────────────────
+  console.log('  → Chapters');
 
   const chapterData: { subjectSlug: string; chapters: { name: string; number: number }[] }[] = [
     {
@@ -135,10 +135,10 @@ async function main() {
     }
   }
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ──────────────────────────────────────────────────────────────────────────
   // 3. DEMO USERS
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  console.log('  â†’ Demo users');
+  // ──────────────────────────────────────────────────────────────────────────
+  console.log('  → Demo users');
 
   const demoPassword = await hash('Demo@1234');
 
@@ -193,7 +193,7 @@ async function main() {
     create: {
       userId: teacherUser.id,
       qualification: 'M.Sc. Physics, B.Ed.',
-      experience: '8 years â€” JEE/NEET Physics coaching',
+      experience: '8 years — JEE/NEET Physics coaching',
       specializations: ['Mechanics', 'Electromagnetism', 'Optics'],
       subjects: ['Physics', 'Mathematics'],
       isVerified: true,
@@ -254,10 +254,10 @@ async function main() {
     });
   }
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ──────────────────────────────────────────────────────────────────────────
   // 9. SAMPLE COURSES
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  console.log('  â†’ Courses');
+  // ──────────────────────────────────────────────────────────────────────────
+  console.log('  → Courses');
 
   const teacherProfile = await prisma.teacherProfile.findUnique({ where: { userId: teacherUser.id } });
 
@@ -291,7 +291,7 @@ async function main() {
 
   const courseData = [
     {
-      title: 'JEE Main Physics â€” Complete Course',
+      title: 'JEE Main Physics — Complete Course',
       slug: 'jee-main-physics-complete',
       description: 'Comprehensive Physics preparation for JEE Main with practice problems, mock tests, and concept videos.',
       shortDescription: 'Complete JEE Main Physics from basics to advanced level.',
@@ -303,7 +303,7 @@ async function main() {
       publishedAt: new Date(),
     },
     {
-      title: 'NEET Biology â€” Cell Biology & Genetics',
+      title: 'NEET Biology — Cell Biology & Genetics',
       slug: 'neet-biology-cell-genetics',
       description: 'Deep dive into Cell Biology, Genetics, and Molecular Biology for NEET UG aspirants.',
       shortDescription: 'Cell Biology, Genetics, and Molecular Biology for NEET.',
@@ -444,10 +444,10 @@ async function main() {
     });
   }
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ──────────────────────────────────────────────────────────────────────────
   // 10. EXAM CATALOGUE
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  console.log('  â†’ Exam catalogue');
+  // ──────────────────────────────────────────────────────────────────────────
+  console.log('  → Exam catalogue');
 
   const examData = [
     {
@@ -457,9 +457,9 @@ async function main() {
       category: 'ENGINEERING',
       conductingAuth: 'National Testing Agency (NTA)',
       officialWebsite: 'https://jeemain.nta.nic.in/',
-      description: 'Joint Entrance Examination (Main) â€” gateway to NITs, IIITs, and other CFTIs. Also eligibility test for JEE Advanced.',
+      description: 'Joint Entrance Examination (Main) — gateway to NITs, IIITs, and other CFTIs. Also eligibility test for JEE Advanced.',
       eligibility: 'Passed or appearing for a qualifying examination with Physics and Mathematics. Verify current eligibility from NTA notification.',
-      examPattern: 'Paper 1: 90 questions (Physics, Chemistry, Maths) â€” 75 to be attempted. 300 marks. 3 hours. MCQ + Numerical types.',
+      examPattern: 'Paper 1: 90 questions (Physics, Chemistry, Maths) — 75 to be attempted. 300 marks. 3 hours. MCQ + Numerical types.',
       status: 'UPCOMING',
       sortOrder: 1,
     },
@@ -471,7 +471,7 @@ async function main() {
       conductingAuth: 'One of the IITs (rotational basis)',
       officialWebsite: 'https://jeeadv.ac.in/',
       description: 'The qualifying examination for admission to IITs. Only top ~2.5 lakh JEE Main qualifiers are eligible.',
-      eligibility: 'Must qualify JEE Main. Additional criteria apply â€” verify from official JEE Advanced brochure.',
+      eligibility: 'Must qualify JEE Main. Additional criteria apply — verify from official JEE Advanced brochure.',
       examPattern: 'Two papers (Paper 1 and Paper 2), each 3 hours. Physics, Chemistry, Mathematics. Mixed question types. Pattern varies each year.',
       status: 'UPCOMING',
       sortOrder: 2,
@@ -483,9 +483,9 @@ async function main() {
       category: 'MEDICAL',
       conductingAuth: 'National Testing Agency (NTA)',
       officialWebsite: 'https://neet.nta.nic.in/',
-      description: 'National Eligibility cum Entrance Test (Undergraduate) â€” single entrance for MBBS, BDS, AYUSH, Nursing, and Veterinary courses.',
+      description: 'National Eligibility cum Entrance Test (Undergraduate) — single entrance for MBBS, BDS, AYUSH, Nursing, and Veterinary courses.',
       eligibility: 'Passed or appearing for a qualifying examination with Physics, Chemistry, and Biology. Verify current eligibility from official NTA notification.',
-      examPattern: '180 questions. Physics (45), Chemistry (45), Biology (90). 720 marks. 3 hours 20 minutes. +4 for correct, â€“1 for wrong.',
+      examPattern: '180 questions. Physics (45), Chemistry (45), Biology (90). 720 marks. 3 hours 20 minutes. +4 for correct, –1 for wrong.',
       status: 'UPCOMING',
       sortOrder: 3,
     },
@@ -536,7 +536,7 @@ async function main() {
       conductingAuth: 'Union Public Service Commission (UPSC)',
       officialWebsite: 'https://www.upsc.gov.in/',
       description: 'National Defence Academy and Naval Academy Examination for admission to the Army, Navy, and Air Force wings of NDA.',
-      eligibility: 'Unmarried candidates aged 16.5â€“19.5 years. Verify qualification requirements from the official UPSC notification.',
+      eligibility: 'Unmarried candidates aged 16.5–19.5 years. Verify qualification requirements from the official UPSC notification.',
       examPattern: 'Mathematics (120 questions, 300 marks) and General Ability Test (150 questions, 600 marks). 2.5 hours each paper.',
       status: 'UPCOMING',
       sortOrder: 7,
@@ -826,10 +826,10 @@ async function main() {
     });
   }
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ──────────────────────────────────────────────────────────────────────────
   // 11. SAMPLE ENQUIRIES
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  console.log('  â†’ Sample enquiries');
+  // ──────────────────────────────────────────────────────────────────────────
+  console.log('  → Sample enquiries');
 
   const enquiryData = [
     {
@@ -864,10 +864,10 @@ async function main() {
     });
   }
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ──────────────────────────────────────────────────────────────────────────
   // 12. SAMPLE QUESTIONS (question bank)
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  console.log('  â†’ Sample questions');
+  // ──────────────────────────────────────────────────────────────────────────
+  console.log('  → Sample questions');
 
   const physicsSubject = subjects['physics'];
   const mathsSubject = subjects['mathematics'];
@@ -877,13 +877,13 @@ async function main() {
       where: { id: 'demo-q-physics-001' },
       create: {
         id: 'demo-q-physics-001',
-        text: 'A body is thrown vertically upward with a velocity of 20 m/s. What is the maximum height reached? (Take g = 10 m/sÂ²)',
+        text: 'A body is thrown vertically upward with a velocity of 20 m/s. What is the maximum height reached? (Take g = 10 m/s²)',
         type: 'SINGLE_MCQ',
         subjectId: physicsSubject.id,
         difficulty: 'MEDIUM',
         marks: 4,
         negativeMarks: 1,
-        explanation: 'Using vÂ² = uÂ² â€“ 2gh. At maximum height v = 0. So h = uÂ²/2g = (20)Â²/(2Ã—10) = 400/20 = 20 m.',
+        explanation: 'Using v² = u² – 2gh. At maximum height v = 0. So h = u²/2g = (20)²/(2×10) = 400/20 = 20 m.',
         authorId: adminUser.id,
         isPublished: true,
         isReviewed: true,
@@ -908,13 +908,13 @@ async function main() {
       where: { id: 'demo-q-maths-001' },
       create: {
         id: 'demo-q-maths-001',
-        text: 'If A = {1, 2, 3} and B = {2, 3, 4}, find n(A âˆª B).',
+        text: 'If A = {1, 2, 3} and B = {2, 3, 4}, find n(A ∪ B).',
         type: 'SINGLE_MCQ',
         subjectId: mathsSubject.id,
         difficulty: 'EASY',
         marks: 2,
         negativeMarks: 0.5,
-        explanation: 'A âˆª B = {1, 2, 3, 4}. So n(A âˆª B) = 4. Using formula: n(AâˆªB) = n(A) + n(B) â€“ n(Aâˆ©B) = 3 + 3 â€“ 2 = 4.',
+        explanation: 'A ∪ B = {1, 2, 3, 4}. So n(A ∪ B) = 4. Using formula: n(A∪B) = n(A) + n(B) – n(A∩B) = 3 + 3 – 2 = 4.',
         authorId: adminUser.id,
         isPublished: true,
         isReviewed: true,
@@ -934,15 +934,15 @@ async function main() {
     });
   }
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ──────────────────────────────────────────────────────────────────────────
   // 13. DEMO ENROLMENT (student in free course)
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  console.log('  â†’ Demo enrolment');
+  // ──────────────────────────────────────────────────────────────────────────
+  console.log('  → Demo enrolment');
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ──────────────────────────────────────────────────────────────────────────
   // 14. DEMO TESTS
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  console.log('  â†’ Demo tests & sections');
+  // ──────────────────────────────────────────────────────────────────────────
+  console.log('  → Demo tests & sections');
 
   const q1 = await prisma.question.findUnique({ where: { id: 'demo-q-physics-001' } });
   const q2 = await prisma.question.findUnique({ where: { id: 'demo-q-maths-001' } });
@@ -986,20 +986,20 @@ async function main() {
     });
   }
 
-  console.log('âœ…  Seed complete.');
+  console.log('✅  Seed complete.');
   console.log('');
   console.log('Demo accounts (password: Demo@1234):');
-  console.log('  student@demo.com  â†’  STUDENT');
-  console.log('  teacher@demo.com  â†’  TEACHER');
-  console.log('  parent@demo.com   â†’  PARENT');
-  console.log('  globalminds@gmail.com  â†’  SUPER_ADMIN (password: GlobalMinds@2026)');
+  console.log('  student@demo.com  →  STUDENT');
+  console.log('  teacher@demo.com  →  TEACHER');
+  console.log('  parent@demo.com   →  PARENT');
+  console.log('  globalminds@gmail.com  →  SUPER_ADMIN (password: GlobalMinds@2026)');
   console.log('');
-  console.log('âš   Remove or change demo accounts before production deployment.');
+  console.log('⚠  Remove or change demo accounts before production deployment.');
 }
 
 main()
   .catch((e) => {
-    console.error('âŒ  Seed failed:', e);
+    console.error('❌  Seed failed:', e);
     process.exit(1);
   })
   .finally(async () => {

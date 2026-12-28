@@ -6,7 +6,7 @@ export interface BlogPost {
   slug: string;
   title: string;
   description: string;
-  category: 'Curriculum' | 'Board exams' | 'JEE' | 'NEET' | 'Mathematics' | 'Physics' | 'Choosing a centre' | 'IGCSE';
+  category: 'Curriculum' | 'Board exams' | 'JEE' | 'NEET' | 'Mathematics' | 'Physics' | 'Choosing a centre' | 'IGCSE' | 'Languages';
   published: string;
   readingMinutes: number;
   /** A direct, quotable answer to the question in the title. */
@@ -21,6 +21,64 @@ export interface BlogPost {
 export const BLOG_AUTHOR = 'Global Minds Academy Academic Team';
 
 export const BLOG_POSTS: BlogPost[] = [
+  {
+    slug: 'japanese-vs-french-vs-german-which-language-to-learn',
+    title: 'Japanese vs French vs German: Which Language Should You Learn?',
+    description: 'How to choose between Japanese, French and German: scripts, exams, study and career fit, and time needed for Indian students.',
+    category: 'Languages',
+    published: '2026-12-23',
+    readingMinutes: 3,
+    answer: 'Choose by goal. German suits students considering study or engineering work in German-speaking countries, French suits those who want a widely spoken international language or take it as a school subject, and Japanese suits those interested in Japan for study, work or culture.',
+    sections: [
+      { heading: 'Script and first months', paragraphs: ['French and German use the Latin alphabet, so reading starts early. Japanese needs Hiragana, Katakana and gradually Kanji, so it usually asks for more time before comfortable reading.'] },
+      { heading: 'Official examinations', bullets: ['Japanese: the JLPT, with levels N5 (entry) to N1 (highest).', 'German: Goethe-Zertifikat examinations on the CEFR scale, A1 to C2.', 'French: DELF for A1 to B2 and DALF for C1 and C2.'] },
+      { heading: 'Questions to ask before you choose', bullets: ['Which country or course do you have in mind?', 'Does your school offer the language as a board subject?', 'How many hours a week can you practise?', 'Which language do you enjoy hearing? Interest keeps learners going.'] },
+    ],
+    faqs: [
+      { q: 'Which of the three is easiest for an English speaker?', a: 'French and German share the alphabet and many words with English, so most beginners find them quicker to start than Japanese.' },
+      { q: 'Does Global Minds Academy teach all three?', a: 'Yes, in Perumbakkam and online. Certificates are issued only by the official examination bodies.' },
+    ],
+    related: [{ label: 'Japanese classes', href: '/languages/japanese' }, { label: 'French classes', href: '/languages/french' }, { label: 'German classes', href: '/languages/german' }],
+  },
+  {
+    slug: 'how-to-prepare-for-jlpt-n5',
+    title: 'How to Prepare for the JLPT N5: A Beginner’s Plan',
+    description: 'A step-by-step JLPT N5 plan: kana first, then vocabulary, grammar, reading, listening and practice papers.',
+    category: 'Languages',
+    published: '2026-12-23',
+    readingMinutes: 3,
+    answer: 'Learn Hiragana and Katakana first, then build basic vocabulary, grammar and Kanji together, add daily listening, and finish with timed practice papers.',
+    sections: [
+      { heading: 'Stage 1: the two kana scripts', paragraphs: ['Spend the first weeks on Hiragana and Katakana until you can read them without hesitation. Every later step depends on this.'] },
+      { heading: 'Stage 2: words, grammar and Kanji', bullets: ['Learn vocabulary in short daily sets and review it on a schedule.', 'Study one grammar pattern at a time and write your own sentences with it.', 'Add basic Kanji for numbers, days, people and places.'] },
+      { heading: 'Stage 3: listening and test practice', paragraphs: ['Listen every day, even for ten minutes. In the final weeks, work through the official sample questions under time limits and keep a list of mistakes.'] },
+    ],
+    faqs: [
+      { q: 'When is the JLPT held?', a: 'It is generally held in July and December, but centres and registration dates vary. Check the official site and your local test centre.' },
+      { q: 'Is N5 the beginner level?', a: 'Yes. N5 is the entry level and N1 is the highest.' },
+    ],
+    officialSource: { label: 'Japanese-Language Proficiency Test', url: 'https://www.jlpt.jp/e/' },
+    related: [{ label: 'Japanese classes', href: '/languages/japanese' }],
+  },
+  {
+    slug: 'jee-main-vs-jee-advanced-difference',
+    title: 'JEE Main vs JEE Advanced: What Is the Difference?',
+    description: 'JEE Main vs JEE Advanced: who conducts them, what each leads to, who is eligible and how preparation differs.',
+    category: 'JEE',
+    published: '2026-12-23',
+    readingMinutes: 3,
+    answer: 'JEE Main, conducted by NTA, is used for admission to NITs, IIITs and other institutes and is also the qualifying stage for JEE Advanced. JEE Advanced, conducted by an IIT, is the entrance examination for the IITs.',
+    sections: [
+      { heading: 'Purpose and eligibility', bullets: ['JEE Main is the first stage and is open to eligible Class 12 students and recent pass-outs.', 'Only candidates who rank high enough in JEE Main can register for JEE Advanced.', 'Attempt limits and cut-offs are set in each year’s official bulletin.'] },
+      { heading: 'How preparation differs', paragraphs: ['Both test Physics, Chemistry and Mathematics. JEE Main rewards accuracy and speed across the syllabus. JEE Advanced asks for deeper multi-concept problem solving and changes its question formats, so practise with past papers from both.'] },
+    ],
+    faqs: [
+      { q: 'Can I write JEE Advanced without JEE Main?', a: 'Indian candidates generally must qualify through JEE Main. Check the current JEE Advanced bulletin for exceptions.' },
+      { q: 'Should I prepare for both together?', a: 'If the IITs are a goal, yes: build concepts for Advanced and keep regular timed practice for Main.' },
+    ],
+    officialSource: { label: 'JEE Advanced', url: 'https://jeeadv.ac.in/' },
+    related: [{ label: 'JEE Main coaching', href: '/jee-main' }, { label: 'JEE Advanced coaching', href: '/jee-advanced' }],
+  },
   {
     slug: 'cbse-vs-ib-vs-igcse-which-curriculum-is-best',
     title: 'CBSE vs IB vs IGCSE: Which Curriculum Is Best for Your Child?',

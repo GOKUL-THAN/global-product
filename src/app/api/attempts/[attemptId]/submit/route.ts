@@ -3,7 +3,10 @@ import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { createNotification } from '@/lib/notifications';
 import { z } from 'zod';
+import { canViewSolutions, isAttemptExpired } from '@/lib/testAccess';
 import { recordAudit } from '@/lib/audit';
+import { countViolations, isCurrentSession, MAX_VIOLATIONS } from '@/lib/examIntegrity';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,14 +67,21 @@ export async function POST(
       return NextResponse.json({ attempt, alreadySubmitted: true });
     }
 
-    const body = await request.json().catch(() => ({}));
+    const body = await readBody(request);
     const parsed = submitSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid submission payload' }, { status: 400 });
     }
 
-    // Merge any final unsaved responses from submit payload
-    if (parsed.data.responses && parsed.data.responses.length > 0) {
+    if (!(await isCurrentSession(attemptId, request.headers.get('x-exam-session')))) {
+      return NextResponse.json({ error: 'This test is open on another screen. Submit it there, or reload this page.' }, { status: 409 });
+    }
+
+    // Merge any final unsaved responses from submit payload. After time is up, or once locked for
+    // violations, only auto-saved answers count.
+    const violations = await countViolations(attemptId);
+    const expired = isAttemptExpired(attempt.startedAt, attempt.test.durationMinutes);
+    if (!expired && violations < MAX_VIOLATIONS && parsed.data.responses && parsed.data.responses.length > 0) {
       for (const r of parsed.data.responses) {
         await prisma.attemptResponse.upsert({
           where: { attemptId_questionNum: { attemptId, questionNum: r.questionNum } },
@@ -162,9 +172,11 @@ export async function POST(
     const percentage =
       finalTotalMarks > 0 ? Math.max(0, Math.round((scored / finalTotalMarks) * 1000) / 10) : 0;
 
-    const elapsedSec =
-      parsed.data.timeSpentSec ??
-      Math.max(1, Math.round((Date.now() - attempt.startedAt.getTime()) / 1000));
+    // Measured on the server: the browser's figure could be anything.
+    const elapsedSec = Math.min(
+      attempt.test.durationMinutes * 60,
+      Math.max(1, Math.round((Date.now() - attempt.startedAt.getTime()) / 1000))
+    );
 
     const gradedAttempt = await prisma.testAttempt.update({
       where: { id: attemptId },
@@ -180,7 +192,8 @@ export async function POST(
     });
 
     // Auto-record wrong questions into student's Error Notebook
-    for (const qId of wrongQuestionIds) {
+    // The notebook shows correct answers, so wait when the test does not release them on submit.
+    for (const qId of canViewSolutions(attempt.test) ? wrongQuestionIds : []) {
       await prisma.errorNotebookEntry
         .upsert({
           where: { userId_questionId: { userId: user.id, questionId: qId } },
@@ -210,7 +223,7 @@ export async function POST(
     await recordAudit({
       request, userId: user.id, userRole: user.role, action: 'SUBMIT_EXAM', entity: 'TestAttempt', entityId: attemptId,
       next: { scored: gradedAttempt.scored, totalMarks: finalTotalMarks, percentage },
-      metadata: { test: attempt.test.title },
+      metadata: { test: attempt.test.title, violations },
     });
 
     return NextResponse.json({

@@ -19,12 +19,15 @@ const footerLinks = {
   ],
   'Learning Modes': [
     { label: 'Login / Portal',         href: '/login' },
-    { label: 'Create an Account', href: '/register' },
   ],
   Resources: [
     { label: 'Study Planner',         href: '/study-planner' },
     { label: 'College Guide',         href: '/college-guide' },
     { label: 'Career Paths',          href: '/career-paths' },
+    { label: 'Study Guides',          href: '/blog' },
+    { label: 'FAQ',                   href: '/faq' },
+    { label: 'Areas We Serve',        href: '/areas-we-serve' },
+    { label: 'தமிழ்',                 href: '/ta' },
   ],
   Company: [
     { label: 'About Us',              href: '/about' },
@@ -52,8 +55,8 @@ export default function Footer() {
       <div className="container-wide section-padding">
         <div className="mb-10 flex flex-col gap-5 border-b border-white/10 pb-8 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            <div className="rounded-2xl bg-white p-2 shadow-xl shadow-black/20">
-              <Image src="/logo-new.png" alt="Global Minds Academy" width={176} height={44} />
+            <div className="shrink-0 rounded-2xl bg-white p-2 shadow-xl shadow-black/20">
+              <Image src="/logo-new.png" alt="Global Minds Academy" width={176} height={44} className="h-11 w-44" />
             </div>
             <p className="max-w-sm text-sm leading-relaxed text-slate-300">
               <T>Building confident learners through expert tuition, focused exam preparation, and personalised support.</T>

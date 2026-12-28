@@ -57,6 +57,10 @@ export default async function AreasPage() {
                 ))}
               </dl>
             </div>
+            <div>
+              <h2 className="section-title mb-3">Online tuition across Tamil Nadu</h2>
+              <p className="text-slate-700">Students in Coimbatore, Madurai, Tiruchirappalli, Salem, Vellore, Kanchipuram and elsewhere in Tamil Nadu can join our live online classes for school subjects, JEE and NEET. These are online classes: our only classroom centre is in Perumbakkam, Chennai.</p>
+            </div>
             <p className="text-slate-600">We list only areas we genuinely serve. Please call the centre to confirm the best route and batch timings for your address.</p>
           </div>
         </section>

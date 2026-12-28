@@ -1,5 +1,6 @@
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
+import { formatDate } from '@/lib/dates';
 import { Calendar } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +44,7 @@ export default async function StudentAttendancePage() {
           No attendance records logged yet.
         </div>
       ) : (
-        <div className="card overflow-hidden">
+        <div className="card overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-100">
@@ -56,7 +57,7 @@ export default async function StudentAttendancePage() {
             <tbody className="divide-y divide-gray-100">
               {records.map((r) => (
                 <tr key={r.id}>
-                  <td className="px-4 py-3 text-xs text-gray-700">{new Date(r.date).toLocaleDateString('en-IN')}</td>
+                  <td className="px-4 py-3 text-xs text-gray-700">{formatDate(r.date)}</td>
                   <td className="px-4 py-3 font-medium text-gray-900">{r.sessionName || r.batch?.name || 'Class Session'}</td>
                   <td className="px-4 py-3 text-xs text-gray-500">{r.mode}</td>
                   <td className="px-4 py-3">

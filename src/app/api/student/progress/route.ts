@@ -3,6 +3,7 @@ import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { createNotification } from '@/lib/notifications';
 import { z } from 'zod';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = progressSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid progress payload' }, { status: 400 });

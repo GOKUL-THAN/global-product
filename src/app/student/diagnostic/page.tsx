@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ClipboardCheck, CheckCircle2, AlertTriangle, Loader2, ArrowRight, RotateCcw } from 'lucide-react';
+import { apiRequest } from '@/lib/clientApi';
+import Notice, { type NoticeState } from '@/components/dashboard/Notice';
 
 interface DiagQ {
   id: string;
@@ -53,13 +55,12 @@ export default function StudentDiagnosticPage() {
   const [activeReport, setActiveReport] = useState<DiagReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [startedAt, setStartedAt] = useState(Date.now());
+  const [notice, setNotice] = useState<NoticeState>(null);
 
   const loadHistory = async () => {
-    const res = await fetch('/api/student/diagnostic');
-    if (res.ok) {
-      const data = await res.json();
-      setReports(data.reports || []);
-    }
+    const res = await apiRequest<{ reports: DiagReport[] }>('/api/student/diagnostic');
+    if (res.ok) setReports(res.data.reports || []);
+    else setNotice({ type: 'error', message: res.error });
   };
 
   useEffect(() => {
@@ -74,44 +75,41 @@ export default function StudentDiagnosticPage() {
 
   const startDiagnostic = async () => {
     setLoading(true);
-    try {
-      const res = await fetch(`/api/student/diagnostic?mode=questions&subjects=${selectedSubjects.join(',')}`);
-      const data = await res.json();
-      setQuestions(data.questions || []);
+    setNotice(null);
+    const res = await apiRequest<{ questions: DiagQ[] }>(`/api/student/diagnostic?mode=questions&subjects=${selectedSubjects.join(',')}`);
+    if (res.ok) {
+      setQuestions(res.data.questions || []);
       setAnswers({});
       setStartedAt(Date.now());
       setStep('TEST');
-    } finally {
-      setLoading(false);
-    }
+    } else setNotice({ type: 'error', message: res.error });
+    setLoading(false);
   };
 
+  const isTyped = (q: DiagQ) => ['NUMERICAL', 'INTEGER', 'SHORT_ANSWER'].includes(q.type);
+
   const submitDiagnostic = async () => {
+    const unanswered = questions.filter((q) => !answers[q.id]?.trim()).length;
+    if (unanswered && !window.confirm(`${unanswered} question(s) are unanswered. Submit anyway?`)) return;
     setLoading(true);
-    try {
-      const res = await fetch('/api/student/diagnostic', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          examCategory,
-          academicProfile: { board, classGrade },
-          subjects: selectedSubjects,
-          timeSpentSec: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
-          answers: questions.map((q) => ({
-            questionId: q.id,
-            selectedOptionId: answers[q.id] || null,
-          })),
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setActiveReport(data.report);
-        setStep('REPORT');
-        loadHistory();
-      }
-    } finally {
-      setLoading(false);
-    }
+    setNotice(null);
+    const res = await apiRequest('/api/student/diagnostic', 'POST', {
+      examCategory,
+      academicProfile: { board, classGrade },
+      subjects: selectedSubjects,
+      timeSpentSec: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
+      answers: questions.map((q) => ({
+        questionId: q.id,
+        selectedOptionId: isTyped(q) ? null : answers[q.id] || null,
+        textAnswer: isTyped(q) ? answers[q.id] || null : null,
+      })),
+    });
+    if (res.ok) {
+      setActiveReport(res.data.report);
+      setStep('REPORT');
+      loadHistory();
+    } else setNotice({ type: 'error', message: res.error });
+    setLoading(false);
   };
 
   return (
@@ -128,6 +126,8 @@ export default function StudentDiagnosticPage() {
         )}
       </div>
 
+      <Notice notice={notice} />
+
       {step === 'SETUP' && (
         <div className="grid lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 card p-6 space-y-5">
@@ -135,7 +135,7 @@ export default function StudentDiagnosticPage() {
             <div className="grid sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Board</label>
-                <select value={board} onChange={(e) => setBoard(e.target.value)} className="input-field py-2 text-sm">
+                <select aria-label="Board" value={board} onChange={(e) => setBoard(e.target.value)} className="input-field py-2 text-sm">
                   <option>CBSE</option>
                   <option>IB</option>
                   <option>IGCSE</option>
@@ -143,7 +143,7 @@ export default function StudentDiagnosticPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Class</label>
-                <select value={classGrade} onChange={(e) => setClassGrade(e.target.value)} className="input-field py-2 text-sm">
+                <select aria-label="Class" value={classGrade} onChange={(e) => setClassGrade(e.target.value)} className="input-field py-2 text-sm">
                   {[6, 7, 8, 9, 10, 11, 12].map((n) => (
                     <option key={n}>Class {n}</option>
                   ))}
@@ -152,7 +152,7 @@ export default function StudentDiagnosticPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Target Exam</label>
-                <select value={examCategory} onChange={(e) => setExamCategory(e.target.value)} className="input-field py-2 text-sm">
+                <select aria-label="Target exam" value={examCategory} onChange={(e) => setExamCategory(e.target.value)} className="input-field py-2 text-sm">
                   <option value="JEE_MAIN">JEE Main</option>
                   <option value="JEE_ADVANCED">JEE Advanced</option>
                   <option value="NEET_UG">NEET UG</option>
@@ -236,8 +236,17 @@ export default function StudentDiagnosticPage() {
                     Q{idx + 1} · {q.subject?.name || 'General'}
                   </p>
                   <p className="text-sm font-medium text-gray-900">{q.text}</p>
+                  {isTyped(q) && (
+                    <input
+                      aria-label={`Answer for question ${idx + 1}`}
+                      value={answers[q.id] || ''}
+                      onChange={(e) => setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                      placeholder="Type your answer..."
+                      className="input-field max-w-sm text-sm"
+                    />
+                  )}
                   <div className="grid sm:grid-cols-2 gap-2">
-                    {q.options.map((opt) => (
+                    {!isTyped(q) && q.options.map((opt) => (
                       <button
                         key={opt.id}
                         type="button"

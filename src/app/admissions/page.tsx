@@ -1,5 +1,6 @@
 import { T } from '@/components/site/SiteText';
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import Link from 'next/link';
@@ -7,11 +8,11 @@ import { ArrowRight, CheckCircle2, Phone, Mail, GraduationCap, ClipboardList, Us
 import { PhoneLink, EmailLink, PhoneText, EmailText, HoursText } from '@/components/site/SiteContact';
 import PageHero from '@/components/layout/PageHero';
 
-export const metadata: Metadata = {
-  title: 'Admissions — Enrol at Perumbakkam, Chennai',
-  description:
-    'Enrol for JEE Main, JEE Advanced, and NEET UG preparation at Global Minds Academy, Perumbakkam Chennai.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Admissions — Tuition & JEE/NEET Coaching, Perumbakkam',
+  description: 'How to join Global Minds Academy in Perumbakkam, Chennai: enquiry, free demo class and enrolment for school tuition, JEE and NEET batches.',
+  path: '/admissions',
+});
 
 const steps = [
   {
@@ -142,8 +143,8 @@ export default function AdmissionsPage() {
                 <Link href="/contact" className="btn-primary inline-flex items-center gap-2">
                   <T>Send an Enquiry</T>{' '}<ArrowRight className="w-4 h-4" />
                 </Link>
-                <Link href="/register" className="btn-secondary inline-flex">
-                  <T>Student Account Information</T>
+                <Link href="/login" className="btn-secondary inline-flex">
+                  <T>Portal Sign In</T>
                 </Link>
               </div>
             </div>

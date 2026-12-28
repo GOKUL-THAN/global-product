@@ -15,18 +15,31 @@ type CreatedStudent = {
     lastName: string;
     email: string;
     status: string;
+    loginId: string;
   };
   setupUrl: string;
   expiresAt: string;
 };
 
-export default function CreateStudentForm({ courses }: { courses: CourseOption[] }) {
+type Role = 'STUDENT' | 'PARENT' | 'TEACHER' | 'ACADEMIC_ADMIN';
+const ROLE_NAMES: Record<Role, string> = { STUDENT: 'student', PARENT: 'parent', TEACHER: 'teacher', ACADEMIC_ADMIN: 'admin' };
+
+/** Extra fields each account type asks for: [key, label, input type]. */
+const FIELDS: Record<Role, [string, string, string][]> = {
+  STUDENT: [['dateOfBirth', 'Date of birth', 'date'], ['section', 'Section', 'text'], ['academicYear', 'Academic year', 'text']],
+  PARENT: [['relationship', 'Relationship with student', 'text'], ['students', 'Children: student emails or user IDs, separated by commas', 'text']],
+  TEACHER: [['employeeId', 'Employee ID', 'text'], ['department', 'Department', 'text'], ['subjects', 'Subjects, separated by commas', 'text']],
+  ACADEMIC_ADMIN: [['employeeId', 'Employee ID', 'text'], ['department', 'Department', 'text']],
+};
+
+export default function CreateStudentForm({ courses, classes, canCreateAdmin }: { courses: CourseOption[]; classes: { id: string; name: string }[]; canCreateAdmin: boolean }) {
+  const [extra, setExtra] = useState<Record<string, string>>({});
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [courseId, setCourseId] = useState('');
-  const [role, setRole] = useState<'STUDENT' | 'TEACHER'>('STUDENT');
+  const [role, setRole] = useState<Role>('STUDENT');
   const [createdStudent, setCreatedStudent] = useState<CreatedStudent | null>(null);
   const [error, setError] = useState('');
   const [copyMessage, setCopyMessage] = useState('');
@@ -50,12 +63,21 @@ export default function CreateStudentForm({ courses }: { courses: CourseOption[]
           phone: phone || undefined,
           courseId: role === 'STUDENT' ? courseId || undefined : undefined,
           role,
+          classId: role === 'STUDENT' ? extra.classId || undefined : undefined,
+          ...Object.fromEntries(
+            FIELDS[role].map(([key]) => [
+              key,
+              key === 'students' || key === 'subjects'
+                ? (extra[key] ?? '').split(',').map((v) => v.trim()).filter(Boolean)
+                : extra[key] || undefined,
+            ])
+          ),
         }),
       });
       const data = await response.json();
 
       if (!response.ok) {
-        setError(data.error || 'Unable to create the student account.');
+        setError(data.error || 'Unable to create the account.');
         return;
       }
 
@@ -65,6 +87,7 @@ export default function CreateStudentForm({ courses }: { courses: CourseOption[]
       setEmail('');
       setPhone('');
       setCourseId('');
+      setExtra({});
     } catch {
       setError('Network error. Please check your connection and try again.');
     } finally {
@@ -91,10 +114,10 @@ export default function CreateStudentForm({ courses }: { courses: CourseOption[]
         </div>
         <div>
           <h2 id="create-student-heading" className="text-lg font-display font-bold text-gray-900">
-            Create a {role === 'TEACHER' ? 'teacher' : 'student'} account
+            Create a new {ROLE_NAMES[role]} account
           </h2>
           <p className="text-sm text-gray-500 mt-1">
-            For students approved for admission. You will receive a one-time password setup link to share privately.
+            For students, parents and teachers. You will receive a one-time password setup link to share privately.
           </p>
         </div>
       </div>
@@ -111,15 +134,15 @@ export default function CreateStudentForm({ courses }: { courses: CourseOption[]
             <CheckCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <p className="font-semibold">
-                Account created for {createdStudent.student.firstName} {createdStudent.student.lastName}.
+                Account created for {createdStudent.student.firstName} {createdStudent.student.lastName}. User ID: <span className="font-mono">{createdStudent.student.loginId}</span>
               </p>
               <p className="text-sm mt-1">
-                Share this link with the student. It expires {new Date(createdStudent.expiresAt).toLocaleString('en-IN')}.
+                Share this link with the account holder. It expires {new Date(createdStudent.expiresAt).toLocaleString('en-IN')}.
                 The link can be viewed here only until you leave or refresh this page.
               </p>
               <div className="flex flex-col sm:flex-row gap-2 mt-3">
                 <input
-                  aria-label="One-time student password setup link"
+                  aria-label="One-time password setup link"
                   readOnly
                   value={createdStudent.setupUrl}
                   onFocus={(event) => event.currentTarget.select()}
@@ -187,11 +210,28 @@ export default function CreateStudentForm({ courses }: { courses: CourseOption[]
         </div>
         <div className="sm:col-span-2">
           <label htmlFor="account-role" className="block text-sm font-medium text-gray-700 mb-1">Account type</label>
-          <select id="account-role" value={role} onChange={(event) => setRole(event.target.value as 'STUDENT' | 'TEACHER')} className="input-field">
+          <select id="account-role" value={role} onChange={(event) => setRole(event.target.value as Role)} className="input-field">
             <option value="STUDENT">Student</option>
             <option value="TEACHER">Teacher</option>
+            <option value="PARENT">Parent</option>
+            {canCreateAdmin && <option value="ACADEMIC_ADMIN">Admin</option>}
           </select>
         </div>
+        {FIELDS[role].map(([key, label, type]) => (
+          <label key={key} className={`block text-sm font-medium text-gray-700 ${key === 'students' ? 'sm:col-span-2' : ''}`}>
+            {label}
+            <input type={type} value={extra[key] ?? ''} onChange={(event) => setExtra({ ...extra, [key]: event.target.value })} className="input-field mt-1" />
+          </label>
+        ))}
+        {role === 'STUDENT' && (
+          <label className="block text-sm font-medium text-gray-700">
+            Class / grade
+            <select value={extra.classId ?? ''} onChange={(event) => setExtra({ ...extra, classId: event.target.value })} className="input-field mt-1">
+              <option value="">Not set</option>
+              {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+        )}
         {role === 'STUDENT' && (
         <div className="sm:col-span-2">
           <label htmlFor="student-course" className="block text-sm font-medium text-gray-700 mb-1">
@@ -213,7 +253,7 @@ export default function CreateStudentForm({ courses }: { courses: CourseOption[]
         <div className="sm:col-span-2">
           <button type="submit" disabled={loading} className="btn-primary">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <UserPlus className="w-4 h-4" aria-hidden="true" />}
-            Create {role === 'TEACHER' ? 'teacher' : 'student'} account
+            Create {ROLE_NAMES[role]} account
           </button>
         </div>
       </form>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,10 +40,10 @@ export async function POST(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = refundSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Valid invoice and reason are required' }, { status: 400 });
+      return NextResponse.json({ error: 'Please give a reason of at least 5 characters' }, { status: 400 });
     }
 
     const invoice = await prisma.feeInvoice.findUnique({ where: { id: parsed.data.invoiceId } });
@@ -50,12 +51,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invoice not found' }, { status: 404 });
     }
 
+    if (invoice.status !== 'PAID' || invoice.paidPaise <= 0) {
+      return NextResponse.json({ error: 'Only paid invoices can be refunded' }, { status: 400 });
+    }
+    const open = await prisma.refundRequest.findFirst({
+      where: { invoiceId: invoice.id, status: { in: ['REQUESTED', 'APPROVED', 'PROCESSED'] } },
+      select: { id: true },
+    });
+    if (open) {
+      return NextResponse.json({ error: 'A refund has already been requested for this invoice' }, { status: 409 });
+    }
+
     const refund = await prisma.refundRequest.create({
       data: {
         userId: user.id,
         invoiceId: invoice.id,
         orderId: invoice.orderId,
-        amountPaise: invoice.paidPaise > 0 ? invoice.paidPaise : invoice.amountPaise,
+        amountPaise: invoice.paidPaise,
         reason: parsed.data.reason,
         status: 'REQUESTED',
       },

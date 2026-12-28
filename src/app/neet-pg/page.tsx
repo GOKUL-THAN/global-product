@@ -1,16 +1,17 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { CheckCircle2, ArrowRight, BookOpen, FileText, BarChart3, ExternalLink, AlertCircle, Stethoscope, GraduationCap, Phone } from 'lucide-react';
 import { PhoneLink, PhoneText } from '@/components/site/SiteContact';
 
-export const metadata: Metadata = {
-  title: 'NEET PG Preparation — Postgraduate Medical Entrance',
-  description:
-    'NEET PG preparation at Global Minds Academy. Targeted coaching for MD/MS/Diploma seats — subject-wise preparation and mock tests for MBBS graduates.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'NEET PG — Exam Information',
+  description: 'NEET PG exam information: eligibility, pattern and official sources.',
+  path: '/neet-pg',
+});
 
 const examHighlights = [
   { label: 'Conducted by', value: 'National Medical Commission (NMC) / National Board of Examinations (NBE)' },
@@ -132,7 +133,7 @@ export default function NEETPGPage() {
                 their compulsory rotatory internship.</T>
               </p>
               <div className="flex flex-wrap gap-4">
-                <Link href="/register" className="btn bg-blue-600 text-white hover:bg-blue-700 shadow-md shadow-blue-500/25 px-7 py-3.5 text-sm font-bold rounded-xl transition-colors inline-flex items-center gap-2">
+                <Link href="/admissions" className="btn bg-blue-600 text-white hover:bg-blue-700 shadow-md shadow-blue-500/25 px-7 py-3.5 text-sm font-bold rounded-xl transition-colors inline-flex items-center gap-2">
                   <T>Enrol Now</T>{' '}<ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link href="/contact" className="btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 px-7 py-3.5 text-sm font-semibold rounded-xl shadow-xs transition-colors inline-flex items-center gap-2">
@@ -273,7 +274,7 @@ export default function NEETPGPage() {
               <T>Call us at</T>{' '}<PhoneLink className="text-white font-bold hover:underline"><PhoneText /></PhoneLink>{' '}<T>for a free counselling session on your NEET PG preparation plan.</T>
             </p>
             <div className="flex flex-wrap justify-center gap-4">
-              <Link href="/register" className="inline-flex items-center gap-2 bg-white text-brand-700 px-8 py-3 rounded-xl font-semibold hover:bg-gray-50 shadow-xl">
+              <Link href="/admissions" className="inline-flex items-center gap-2 bg-white text-brand-700 px-8 py-3 rounded-xl font-semibold hover:bg-gray-50 shadow-xl">
                 <T>Enrol Now</T>{' '}<ArrowRight className="w-4 h-4" />
               </Link>
               <PhoneLink className="inline-flex items-center gap-2 border-2 border-white/30 text-white px-8 py-3 rounded-xl font-semibold hover:bg-white/10">

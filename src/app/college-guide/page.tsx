@@ -1,5 +1,6 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
@@ -10,11 +11,11 @@ import PageHero from '@/components/layout/PageHero';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'College Guide — IITs, NITs, AIIMS, Medical Colleges & Counselling',
-  description:
-    'Discover and compare IITs, NITs, AIIMS, and engineering & medical colleges in India and Tamil Nadu. Official links, entrance exam requirements, and JoSAA/MCC/TNEA counselling guide.',
-};
+  description: 'Compare IITs, NITs, AIIMS and Tamil Nadu colleges and understand the counselling processes after JEE and NEET.',
+  path: '/college-guide',
+});
 
 const counsellingProcesses = [
   {

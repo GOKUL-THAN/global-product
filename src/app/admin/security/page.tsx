@@ -4,7 +4,8 @@ import { getCurrentUser } from '@/lib/auth';
 import { hasPermission } from '@/lib/rbac';
 import prisma from '@/lib/db';
 import { getSecurityAlerts } from '@/lib/adminAnalytics';
-import MfaPanel from './MfaPanel';
+import SessionsPanel from '@/components/account/SessionsPanel';
+import MfaPanel from '@/components/account/MfaPanel';
 import UnlockButton from './UnlockButton';
 
 export const dynamic = 'force-dynamic';
@@ -35,6 +36,7 @@ export default async function SecurityPage() {
       </div>
 
       <Card title="Your two-factor authentication"><MfaPanel enabled={user.mfaEnabled} /></Card>
+      <Card title="Your devices"><SessionsPanel /></Card>
 
       {alerts && (
         <>

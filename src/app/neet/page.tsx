@@ -190,7 +190,7 @@ export default async function NEETPage() {
           icon="stethoscope"
           title="NEET UG Preparation"
           text="Explore Biology, Physics and Chemistry study guidance, syllabus planning, revision methods and official NEET counselling information."
-          actions={[{"label":"Create an account","href":"/register","accent":true},{"label":"Ask about preparation","href":"/contact"}]}
+          actions={[{"label":"Apply for admission","href":"/admissions","accent":true},{"label":"Ask about preparation","href":"/contact"}]}
         />
 
         <BenefitCards
@@ -398,7 +398,7 @@ export default async function NEETPage() {
               <T>Call us at</T>{' '}<PhoneLink className="text-white font-bold hover:underline"><PhoneText /></PhoneLink>{' '}<T>to book a free demo class or fill the enquiry form.</T>
             </p>
             <div className="flex flex-wrap justify-center gap-4">
-              <Link href="/register" className="inline-flex items-center gap-2 bg-white text-brand-700 px-8 py-3 rounded-xl font-semibold hover:bg-gray-50 shadow-xl">
+              <Link href="/admissions" className="inline-flex items-center gap-2 bg-white text-brand-700 px-8 py-3 rounded-xl font-semibold hover:bg-gray-50 shadow-xl">
                 <T>Enrol Now</T>{' '}<ArrowRight className="w-4 h-4" />
               </Link>
               <PhoneLink className="inline-flex items-center gap-2 border-2 border-white/30 text-white px-8 py-3 rounded-xl font-semibold hover:bg-white/10">

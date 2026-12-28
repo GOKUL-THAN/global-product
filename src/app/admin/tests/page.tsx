@@ -1,5 +1,6 @@
 'use client';
 
+import { adminFetch } from '@/lib/adminFetch';
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 
@@ -49,7 +50,7 @@ export default function AdminTestsPage() {
 
   const createTest = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/tests', {
+    const res = await adminFetch('/api/tests', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -67,7 +68,7 @@ export default function AdminTestsPage() {
 
   const addQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/tests', {
+    const res = await adminFetch('/api/admin/tests', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'ADD_QUESTION_TO_TEST', testId: allocTestId, questionId: allocQuestionId }),
@@ -76,7 +77,7 @@ export default function AdminTestsPage() {
   };
 
   const togglePublish = async (t: TestItem) => {
-    await fetch('/api/admin/tests', {
+    await adminFetch('/api/admin/tests', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'PUBLISH_TEST', testId: t.id, isPublished: !t.isPublished }),

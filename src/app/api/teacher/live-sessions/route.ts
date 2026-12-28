@@ -2,17 +2,29 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
+import { httpUrl } from '@/lib/fields';
+import { isTeachingAdmin } from '@/lib/teacherAccess';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
 const sessionSchema = z.object({
   title: z.string().trim().min(3).max(200),
   courseId: z.string().optional().nullable(),
-  meetingUrl: z.string().url().optional().or(z.literal('')),
+  meetingUrl: httpUrl.optional().or(z.literal('')),
   provider: z.string().max(50).default('Google Meet'),
-  startTime: z.string().min(1),
-  endTime: z.string().min(1),
-  recordingUrl: z.string().url().optional().or(z.literal('')),
+  startTime: z.string().datetime({ offset: true }),
+  endTime: z.string().datetime({ offset: true }),
+  recordingUrl: httpUrl.optional().or(z.literal('')),
+}).refine((v) => new Date(v.endTime) > new Date(v.startTime), {
+  message: 'End time must be after the start time',
+  path: ['endTime'],
+});
+
+const updateSchema = z.object({
+  id: z.string().min(1),
+  status: z.enum(['SCHEDULED', 'LIVE', 'COMPLETED', 'CANCELLED']).optional(),
+  recordingUrl: httpUrl.optional().or(z.literal('')),
 });
 
 export async function GET() {
@@ -49,10 +61,10 @@ export async function POST(request: NextRequest) {
       update: {},
     });
 
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = sessionSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Validation failed' }, { status: 400 });
+      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Validation failed' }, { status: 400 });
     }
 
     const session = await prisma.liveSession.create({
@@ -79,9 +91,17 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    await requirePermission('teacher:portal');
-    const body = (await request.json()) as { id?: string; status?: string; recordingUrl?: string };
-    if (!body.id) return NextResponse.json({ error: 'Session ID required' }, { status: 400 });
+    const user = await requirePermission('teacher:portal');
+    const parsed = updateSchema.safeParse(await readBody(request));
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Validation failed' }, { status: 400 });
+    }
+    const body = parsed.data;
+
+    const own = await prisma.liveSession.count({
+      where: { id: body.id, ...(isTeachingAdmin(user.role) ? {} : { instructor: { userId: user.id } }) },
+    });
+    if (!own) return NextResponse.json({ error: 'Session not found' }, { status: 404 });
 
     const session = await prisma.liveSession.update({
       where: { id: body.id },

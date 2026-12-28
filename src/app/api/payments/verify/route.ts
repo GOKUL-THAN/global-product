@@ -4,6 +4,7 @@ import prisma from '@/lib/db';
 import { verifyRazorpaySignature } from '@/lib/payments';
 import { createNotification } from '@/lib/notifications';
 import { z } from 'zod';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,7 @@ export async function POST(request: NextRequest) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = verifySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid payment verification payload' }, { status: 400 });
@@ -34,6 +35,12 @@ export async function POST(request: NextRequest) {
 
     if (order.providerRef !== razorpay_order_id) {
       return NextResponse.json({ error: 'Order reference mismatch' }, { status: 400 });
+    }
+
+    // A settled order is final: replaying the request must not fail, re-open or re-announce it.
+    if (order.status === 'PAID') return NextResponse.json({ verified: true, orderId: order.id });
+    if (order.status === 'REFUNDED') {
+      return NextResponse.json({ error: 'This order has been refunded' }, { status: 409 });
     }
 
     const valid = verifyRazorpaySignature({

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { Clock, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
+import { studentTestWhere } from '@/lib/testAccess';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,15 +16,33 @@ export default async function TestInstructionsPage({
   if (!user) redirect('/login');
 
   const { id } = await params;
-  const test = await prisma.test.findUnique({
-    where: { id },
+  const test = await prisma.test.findFirst({
+    where: { AND: [{ id }, studentTestWhere(user.id)] },
     include: {
       sections: { orderBy: { number: 'asc' } },
       _count: { select: { questions: true } },
     },
   });
 
-  if (!test || !test.isPublished) redirect('/student/tests');
+  if (!test) redirect('/student/tests');
+
+  const attempts = await prisma.testAttempt.findMany({
+    where: { testId: id, userId: user.id },
+    select: { status: true },
+  });
+  const inProgress = attempts.some((a) => a.status === 'IN_PROGRESS');
+  const now = new Date();
+  const blocked = inProgress
+    ? null
+    : test._count.questions === 0
+    ? 'Questions have not been added to this test yet.'
+    : test.availableFrom && now < test.availableFrom
+    ? 'This test is not open yet.'
+    : test.availableUntil && now > test.availableUntil
+    ? 'This test window has closed.'
+    : attempts.length >= test.maxAttempts
+    ? 'You have used all your attempts for this test.'
+    : null;
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -68,6 +87,7 @@ export default async function TestInstructionsPage({
             <li>You can mark any question for review and return to it via the Question Palette.</li>
             <li>The test auto-submits automatically when the countdown timer reaches 00:00.</li>
             <li>All scoring is calculated securely on the server after submission.</li>
+            <li>The exam is monitored: leaving the exam screen 3 times submits it automatically.</li>
           </ul>
         </div>
 
@@ -87,9 +107,13 @@ export default async function TestInstructionsPage({
         )}
 
         <div className="flex flex-wrap gap-3 pt-2">
-          <Link href={`/student/tests/${test.id}/take`} className="btn-primary px-6 py-3 text-sm">
-            Begin Examination Now <ArrowRight className="w-4 h-4" />
-          </Link>
+          {blocked ? (
+            <p className="text-sm font-semibold text-amber-700 py-3">{blocked}</p>
+          ) : (
+            <Link href={`/student/tests/${test.id}/take`} className="btn-primary px-6 py-3 text-sm">
+              {inProgress ? 'Resume Examination' : 'Begin Examination Now'} <ArrowRight className="w-4 h-4" />
+            </Link>
+          )}
           <Link href="/student/tests" className="btn-secondary px-5 py-3 text-sm">
             Cancel
           </Link>

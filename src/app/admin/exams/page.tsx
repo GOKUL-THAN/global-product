@@ -1,5 +1,6 @@
 'use client';
 
+import { adminFetch } from '@/lib/adminFetch';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Plus } from 'lucide-react';
 
@@ -40,7 +41,7 @@ export default function AdminExamsPage() {
 
   const createExam = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/exams', {
+    const res = await adminFetch('/api/admin/exams', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...form, verifyNow: true }),
@@ -52,7 +53,7 @@ export default function AdminExamsPage() {
   };
 
   const verifyExam = async (id: string, status?: string) => {
-    await fetch('/api/admin/exams', {
+    await adminFetch('/api/admin/exams', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, verifyNow: true, ...(status ? { status } : {}) }),

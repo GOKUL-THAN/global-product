@@ -536,3 +536,65 @@
 /* Scroll reveal. */
 .reveal { opacity: 0; transform: translateY(28px); transition: opacity 700ms ease, transform 700ms ease; }
 .reveal.reveal-in { opacity: 1; transform: none; }
+
+/* Student, parent and teacher portals. Scoped to their shell so the admin panel is unaffected. */
+#site-visual-theme .portal-shell { background: #f4f6f8; }
+#site-visual-theme .portal-shell main > div { margin-inline: auto; }
+#site-visual-theme .portal-shell main [class*='card'] {
+  border-radius: 1rem;
+  border-color: #e4e9ee;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  backdrop-filter: none;
+}
+#site-visual-theme .portal-shell main a.card-hover:hover,
+#site-visual-theme .portal-shell main a[class*='card']:hover {
+  border-color: rgb(var(--gma-brand-300));
+  box-shadow: 0 8px 20px -10px rgba(16, 24, 40, 0.18);
+  transform: translateY(-1px);
+}
+#site-visual-theme .portal-shell main h1 { font-size: 1.625rem; line-height: 2rem; letter-spacing: -0.015em; }
+#site-visual-theme .portal-shell main :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+  min-height: 2.75rem;
+  border-radius: 0.625rem;
+  border-color: #d5dde5;
+}
+#site-visual-theme .portal-shell main :is(input, select, textarea):focus {
+  border-color: rgb(var(--gma-brand-500));
+  box-shadow: 0 0 0 3px rgb(var(--gma-brand-500) / 0.18);
+}
+#site-visual-theme .portal-shell main :is(.btn-primary, .btn-secondary) { border-radius: 0.625rem; min-height: 2.5rem; }
+#site-visual-theme .portal-shell main .btn-primary {
+  background: rgb(var(--gma-brand-600));
+  border-color: transparent;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+}
+#site-visual-theme .portal-shell main .btn-primary:hover { background: rgb(var(--gma-brand-700)); transform: none; }
+#site-visual-theme .portal-shell main .btn-secondary { border-width: 1px; }
+#site-visual-theme .portal-shell :is(a, button):focus-visible { outline: 2px solid rgb(var(--gma-brand-500)); outline-offset: 2px; }
+#site-visual-theme .portal-shell main thead tr { background: #f8fafb; }
+#site-visual-theme .portal-shell main tbody tr:hover { background: #f8fafb; }
+
+/* 16px text stops phones zooming in when a field is tapped. */
+@media (max-width: 639px) {
+  #site-visual-theme .portal-shell main :is(input, select, textarea) { font-size: 1rem; }
+}
+
+@media print {
+  body:has(.print-target) * { visibility: hidden; }
+  body:has(.print-target) .print-target, body:has(.print-target) .print-target * { visibility: visible; }
+  body:has(.print-target) .print-target { position: fixed; inset: 0 0 auto 0; margin: 0; }
+}
+
+/* Phones: give small text links a finger-sized hit area without moving anything. */
+@media (max-width: 767px) {
+  #site-visual-theme .portal-shell main :is(a, button):is([class*='hover:underline'], .tap) {
+    padding-block: 0.5rem;
+    margin-block: -0.5rem;
+  }
+}
+
+/* Exam papers must not print. */
+@media print {
+  .exam-secure { display: none !important; }
+}

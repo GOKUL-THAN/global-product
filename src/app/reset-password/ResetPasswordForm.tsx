@@ -92,8 +92,7 @@ function ResetPasswordFormInner() {
     <>
       <h2 className="text-2xl font-display font-bold text-gray-900 mb-2"><T>Set a new password</T></h2>
       <p className="text-gray-500 mb-8">
-        <T>Choose a strong password with at least 8 characters, one uppercase letter, one lowercase letter,
-        and one number.</T>
+        <T>At least 12 characters, with an uppercase letter, a lowercase letter, a number and a symbol.</T>
       </p>
 
       {error && (
@@ -122,7 +121,7 @@ function ResetPasswordFormInner() {
               className="input-field pl-10 pr-10"
               placeholder="New password"
               required
-              minLength={8}
+              minLength={12}
               autoComplete="new-password"
             />
             <button

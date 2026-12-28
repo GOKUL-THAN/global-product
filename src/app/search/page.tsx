@@ -1,17 +1,19 @@
 import { T } from '@/components/site/SiteText';
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import GlobalSearchClient from '@/components/search/GlobalSearchClient';
 import { Search } from 'lucide-react';
 import PageHero from '@/components/layout/PageHero';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Search Courses, Boards, Languages & Exams',
-  description:
-    'Search Global Minds Academy courses, CBSE/IB/IGCSE boards, classes, languages, entrance exams, activities, and colleges.',
-};
+  description: 'Search Global Minds Academy boards, classes, languages, entrance exams and colleges.',
+  path: '/search',
+  noindex: true,
+});
 
 export default function SearchPage() {
   return (

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
+import { formatDate } from '@/lib/dates';
 import { BarChart3, ArrowRight } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -60,7 +61,7 @@ export default async function StudentResultsPage() {
                       <span className="badge-primary text-xs">{a.percentage ?? 0}%</span>
                     </td>
                     <td className="px-4 py-3 text-xs text-gray-500">
-                      {a.submittedAt ? new Date(a.submittedAt).toLocaleDateString('en-IN') : '—'}
+                      {a.submittedAt ? formatDate(a.submittedAt) : '—'}
                     </td>
                     <td className="px-4 py-3">
                       <Link href={`/student/results/${a.id}`} className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:underline">

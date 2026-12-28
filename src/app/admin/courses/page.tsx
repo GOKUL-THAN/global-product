@@ -1,5 +1,6 @@
 'use client';
 
+import { adminFetch } from '@/lib/adminFetch';
 import { useEffect, useState } from 'react';
 import { Plus, BookOpen } from 'lucide-react';
 
@@ -36,7 +37,7 @@ export default function AdminCoursesPage() {
   const createCourse = async (e: React.FormEvent) => {
     e.preventDefault();
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const res = await fetch('/api/admin/courses', {
+    const res = await adminFetch('/api/admin/courses', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -58,7 +59,7 @@ export default function AdminCoursesPage() {
   };
 
   const updateStatus = async (id: string, status: string) => {
-    await fetch(`/api/admin/courses/${id}`, {
+    await adminFetch(`/api/admin/courses/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
@@ -67,7 +68,7 @@ export default function AdminCoursesPage() {
   };
 
   const toggleFeatured = async (id: string, isFeatured: boolean) => {
-    await fetch(`/api/admin/courses/${id}`, {
+    await adminFetch(`/api/admin/courses/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ isFeatured: !isFeatured }),

@@ -15,7 +15,7 @@ export default function MfaPanel({ enabled }: { enabled: boolean }) {
   const post = async (body: Record<string, unknown>) => {
     setBusy(true); setError('');
     try {
-      const res = await fetch('/api/admin/security/mfa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await fetch('/api/account/mfa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error || 'Request failed'); return null; }
       return data;

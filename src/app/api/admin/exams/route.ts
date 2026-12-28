@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { check, dataError, examCreate, examUpdate } from '@/lib/adminSchemas';
+import { readBody } from '@/lib/apiAuth';
 import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
 
@@ -12,6 +14,8 @@ export async function GET() {
     });
     return NextResponse.json({ exams });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }
@@ -22,7 +26,9 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const admin = await requirePermission('exams:write');
-    const body = await request.json();
+    const body = await readBody(request);
+    const invalid = check(examCreate, body).error;
+    if (invalid) return invalid;
 
     const slug = (body.slug || body.shortName || body.name || '')
       .toLowerCase()
@@ -73,6 +79,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ exam }, { status: 201 });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }
@@ -83,8 +91,9 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const admin = await requirePermission('exams:write');
-    const body = await request.json();
-    if (!body?.id) return NextResponse.json({ error: 'Exam ID required' }, { status: 400 });
+    const body = await readBody(request);
+    const invalid = check(examUpdate, body).error;
+    if (invalid) return invalid;
 
     const exam = await prisma.examCatalogue.update({
       where: { id: body.id },
@@ -122,6 +131,8 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ exam });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }

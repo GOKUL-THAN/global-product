@@ -3,6 +3,7 @@
 import { T } from '@/components/site/SiteText';
 import { useState } from 'react';
 import Link from 'next/link';
+import { useSpeech } from './useSpeech';
 import type { LanguageProfile } from '@/data/languages';
 import { Volume2, CheckCircle2, BookOpen, MessageCircle, Award, ArrowRight, Clock, Users } from 'lucide-react';
 
@@ -13,15 +14,7 @@ export default function LanguageDetailClient({ profile }: { profile: LanguagePro
 
   const activeTrack = profile.tracks.find((t) => t.code === selectedCode) || profile.tracks[0];
 
-  const speak = (text: string) => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = profile.speechLang;
-      utter.rate = 0.9;
-      window.speechSynthesis.speak(utter);
-    }
-  };
+  const { speak, notice } = useSpeech();
 
   const toggleModule = (key: string) => {
     setCompletedModules((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -34,6 +27,7 @@ export default function LanguageDetailClient({ profile }: { profile: LanguagePro
 
   return (
     <div className="container-wide py-10 space-y-10">
+      {notice}
       {/* Summary Grid */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="card p-4">
@@ -195,7 +189,7 @@ export default function LanguageDetailClient({ profile }: { profile: LanguagePro
               </div>
               <button
                 type="button"
-                onClick={() => speak(v.word)}
+                onClick={() => speak(v.word, profile.speechLang, v.pronunciation)}
                 aria-label={`Pronounce ${v.word}`}
                 className="p-2 rounded-lg bg-white border border-slate-200 text-brand-700 hover:bg-brand-50 shrink-0"
               >
@@ -213,7 +207,7 @@ export default function LanguageDetailClient({ profile }: { profile: LanguagePro
             <div key={i} className="rounded-xl bg-slate-50 border border-slate-100 p-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-brand-700"><T>{c.speaker}</T></span>
-                <button type="button" onClick={() => speak(c.line)} className="text-xs text-brand-600 inline-flex items-center gap-1 hover:underline">
+                <button type="button" onClick={() => speak(c.line, profile.speechLang)} className="text-xs text-brand-600 inline-flex items-center gap-1 hover:underline">
                   <Volume2 className="w-3.5 h-3.5" />{' '}<T>Play</T>
                 </button>
               </div>

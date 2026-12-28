@@ -9,6 +9,10 @@ import LanguageDetailClient from '@/components/languages/LanguageDetailClient';
 import { LANGUAGE_PROFILES, getLanguageProfile } from '@/data/languages';
 import { getLanguageRegion } from '@/data/language-regions';
 import { Globe } from 'lucide-react';
+import { courseJsonLd, pageMetadata } from '@/lib/seo';
+import JsonLdScript from '@/components/seo/JsonLd';
+import FaqBlock from '@/components/seo/FaqBlock';
+import EnquiryCta from '@/components/seo/EnquiryCta';
 
 interface PageProps {
   params: Promise<{ langSlug: string }>;
@@ -22,11 +26,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { langSlug } = await params;
   const profile = getLanguageProfile(langSlug);
   if (!profile) return { title: 'Language Not Found' };
-  return {
-    title: `${profile.name} Language Programme`,
-    description: profile.tagline,
-  };
+  const exam = EXAMS[profile.slug];
+  return pageMetadata({
+    title: `${profile.name} Classes in Chennai${exam ? ` — ${exam} Preparation` : ''}`,
+    description: `${profile.name} classes in Perumbakkam, Chennai and live online: ${profile.tagline}`.slice(0, 158),
+    path: `/languages/${profile.slug}`,
+  });
 }
+
+const EXAMS: Record<string, string> = { japanese: 'JLPT', german: 'Goethe', french: 'DELF' };
 
 const LANG_GRADIENTS: Record<string, string> = {
   japanese: 'from-midnight-950 via-violet-800 to-purple-500',
@@ -39,6 +47,12 @@ export default async function LanguageDetailPage({ params }: PageProps) {
   const profile = getLanguageProfile(langSlug);
   if (!profile) notFound();
   const spokenIn = getLanguageRegion(profile.slug);
+  const faqs = [
+    { q: `Who can join the ${profile.name} classes?`, a: profile.eligibility },
+    { q: `Are the ${profile.name} classes online or offline?`, a: profile.formats },
+    { q: `When are ${profile.name} classes held?`, a: `${profile.scheduleSummary}. Confirm the current timetable with the academy.` },
+    { q: `What is the fee for ${profile.name} classes?`, a: profile.feeNote },
+  ];
 
   return (
     <>
@@ -59,6 +73,9 @@ export default async function LanguageDetailPage({ params }: PageProps) {
         />
 
         <LanguageDetailClient profile={profile} />
+        <JsonLdScript data={courseJsonLd({ name: `${profile.name} language classes`, description: profile.intro, path: `/languages/${profile.slug}` })} />
+        <FaqBlock faqs={faqs} title={`${profile.name} classes — questions answered`} />
+        <EnquiryCta topic={`${profile.name} classes`} />
       </main>
       <Footer />
     </>

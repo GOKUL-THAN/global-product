@@ -4,6 +4,7 @@ import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 import { generateStudyGuidance, generateWebsiteAnswer } from '@/lib/ai';
 import { z } from 'zod';
 import { getContact, getContent } from '@/lib/content/server';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,7 @@ const aiSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = aiSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Please enter a valid study question.' }, { status: 400 });

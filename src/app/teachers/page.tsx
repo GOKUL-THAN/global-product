@@ -1,5 +1,6 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
@@ -8,11 +9,11 @@ import prisma from '@/lib/db';
 import { GraduationCap, Star, BookOpen, Award } from 'lucide-react';
 import PageHero from '@/components/layout/PageHero';
 
-export const metadata: Metadata = {
-  title: 'Our Faculty — Expert Teachers',
-  description:
-    'Meet the expert faculty at Global Minds Academy, Perumbakkam Chennai — experienced teachers for JEE and NEET preparation.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Our Faculty',
+  description: 'The teaching team at Global Minds Academy, Perumbakkam, Chennai.',
+  path: '/teachers',
+});
 
 const staticFaculty = [
   {

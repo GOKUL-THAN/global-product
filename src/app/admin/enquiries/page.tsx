@@ -1,5 +1,6 @@
 'use client';
 
+import { adminFetch } from '@/lib/adminFetch';
 import { useCallback, useEffect, useState } from 'react';
 import { Phone, Mail, CheckCircle2, Plus, Search, ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react';
 import { enquirySourceLabel, ENQUIRY_STATUSES, ENQUIRY_STATUS_STYLES } from '@/lib/enquiry-status';
@@ -77,7 +78,7 @@ export default function AdminEnquiriesPage() {
   }, [load]);
 
   const updateStatus = async (id: string, status: string) => {
-    await fetch(`/api/admin/enquiries/${id}`, {
+    await adminFetch(`/api/admin/enquiries/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
@@ -88,7 +89,7 @@ export default function AdminEnquiriesPage() {
   const updateClassification = async (id: string, classification: EnquiryClassification) => {
     setClassificationError('');
     try {
-      const response = await fetch(`/api/admin/enquiries/${id}`, {
+      const response = await adminFetch(`/api/admin/enquiries/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ classification }),
@@ -107,7 +108,7 @@ export default function AdminEnquiriesPage() {
   const addFollowUp = async (enq: EnquiryItem) => {
     const note = noteMap[enq.id]?.trim();
     if (!note) return;
-    await fetch('/api/admin/admissions', {
+    const res = await adminFetch('/api/admin/admissions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -117,12 +118,13 @@ export default function AdminEnquiriesPage() {
         note,
       }),
     });
+    if (!res.ok) return;
     setNoteMap((prev) => ({ ...prev, [enq.id]: '' }));
     load();
   };
 
   const convertToApplication = async (enq: EnquiryItem) => {
-    await fetch('/api/admin/admissions', {
+    await adminFetch('/api/admin/admissions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -138,7 +140,7 @@ export default function AdminEnquiriesPage() {
   };
 
   const updateAppStatus = async (applicationId: string, status: string, documentsVerified?: boolean) => {
-    await fetch('/api/admin/admissions', {
+    await adminFetch('/api/admin/admissions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'UPDATE_APPLICATION', applicationId, status, documentsVerified }),
@@ -147,7 +149,7 @@ export default function AdminEnquiriesPage() {
   };
 
   const approveAndEnrol = async (applicationId: string) => {
-    await fetch('/api/admin/admissions', {
+    await adminFetch('/api/admin/admissions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

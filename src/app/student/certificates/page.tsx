@@ -1,6 +1,8 @@
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
+import { formatDate } from '@/lib/dates';
 import { Award } from 'lucide-react';
+import PrintButton from './PrintButton';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Certificates — Student Portal' };
@@ -43,8 +45,9 @@ export default async function StudentCertificatesPage() {
                 Awarded to <strong>{user.firstName} {user.lastName}</strong>
               </p>
               <p className="text-xs text-gray-500">
-                Issued on {new Date(c.issuedAt).toLocaleDateString('en-IN', { dateStyle: 'long' })}
+                Issued on {formatDate(c.issuedAt, { dateStyle: 'long' })}
               </p>
+              <PrintButton />
             </div>
           ))}
         </div>

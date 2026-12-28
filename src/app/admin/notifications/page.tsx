@@ -1,5 +1,6 @@
 'use client';
 
+import { adminFetch } from '@/lib/adminFetch';
 import { useState } from 'react';
 import { Send, CheckCircle2 } from 'lucide-react';
 
@@ -12,7 +13,7 @@ export default function AdminNotificationsPage() {
   const broadcast = async (e: React.FormEvent) => {
     e.preventDefault();
     setResultMsg('');
-    const res = await fetch('/api/admin/cms', {
+    const res = await adminFetch('/api/admin/cms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'BROADCAST_NOTIFICATION', role, title, message, type: 'INFO' }),

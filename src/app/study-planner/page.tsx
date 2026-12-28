@@ -1,5 +1,6 @@
 import { T } from '@/components/site/SiteText';
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import Link from 'next/link';
@@ -7,11 +8,11 @@ import { ArrowRight, Calendar, Target, Clock, BarChart3, CheckCircle2, Zap } fro
 import PageHero from '@/components/layout/PageHero';
 import FaqSection from '@/components/layout/FaqSection';
 
-export const metadata: Metadata = {
-  title: 'Study Planner — Organise Your Preparation',
-  description:
-    'Use the Global Minds Academy Study Planner to organise your daily and weekly study schedule, set goals, track progress, and stay on top of your exam preparation.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Free Study Planner for Board, JEE & NEET Students',
+  description: 'Plan daily and weekly study goals for board exams, JEE and NEET with this free study planner.',
+  path: '/study-planner',
+});
 
 const features = [
   { icon: Calendar, title: 'Daily & Weekly Schedules', desc: 'Build a personalised timetable that fits your routine and activities.' },
@@ -23,7 +24,7 @@ const features = [
 ];
 
 const steps = [
-  { step: '1', title: 'Create an Account', desc: 'Sign up free to access the full Study Planner.' },
+  { step: '1', title: 'Get Your Account', desc: 'The academy creates your sign-in for the full Study Planner.' },
   { step: '2', title: 'Set Your Exam', desc: 'Choose your entrance exam and upcoming exam dates.' },
   { step: '3', title: 'Build Your Plan', desc: 'Choose subjects and the planner generates a suggested schedule.' },
   { step: '4', title: 'Study & Track', desc: 'Follow the plan, mark tasks done, and watch your progress grow.' },

@@ -1,8 +1,10 @@
+import { notInPendingExam } from '@/lib/examIntegrity';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { createNotification } from '@/lib/notifications';
 import { z } from 'zod';
+import { queryParam, readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +35,7 @@ export async function GET(request: NextRequest) {
     const mode = searchParams.get('mode');
 
     if (mode === 'questions') {
-      const subjectSlugs = (searchParams.get('subjects') || '')
+      const subjectSlugs = (queryParam(searchParams, 'subjects') ?? '')
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
@@ -41,6 +43,9 @@ export async function GET(request: NextRequest) {
       const questions = await prisma.question.findMany({
         where: {
           isPublished: true,
+          ...(user ? notInPendingExam(user.id) : {}),
+          // The diagnostic screen takes one choice or a typed value per question.
+          type: { notIn: ['MULTI_MCQ', 'MATCH', 'LONG_ANSWER'] },
           ...(subjectSlugs.length > 0
             ? { subject: { slug: { in: subjectSlugs } } }
             : {}),
@@ -87,7 +92,7 @@ export async function POST(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = submitDiagnosticSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { CreditCard, Loader2 } from 'lucide-react';
+import { apiRequest } from '@/lib/clientApi';
+import Notice, { type NoticeState } from '@/components/dashboard/Notice';
+import { formatDate } from '@/lib/dates';
 
 interface InvoiceItem {
   id: string;
@@ -13,10 +16,12 @@ interface InvoiceItem {
   status: string;
   receiptNo: string | null;
   createdAt: string;
+  dueDate: string | null;
 }
 
 interface RefundItem {
   id: string;
+  invoiceId: string | null;
   amountPaise: number;
   reason: string;
   status: string;
@@ -30,19 +35,16 @@ export default function StudentFeesPage() {
   const [loading, setLoading] = useState(true);
   const [refundInvId, setRefundInvId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const [notice, setNotice] = useState<NoticeState>(null);
+  const [sending, setSending] = useState(false);
 
   const load = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch('/api/student/refunds');
-      if (res.ok) {
-        const data = await res.json();
-        setInvoices(data.invoices || []);
-        setRefunds(data.refunds || []);
-      }
-    } finally {
-      setLoading(false);
-    }
+    const res = await apiRequest<{ invoices: InvoiceItem[]; refunds: RefundItem[] }>('/api/student/refunds');
+    if (res.ok) {
+      setInvoices(res.data.invoices || []);
+      setRefunds(res.data.refunds || []);
+    } else setNotice({ type: 'error', message: res.error });
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -51,16 +53,18 @@ export default function StudentFeesPage() {
 
   const requestRefund = async (e: React.FormEvent, invoiceId: string) => {
     e.preventDefault();
-    const res = await fetch('/api/student/refunds', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ invoiceId, reason }),
-    });
-    if (res.ok) {
-      setRefundInvId(null);
-      setReason('');
-      load();
+    setSending(true);
+    setNotice(null);
+    const res = await apiRequest('/api/student/refunds', 'POST', { invoiceId, reason });
+    setSending(false);
+    if (!res.ok) {
+      setNotice({ type: 'error', message: res.error });
+      return;
     }
+    setNotice({ type: 'success', message: 'Refund request submitted. The accounts team will review it.' });
+    setRefundInvId(null);
+    setReason('');
+    load();
   };
 
   return (
@@ -69,6 +73,8 @@ export default function StudentFeesPage() {
         <h1 className="text-2xl font-display font-bold text-gray-900">Fees, Invoices &amp; Refunds</h1>
         <p className="text-sm text-gray-500 mt-1">View fee invoices, payment receipts, and submit refund requests.</p>
       </div>
+
+      <Notice notice={notice} />
 
       {loading ? (
         <div className="card p-10 text-center"><Loader2 className="w-6 h-6 animate-spin text-brand-600 mx-auto" /></div>
@@ -87,8 +93,13 @@ export default function StudentFeesPage() {
                   <h2 className="font-semibold text-gray-900">{inv.description}</h2>
                   <p className="text-xs text-gray-500 mt-0.5">
                     Amount: ₹{((inv.amountPaise - inv.discountPaise) / 100).toLocaleString('en-IN')} · Paid: ₹{(inv.paidPaise / 100).toLocaleString('en-IN')}
-                    {inv.receiptNo ? ` · Receipt: ${inv.receiptNo}` : ''}
+                    {inv.receiptNo ? ` · Receipt: ${inv.receiptNo}` : ''} · {formatDate(inv.createdAt)}
                   </p>
+                  {inv.status !== 'PAID' && inv.status !== 'REFUNDED' && (
+                    <p className="text-xs font-semibold text-amber-800 mt-1">
+                      {inv.dueDate ? `Due ${formatDate(inv.dueDate)}. ` : ''}Contact the academy office to pay.
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
@@ -98,7 +109,7 @@ export default function StudentFeesPage() {
                   }`}>
                     {inv.status}
                   </span>
-                  {inv.status === 'PAID' && (
+                  {inv.status === 'PAID' && !refunds.some((r) => r.invoiceId === inv.id && r.status !== 'REJECTED') && (
                     <button type="button" onClick={() => setRefundInvId(refundInvId === inv.id ? null : inv.id)} className="text-xs font-semibold text-brand-700 hover:underline">
                       Request Refund
                     </button>
@@ -110,12 +121,14 @@ export default function StudentFeesPage() {
                 <form onSubmit={(e) => requestRefund(e, inv.id)} className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-gray-100">
                   <input
                     required
+                    minLength={5}
+                    maxLength={2000}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     placeholder="Reason for refund request..."
                     className="input-field py-2 text-xs flex-1"
                   />
-                  <button type="submit" className="btn-primary py-2 px-4 text-xs">Submit Request</button>
+                  <button type="submit" disabled={sending} className="btn-primary py-2 px-4 text-xs">{sending ? 'Sending...' : 'Submit Request'}</button>
                 </form>
               )}
             </div>

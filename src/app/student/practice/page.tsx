@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { Zap, Bookmark, AlertTriangle, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { apiRequest } from '@/lib/clientApi';
+import Notice, { type NoticeState } from '@/components/dashboard/Notice';
 
 interface PracticeQ {
   id: string;
@@ -44,6 +46,8 @@ export default function StudentPracticePage() {
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
   const [errors, setErrors] = useState<ErrorItem[]>([]);
+  const [notice, setNotice] = useState<NoticeState>(null);
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
 
   const loadQuestions = async () => {
     setLoading(true);
@@ -51,24 +55,24 @@ export default function StudentPracticePage() {
     setSelectedIds([]);
     setTextAns('');
     setIdx(0);
-    try {
-      const qs = new URLSearchParams();
-      if (subject) qs.set('subject', subject);
-      if (difficulty) qs.set('difficulty', difficulty);
-      const res = await fetch(`/api/student/practice?${qs.toString()}`);
-      const data = await res.json();
-      setQuestions(data.questions || []);
-    } finally {
-      setLoading(false);
-    }
+    setNotice(null);
+    const qs = new URLSearchParams();
+    if (subject) qs.set('subject', subject);
+    if (difficulty) qs.set('difficulty', difficulty);
+    const res = await apiRequest<{ questions: PracticeQ[] }>(`/api/student/practice?${qs.toString()}`);
+    if (res.ok) setQuestions(res.data.questions || []);
+    else setNotice({ type: 'error', message: res.error });
+    setLoading(false);
   };
 
   const loadErrors = async () => {
-    const res = await fetch('/api/student/bookmarks');
-    if (res.ok) {
-      const data = await res.json();
-      setErrors(data.errorEntries || []);
+    const res = await apiRequest<{ errorEntries: ErrorItem[]; bookmarks: { entityType: string; entityId: string }[] }>('/api/student/bookmarks');
+    if (!res.ok) {
+      setNotice({ type: 'error', message: res.error });
+      return;
     }
+    setErrors(res.data.errorEntries || []);
+    setBookmarkedIds((res.data.bookmarks || []).filter((b) => b.entityType === 'QUESTION').map((b) => b.entityId));
   };
 
   useEffect(() => {
@@ -79,44 +83,44 @@ export default function StudentPracticePage() {
 
   const current = questions[idx];
 
+  const goTo = (next: number) => {
+    setIdx(next);
+    setFeedback(null);
+    setSelectedIds([]);
+    setTextAns('');
+  };
+
+  const pickOption = (id: string) => {
+    if (current?.type !== 'MULTI_MCQ') setSelectedIds([id]);
+    else setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
   const handleCheck = async () => {
     if (!current) return;
     setChecking(true);
-    try {
-      const res = await fetch('/api/student/practice', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          questionId: current.id,
-          selectedOptionIds: selectedIds,
-          textAnswer: textAns,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setFeedback(data);
-        if (!data.isCorrect) loadErrors();
-      }
-    } finally {
-      setChecking(false);
-    }
+    setNotice(null);
+    const res = await apiRequest('/api/student/practice', 'POST', {
+      questionId: current.id,
+      selectedOptionIds: selectedIds,
+      textAnswer: textAns,
+    });
+    if (res.ok) {
+      setFeedback(res.data);
+      if (!res.data.isCorrect) loadErrors();
+    } else setNotice({ type: 'error', message: res.error });
+    setChecking(false);
   };
 
   const handleBookmark = async (questionId: string) => {
-    await fetch('/api/student/bookmarks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entityType: 'QUESTION', entityId: questionId }),
-    });
+    const res = await apiRequest('/api/student/bookmarks', 'POST', { entityType: 'QUESTION', entityId: questionId });
+    if (res.ok) setBookmarkedIds((prev) => [...prev, questionId]);
+    else setNotice({ type: 'error', message: res.error });
   };
 
   const resolveError = async (errorId: string, resolved: boolean) => {
-    const res = await fetch('/api/student/bookmarks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'RESOLVE_ERROR', errorId, resolved }),
-    });
+    const res = await apiRequest('/api/student/bookmarks', 'POST', { action: 'RESOLVE_ERROR', errorId, resolved });
     if (res.ok) loadErrors();
+    else setNotice({ type: 'error', message: res.error });
   };
 
   return (
@@ -144,10 +148,12 @@ export default function StudentPracticePage() {
         </div>
       </div>
 
+      <Notice notice={notice} />
+
       {tab === 'DRILL' ? (
         <>
           <div className="card p-4 flex flex-wrap items-center gap-3">
-            <select value={subject} onChange={(e) => setSubject(e.target.value)} className="input-field max-w-[200px] py-2 text-sm">
+            <select aria-label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} className="input-field max-w-[200px] py-2 text-sm">
               <option value="">All Subjects</option>
               <option value="physics">Physics</option>
               <option value="chemistry">Chemistry</option>
@@ -155,7 +161,7 @@ export default function StudentPracticePage() {
               <option value="biology">Biology</option>
               <option value="english">English</option>
             </select>
-            <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="input-field max-w-[180px] py-2 text-sm">
+            <select aria-label="Difficulty" value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="input-field max-w-[180px] py-2 text-sm">
               <option value="">All Difficulties</option>
               <option value="EASY">Easy</option>
               <option value="MEDIUM">Medium</option>
@@ -181,15 +187,16 @@ export default function StudentPracticePage() {
                 <span className="font-bold text-brand-700">
                   Question {idx + 1} of {questions.length} · {current.subject?.name || 'General'} ({current.difficulty})
                 </span>
-                <button type="button" onClick={() => handleBookmark(current.id)} className="inline-flex items-center gap-1 text-gray-600 hover:text-brand-700 font-semibold">
-                  <Bookmark className="w-3.5 h-3.5" /> Bookmark
+                <button type="button" onClick={() => handleBookmark(current.id)} className="tap inline-flex items-center gap-1 text-gray-600 hover:text-brand-700 font-semibold">
+                  <Bookmark className="w-3.5 h-3.5" /> {bookmarkedIds.includes(current.id) ? 'Bookmarked' : 'Bookmark'}
                 </button>
               </div>
 
-              <p className="text-base font-medium text-gray-900 leading-relaxed">{current.text}</p>
+              <p className="text-base font-medium text-gray-900 leading-relaxed whitespace-pre-line">{current.text}</p>
+              {current.type === 'MULTI_MCQ' && <p className="text-xs font-semibold text-brand-700">Select all correct options.</p>}
 
               {['NUMERICAL', 'INTEGER', 'SHORT_ANSWER'].includes(current.type) ? (
-                <input
+                <input aria-label="Enter your answer"
                   value={textAns}
                   onChange={(e) => setTextAns(e.target.value)}
                   placeholder="Enter your answer..."
@@ -205,7 +212,7 @@ export default function StudentPracticePage() {
                         key={opt.id}
                         type="button"
                         disabled={Boolean(feedback)}
-                        onClick={() => setSelectedIds([opt.id])}
+                        onClick={() => pickOption(opt.id)}
                         className={`w-full text-left p-3.5 rounded-xl border text-sm flex items-center gap-3 ${
                           feedback
                             ? isRight
@@ -244,11 +251,7 @@ export default function StudentPracticePage() {
                 <button
                   type="button"
                   disabled={idx === 0}
-                  onClick={() => {
-                    setIdx((i) => Math.max(0, i - 1));
-                    setFeedback(null);
-                    setSelectedIds([]);
-                  }}
+                  onClick={() => goTo(idx - 1)}
                   className="btn-secondary text-xs px-4 py-2 disabled:opacity-40"
                 >
                   Previous
@@ -267,12 +270,7 @@ export default function StudentPracticePage() {
                   {idx < questions.length - 1 && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setIdx((i) => i + 1);
-                        setFeedback(null);
-                        setSelectedIds([]);
-                        setTextAns('');
-                      }}
+                      onClick={() => goTo(idx + 1)}
                       className="btn-secondary text-xs px-4 py-2"
                     >
                       Next Question →
@@ -307,6 +305,10 @@ export default function StudentPracticePage() {
                   </button>
                 </div>
                 <p className="text-sm font-medium text-gray-900">{err.question.text}</p>
+                <p className="text-xs text-emerald-800">
+                  <strong>Correct answer:</strong>{' '}
+                  {err.question.options.filter((o) => o.isCorrect).map((o) => o.text).join(', ') || '—'}
+                </p>
                 {err.question.explanation && (
                   <p className="text-xs text-gray-600 bg-slate-50 p-3 rounded-xl">{err.question.explanation}</p>
                 )}

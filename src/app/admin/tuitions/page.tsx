@@ -109,7 +109,7 @@ export default function AdminTuitionsPage() {
               ))}
             </select>
             <input value={progForm.academicLevel} onChange={(e) => setProgForm({ ...progForm, academicLevel: e.target.value })} placeholder="Level" className="input-field py-2 text-xs" />
-            <input type="number" value={progForm.feeInr} onChange={(e) => setProgForm({ ...progForm, feeInr: Number(e.target.value) })} placeholder="Fee ₹/mo" className="input-field py-2 text-xs" />
+            <input type="number" min={0} max={10000000} value={progForm.feeInr} onChange={(e) => setProgForm({ ...progForm, feeInr: Number(e.target.value) })} placeholder="Fee ₹/mo" className="input-field py-2 text-xs" />
           </div>
           <button type="submit" className="btn-primary text-xs px-4 py-2"><Plus className="w-3.5 h-3.5" /> Add Programme</button>
         </form>
@@ -168,8 +168,8 @@ export default function AdminTuitionsPage() {
             </select>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <input type="time" value={slotForm.startTime} onChange={(e) => setSlotForm({ ...slotForm, startTime: e.target.value })} className="input-field py-2 text-xs" />
-            <input type="time" value={slotForm.endTime} onChange={(e) => setSlotForm({ ...slotForm, endTime: e.target.value })} className="input-field py-2 text-xs" />
+            <input type="time" required value={slotForm.startTime} onChange={(e) => setSlotForm({ ...slotForm, startTime: e.target.value })} className="input-field py-2 text-xs" />
+            <input type="time" required min={slotForm.startTime} value={slotForm.endTime} onChange={(e) => setSlotForm({ ...slotForm, endTime: e.target.value })} className="input-field py-2 text-xs" />
             <input required value={slotForm.subjectName} onChange={(e) => setSlotForm({ ...slotForm, subjectName: e.target.value })} placeholder="Subject" className="input-field py-2 text-xs" />
           </div>
           <button type="submit" className="btn-secondary text-xs px-4 py-2">Add Slot</button>

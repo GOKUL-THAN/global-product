@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { ClipboardList, CheckCircle2, Loader2 } from 'lucide-react';
+import { apiRequest } from '@/lib/clientApi';
+import Notice, { type NoticeState } from '@/components/dashboard/Notice';
+import { formatDate } from '@/lib/dates';
 
 interface AssignmentItem {
   id: string;
@@ -10,6 +13,7 @@ interface AssignmentItem {
   subjectName: string | null;
   totalMarks: number | null;
   dueDate: string | null;
+  allowLate: boolean;
   teacher: { user: { firstName: string; lastName: string } };
   submissions: { id: string; content: string | null; fileUrl: string | null; marks: number | null; feedback: string | null; status: string }[];
 }
@@ -21,18 +25,13 @@ export default function StudentAssignmentsPage() {
   const [content, setContent] = useState('');
   const [fileUrl, setFileUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState<NoticeState>(null);
 
   const load = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch('/api/student/assignments');
-      if (res.ok) {
-        const data = await res.json();
-        setAssignments(data.assignments || []);
-      }
-    } finally {
-      setLoading(false);
-    }
+    const res = await apiRequest<{ assignments: AssignmentItem[] }>('/api/student/assignments');
+    if (res.ok) setAssignments(res.data.assignments || []);
+    else setNotice({ type: 'error', message: res.error });
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -42,21 +41,18 @@ export default function StudentAssignmentsPage() {
   const handleSubmit = async (e: React.FormEvent, assignmentId: string) => {
     e.preventDefault();
     setSubmitting(true);
-    try {
-      const res = await fetch('/api/student/assignments', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ assignmentId, content, fileUrl }),
-      });
-      if (res.ok) {
-        setActiveId(null);
-        setContent('');
-        setFileUrl('');
-        load();
-      }
-    } finally {
-      setSubmitting(false);
+    setNotice(null);
+    const res = await apiRequest('/api/student/assignments', 'POST', { assignmentId, content, fileUrl });
+    setSubmitting(false);
+    if (!res.ok) {
+      setNotice({ type: 'error', message: res.error });
+      return;
     }
+    setNotice({ type: 'success', message: 'Your work has been submitted.' });
+    setActiveId(null);
+    setContent('');
+    setFileUrl('');
+    load();
   };
 
   return (
@@ -65,6 +61,8 @@ export default function StudentAssignmentsPage() {
         <h1 className="text-2xl font-display font-bold text-gray-900">Assignments</h1>
         <p className="text-sm text-gray-500 mt-1">View homework tasks, submit your answers, and check teacher feedback.</p>
       </div>
+
+      <Notice notice={notice} />
 
       {loading ? (
         <div className="card p-10 text-center"><Loader2 className="w-6 h-6 animate-spin text-brand-600 mx-auto" /></div>
@@ -77,6 +75,14 @@ export default function StudentAssignmentsPage() {
         <div className="space-y-4">
           {assignments.map((a) => {
             const sub = a.submissions[0];
+            const overdue = Boolean(a.dueDate && new Date(a.dueDate) < new Date());
+            const closed = overdue && !a.allowLate;
+            const toggleForm = () => {
+              const open = activeId !== a.id;
+              setActiveId(open ? a.id : null);
+              setContent(open ? sub?.content ?? '' : '');
+              setFileUrl(open ? sub?.fileUrl ?? '' : '');
+            };
             return (
               <div key={a.id} className="card p-6 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -85,16 +91,25 @@ export default function StudentAssignmentsPage() {
                     <h2 className="font-display font-bold text-lg text-gray-900 mt-1">{a.title}</h2>
                     <p className="text-xs text-gray-500">
                       Faculty: {a.teacher.user.firstName} {a.teacher.user.lastName} · Max Marks: {a.totalMarks ?? 20}
-                      {a.dueDate ? ` · Due: ${new Date(a.dueDate).toLocaleDateString('en-IN')}` : ''}
+                      {a.dueDate ? ` · Due: ${formatDate(a.dueDate)}${overdue ? ' (past due)' : ''}` : ''}
                     </p>
                   </div>
                   {sub ? (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> {sub.status}
-                      {sub.marks !== null ? ` (${sub.marks}/${a.totalMarks ?? 20})` : ''}
-                    </span>
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> {sub.status}
+                        {sub.marks !== null ? ` (${sub.marks}/${a.totalMarks ?? 20})` : ''}
+                      </span>
+                      {sub.status !== 'GRADED' && !closed && (
+                        <button type="button" onClick={toggleForm} className="text-xs font-semibold text-brand-700 hover:underline">
+                          Edit submission
+                        </button>
+                      )}
+                    </div>
+                  ) : closed ? (
+                    <span className="text-xs font-semibold text-red-600">Submission closed</span>
                   ) : (
-                    <button type="button" onClick={() => setActiveId(activeId === a.id ? null : a.id)} className="btn-primary text-xs px-4 py-2">
+                    <button type="button" onClick={toggleForm} className="btn-primary text-xs px-4 py-2">
                       Submit Work
                     </button>
                   )}

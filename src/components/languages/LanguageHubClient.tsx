@@ -3,6 +3,7 @@
 import { T } from '@/components/site/SiteText';
 import { useState } from 'react';
 import Link from 'next/link';
+import { useSpeech } from './useSpeech';
 import { getLanguageRegion } from '@/data/language-regions';
 import { Volume2, CheckCircle2, BookOpen, MessageCircle, Award, ArrowRight } from 'lucide-react';
 
@@ -198,17 +199,11 @@ export default function LanguageHubClient() {
   const spokenIn = getLanguageRegion(lang.slug);
   const quiz = lang.quiz[0];
 
-  const speak = (text: string, speechLang: string) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = speechLang;
-    utter.rate = 0.9;
-    window.speechSynthesis.speak(utter);
-  };
+  const { speak, notice } = useSpeech();
 
   return (
     <div className="container-wide py-12 space-y-10">
+      {notice}
       {/* Language Tabs */}
       <div className="flex flex-wrap gap-3">
         {LANGUAGES.map((l) => (
@@ -314,7 +309,7 @@ export default function LanguageHubClient() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => speak(v.word, lang.speechLang)}
+                    onClick={() => speak(v.word, lang.speechLang, v.pronunciation)}
                     aria-label={`Pronounce ${v.word}`}
                     className="p-2.5 rounded-xl bg-white border border-slate-200 text-brand-700 hover:bg-brand-50 shrink-0"
                   >

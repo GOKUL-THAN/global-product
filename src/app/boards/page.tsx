@@ -1,5 +1,6 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
@@ -7,11 +8,11 @@ import BoardsExplorerClient from '@/components/boards/BoardsExplorerClient';
 import { EDUCATION_BOARDS } from '@/data/education';
 import { BookOpen, CheckCircle2, AlertCircle } from 'lucide-react';
 
-export const metadata: Metadata = {
-  title: 'Education Boards and Classes 6–12',
-  description:
-    'Browse CBSE, IB, and Cambridge IGCSE curriculum details and class pathways at Global Minds Academy.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'CBSE, ICSE, State Board, IB & IGCSE Tuition in Chennai',
+  description: 'Board-wise tuition for Classes 6–12 at Perumbakkam, Chennai and online: CBSE, ICSE, Tamil Nadu State Board, Matriculation, IB and Cambridge IGCSE.',
+  path: '/boards',
+});
 
 const OFFICIAL_BOARD_SOURCES = [
   { board: 'CBSE (Classes 6–12; 1–5 on request)', body: 'Central Board of Secondary Education / NCERT', url: 'https://cbseacademic.nic.in/', year: '2026-27', verified: '2026-12-02', status: 'Verified Active' },

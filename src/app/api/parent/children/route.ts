@@ -3,6 +3,7 @@ import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { createNotification } from '@/lib/notifications';
 import { z } from 'zod';
+import { readBody, queryParam } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,7 @@ export async function GET() {
     });
 
     const links = await prisma.parentStudent.findMany({
-      where: { parentId: parentProfile.id },
+      where: { parentId: parentProfile.id, verified: true },
       include: {
         student: {
           include: {
@@ -78,7 +79,16 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({ children: links });
+    // For requests still waiting on the student, reveal nothing beyond the email the parent typed.
+    const pending = await prisma.parentStudent.findMany({
+      where: { parentId: parentProfile.id, verified: false },
+      select: { id: true, student: { select: { user: { select: { email: true } } } } },
+    });
+
+    return NextResponse.json({
+      children: links,
+      pending: pending.map((p) => ({ id: p.id, email: p.student.user.email })),
+    });
   } catch (err) {
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
@@ -87,10 +97,27 @@ export async function GET() {
   }
 }
 
+/** Withdraw a request, or stop following a child. */
+export async function DELETE(request: NextRequest) {
+  try {
+    const user = await requirePermission('parent:portal');
+    const id = queryParam(new URL(request.url).searchParams, 'id');
+    if (!id) return NextResponse.json({ error: 'Link ID required' }, { status: 400 });
+    const removed = await prisma.parentStudent.deleteMany({ where: { id, parent: { userId: user.id } } });
+    if (!removed.count) return NextResponse.json({ error: 'Link not found' }, { status: 404 });
+    return NextResponse.json({ deleted: true });
+  } catch (err) {
+    if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
+      return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
+    }
+    return NextResponse.json({ error: 'Failed to remove link' }, { status: 500 });
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const user = await requirePermission('parent:portal');
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = linkChildSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Valid student email is required' }, { status: 400 });
@@ -107,7 +134,7 @@ export async function POST(request: NextRequest) {
       include: { studentProfile: true },
     });
 
-    if (!studentUser || studentUser.role !== 'STUDENT') {
+    if (!studentUser || studentUser.role !== 'STUDENT' || studentUser.status !== 'ACTIVE') {
       return NextResponse.json({ error: 'No active student account found for that email.' }, { status: 404 });
     }
 
@@ -119,18 +146,23 @@ export async function POST(request: NextRequest) {
       where: {
         parentId_studentId: { parentId: parentProfile.id, studentId: studentProfile.id },
       },
+      // Access starts only once the student approves it from their profile.
       create: {
         parentId: parentProfile.id,
         studentId: studentProfile.id,
-        verified: true,
+        verified: false,
       },
-      update: { verified: true },
+      update: {},
     });
+
+    if (link.verified) {
+      return NextResponse.json({ error: 'This child is already linked to your account.' }, { status: 409 });
+    }
 
     await createNotification({
       userId: studentUser.id,
-      title: 'Parent Account Linked',
-      message: `${user.firstName} ${user.lastName} (${user.email}) linked as your parent/guardian.`,
+      title: 'Parent access request',
+      message: `${user.firstName} ${user.lastName} (${user.email}) asks to see your progress as your parent/guardian. Approve or decline it in your profile.`,
       type: 'INFO',
       category: 'SYSTEM',
       link: '/student/profile',

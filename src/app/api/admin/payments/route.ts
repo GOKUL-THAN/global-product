@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { check, checkAction, dataError, invoiceCreate, paymentActions } from '@/lib/adminSchemas';
+import { readBody } from '@/lib/apiAuth';
 import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { createNotification } from '@/lib/notifications';
@@ -43,6 +45,8 @@ export async function GET() {
 
     return NextResponse.json({ orders, invoices, refunds, students: users });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }
@@ -53,7 +57,9 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const admin = await requirePermission('payments:write');
-    const body = await request.json();
+    const body = await readBody(request);
+    const invalid = check(invoiceCreate, body).error;
+    if (invalid) return invalid;
 
     const amountPaise = Math.max(0, Math.round(Number(body.amountInr || 0) * 100));
     const discountPaise = Math.max(0, Math.round(Number(body.discountInr || 0) * 100));
@@ -71,6 +77,9 @@ export async function POST(request: NextRequest) {
       where: { userId: body.userId },
       select: { id: true },
     });
+
+    const payer = await prisma.user.findUnique({ where: { id: body.userId }, select: { role: true } });
+    if (payer?.role !== 'STUDENT') return NextResponse.json({ error: 'Choose a student account.' }, { status: 400 });
 
     const invoice = await prisma.feeInvoice.create({
       data: {
@@ -111,6 +120,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ invoice }, { status: 201 });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }
@@ -121,7 +132,9 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const admin = await requirePermission('payments:write');
-    const body = await request.json();
+    const body = await readBody(request);
+    const invalid = checkAction(paymentActions, body).error;
+    if (invalid) return invalid;
 
     if (body?.action === 'MARK_INVOICE_PAID') {
       const existing = await prisma.feeInvoice.findUnique({ where: { id: body.invoiceId } });
@@ -191,6 +204,8 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }

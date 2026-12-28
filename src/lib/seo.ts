@@ -1,10 +1,20 @@
 import type { Metadata } from 'next';
 import type { ContactDetails } from './content/schema';
 
-/** Canonical site origin. Set NEXT_PUBLIC_APP_URL to the production domain. */
-export const SITE_URL = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+const PRODUCTION_URL = 'https://globalmindsacademy.space';
+const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '');
+
+/**
+ * Canonical site origin. A production build never advertises a localhost or *.vercel.app address to
+ * search engines, even if NEXT_PUBLIC_APP_URL is still set to one in the hosting dashboard.
+ */
+export const SITE_URL =
+  configuredUrl && !/localhost|\.vercel\.app/.test(configuredUrl)
+    ? configuredUrl
+    : process.env.NODE_ENV === 'production' ? PRODUCTION_URL : configuredUrl || 'http://localhost:3000';
 export const SITE_NAME = 'Global Minds Academy';
-export const DEFAULT_OG_IMAGE = '/logo-new.png';
+export const DEFAULT_OG_IMAGE = '/og-image.jpg';
+export const LOGO_IMAGE = '/logo-512.png';
 
 /** Facts published by the academy itself (admin → Chat assistant facts). Nothing here is invented. */
 export const BUSINESS = {
@@ -37,8 +47,11 @@ interface PageMetaInput {
 export function pageMetadata(input: PageMetaInput): Metadata {
   const url = absoluteUrl(input.path);
   const image = input.image ?? DEFAULT_OG_IMAGE;
+  // The brand appears exactly once, however the page wrote its title.
+  const bare = input.title.replace(/\s*[|—-]\s*Global Minds Academy\s*$/, '');
+  const title = bare.includes(SITE_NAME) ? bare : `${bare} | ${SITE_NAME}`;
   return {
-    title: input.title,
+    title: { absolute: title },
     description: input.description,
     keywords: input.keywords,
     alternates: { canonical: url },
@@ -48,12 +61,12 @@ export function pageMetadata(input: PageMetaInput): Metadata {
       url,
       siteName: SITE_NAME,
       locale: 'en_IN',
-      title: input.title,
+      title,
       description: input.description,
-      images: [{ url: image, alt: `${SITE_NAME} logo` }],
+      images: [{ url: image, alt: `${SITE_NAME}, Perumbakkam, Chennai` }],
       ...(input.type === 'article' ? { publishedTime: input.publishedTime, modifiedTime: input.modifiedTime ?? input.publishedTime } : {}),
     },
-    twitter: { card: 'summary_large_image', title: input.title, description: input.description, images: [image] },
+    twitter: { card: 'summary_large_image', title, description: input.description, images: [image] },
   };
 }
 
@@ -100,8 +113,8 @@ export function organizationJsonLd(contact: ContactDetails): JsonLd {
     '@id': `${SITE_URL}/#organization`,
     name: BUSINESS.name,
     url: SITE_URL,
-    logo: absoluteUrl('/logo-new.png'),
-    image: absoluteUrl('/logo-new.png'),
+    logo: absoluteUrl(LOGO_IMAGE),
+    image: absoluteUrl(DEFAULT_OG_IMAGE),
     description: BUSINESS.legalDescription,
     foundingDate: String(BUSINESS.foundingYear),
     telephone: contact.phone,
@@ -185,6 +198,6 @@ export function articleJsonLd(input: { title: string; description: string; path:
     inLanguage: 'en-IN',
     image: absoluteUrl(DEFAULT_OG_IMAGE),
     author: { '@type': 'Organization', name: input.author, url: SITE_URL },
-    publisher: { '@type': 'Organization', '@id': `${SITE_URL}/#organization`, name: SITE_NAME, logo: { '@type': 'ImageObject', url: absoluteUrl('/logo-new.png') } },
+    publisher: { '@type': 'Organization', '@id': `${SITE_URL}/#organization`, name: SITE_NAME, logo: { '@type': 'ImageObject', url: absoluteUrl(LOGO_IMAGE) } },
   };
 }

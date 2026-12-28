@@ -1,8 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, Circle, FileText, PlayCircle, Bookmark, Loader2, Award } from 'lucide-react';
 import Link from 'next/link';
+import { apiRequest } from '@/lib/clientApi';
+import Notice, { type NoticeState } from '@/components/dashboard/Notice';
 
 interface LessonItem {
   id: string;
@@ -22,6 +24,15 @@ interface ModuleItem {
   lessons: LessonItem[];
 }
 
+/** YouTube and Vimeo page links refuse to load in a frame, so use their embed addresses. */
+function toEmbedUrl(url: string): string {
+  const youtube = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/);
+  if (youtube) return `https://www.youtube.com/embed/${youtube[1]}`;
+  const vimeo = url.match(/^https?:\/\/(?:www\.)?vimeo\.com\/(\d+)/);
+  if (vimeo) return `https://player.vimeo.com/video/${vimeo[1]}`;
+  return /^https?:\/\//i.test(url) ? url : 'about:blank';
+}
+
 export default function CoursePlayerClient({
   courseTitle,
   modules: initialModules,
@@ -37,21 +48,28 @@ export default function CoursePlayerClient({
   const [progressPct, setProgressPct] = useState(Math.round(initialProgress));
   const [saving, setSaving] = useState(false);
   const [certIssued, setCertIssued] = useState(false);
-  const [bookmarked, setBookmarked] = useState(false);
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
+  const [notice, setNotice] = useState<NoticeState>(null);
 
   const activeLesson = allLessons.find((l) => l.id === activeLessonId) ?? allLessons[0];
+  const bookmarked = !!activeLesson && bookmarkedIds.includes(activeLesson.id);
+
+  useEffect(() => {
+    apiRequest<{ bookmarks: { entityType: string; entityId: string }[] }>('/api/student/bookmarks').then((res) => {
+      if (res.ok) setBookmarkedIds(res.data.bookmarks.filter((b) => b.entityType === 'LESSON').map((b) => b.entityId));
+    });
+  }, []);
 
   const markComplete = async (lesson: LessonItem) => {
     setSaving(true);
+    setNotice(null);
     try {
       const nextCompleted = !lesson.completed;
-      const res = await fetch('/api/student/progress', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lessonId: lesson.id, completed: nextCompleted }),
-      });
-      const data = await res.json();
-      if (res.ok) {
+      const res = await apiRequest('/api/student/progress', 'POST', { lessonId: lesson.id, completed: nextCompleted });
+      if (!res.ok) {
+        setNotice({ type: 'error', message: res.error });
+      } else {
+        const data = res.data;
         setModules((prev) =>
           prev.map((m) => ({
             ...m,
@@ -69,12 +87,9 @@ export default function CoursePlayerClient({
   };
 
   const toggleBookmark = async (lessonId: string) => {
-    const res = await fetch('/api/student/bookmarks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entityType: 'LESSON', entityId: lessonId }),
-    });
-    if (res.ok) setBookmarked(true);
+    const res = await apiRequest('/api/student/bookmarks', 'POST', { entityType: 'LESSON', entityId: lessonId });
+    if (res.ok) setBookmarkedIds((prev) => [...prev, lessonId]);
+    else setNotice({ type: 'error', message: res.error });
   };
 
   if (!activeLesson) {
@@ -104,6 +119,8 @@ export default function CoursePlayerClient({
           </div>
         </div>
       </div>
+
+      <Notice notice={notice} />
 
       {certIssued && (
         <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-center justify-between gap-4">
@@ -161,7 +178,7 @@ export default function CoursePlayerClient({
             {activeLesson.videoUrl ? (
               <div className="aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
                 <iframe
-                  src={activeLesson.videoUrl}
+                  src={toEmbedUrl(activeLesson.videoUrl)}
                   title={activeLesson.title}
                   className="w-full h-full"
                   allowFullScreen
@@ -219,7 +236,6 @@ export default function CoursePlayerClient({
                     type="button"
                     onClick={() => {
                       setActiveLessonId(lesson.id);
-                      setBookmarked(false);
                     }}
                     className={`w-full text-left px-3 py-2.5 rounded-xl text-xs flex items-center gap-2.5 transition ${
                       isActive ? 'bg-brand-50 text-brand-800 font-semibold' : 'hover:bg-gray-50 text-gray-700'

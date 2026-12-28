@@ -1,14 +1,16 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import PageHero from '@/components/layout/PageHero';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: 'Content Licensing',
-  description: 'Content licensing policy for Global Minds Academy — how we use, attribute, and manage educational content.',
-};
+  description: 'How content on the Global Minds Academy website is licensed.',
+  path: '/content-licensing',
+});
 
 export default function ContentLicensingPage() {
   return (

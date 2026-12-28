@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
+import { readBody, queryParam } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-    const body = await request.json();
+    const body = await readBody(request);
     if (body?.action === 'RESOLVE_ERROR' && typeof body.errorId === 'string') {
       const entry = await prisma.errorNotebookEntry.findUnique({ where: { id: body.errorId } });
       if (!entry || entry.userId !== user.id) {
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
       }
       const updated = await prisma.errorNotebookEntry.update({
         where: { id: entry.id },
-        data: { resolved: Boolean(body.resolved), note: body.note ?? entry.note },
+        data: { resolved: Boolean(body.resolved), note: typeof body.note === 'string' ? body.note.slice(0, 1000) : entry.note },
       });
       return NextResponse.json({ errorEntry: updated });
     }
@@ -101,7 +102,7 @@ export async function DELETE(request: NextRequest) {
     if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
+    const id = queryParam(searchParams, 'id');
     if (!id) return NextResponse.json({ error: 'ID required' }, { status: 400 });
 
     const existing = await prisma.bookmark.findUnique({ where: { id } });

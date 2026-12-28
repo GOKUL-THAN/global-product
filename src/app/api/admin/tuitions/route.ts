@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { tuitionActions, checkAction, dataError } from '@/lib/adminSchemas';
+import { readBody } from '@/lib/apiAuth';
 import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
 
@@ -44,6 +46,8 @@ export async function GET() {
 
     return NextResponse.json({ programmes, branches, batches, holidays, teachers, students, courses });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }
@@ -54,7 +58,9 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const admin = await requirePermission('tuitions:manage');
-    const body = await request.json();
+    const body = await readBody(request);
+    const invalid = checkAction(tuitionActions, body).error;
+    if (invalid) return invalid;
     const action = body?.action as string;
 
     if (action === 'CREATE_PROGRAMME') {
@@ -213,6 +219,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });
   } catch (err) {
+    const known = dataError(err);
+    if (known) return known;
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     }

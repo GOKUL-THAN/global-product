@@ -1,14 +1,15 @@
 import { T } from '@/components/site/SiteText';
 import { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import Link from 'next/link';
 
-export const metadata: Metadata = {
-  title: 'Subjects',
-  description:
-    'Browse academic subjects and language learning at Global Minds Academy.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: 'Subject Tuition — Maths, Science & Languages, Classes 6–12',
+  description: 'Subject-wise tuition for Classes 6–12 at Global Minds Academy, Perumbakkam, Chennai: Maths, Physics, Chemistry, Biology, languages and more.',
+  path: '/subjects',
+});
 
 const subjects = [
   { name: 'Mathematics', slug: 'mathematics', icon: '∑', color: 'from-blue-500 to-indigo-600', desc: 'Algebra, geometry, calculus & more' },

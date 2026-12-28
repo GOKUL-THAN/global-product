@@ -1,5 +1,6 @@
 'use client';
 
+import { adminFetch } from '@/lib/adminFetch';
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 
@@ -34,7 +35,7 @@ export default function AdminSubjectsPage() {
 
   const createSubject = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/subjects', {
+    const res = await adminFetch('/api/admin/subjects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'CREATE_SUBJECT', name: subName }),
@@ -47,7 +48,7 @@ export default function AdminSubjectsPage() {
 
   const createChapter = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/subjects', {
+    const res = await adminFetch('/api/admin/subjects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'CREATE_CHAPTER', subjectId: chapSubId, name: chapName }),
@@ -60,7 +61,7 @@ export default function AdminSubjectsPage() {
 
   const createTopic = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/subjects', {
+    const res = await adminFetch('/api/admin/subjects', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'CREATE_TOPIC', chapterId: topicChapId, name: topicName }),
@@ -72,7 +73,7 @@ export default function AdminSubjectsPage() {
   };
 
   const toggleActive = async (id: string, isActive: boolean) => {
-    await fetch('/api/admin/subjects', {
+    await adminFetch('/api/admin/subjects', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, isActive: !isActive }),

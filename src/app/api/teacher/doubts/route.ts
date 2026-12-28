@@ -3,6 +3,7 @@ import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { createNotification } from '@/lib/notifications';
 import { z } from 'zod';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,9 +27,13 @@ export async function GET() {
           },
         },
       },
-      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-      take: 100,
+      orderBy: { createdAt: 'desc' },
+      take: 200,
     });
+
+    // Unanswered questions first.
+    const rank: Record<string, number> = { OPEN: 0, ASSIGNED: 1, ANSWERED: 2, RESOLVED: 3 };
+    doubts.sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4));
 
     return NextResponse.json({ doubts });
   } catch (err) {
@@ -42,7 +47,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const user = await requirePermission('teacher:portal');
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = replySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Validation failed' }, { status: 400 });

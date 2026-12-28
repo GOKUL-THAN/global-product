@@ -4,11 +4,14 @@ import prisma from '@/lib/db';
 import { createNotification } from '@/lib/notifications';
 import { z } from 'zod';
 import { recordAudit } from '@/lib/audit';
+import { todayIST } from '@/lib/dates';
+import { isTeachingAdmin, ownStudentWhere } from '@/lib/teacherAccess';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
 const markAttendanceSchema = z.object({
-  date: z.string().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   sessionName: z.string().max(150).default('Regular Session'),
   batchId: z.string().optional().nullable(),
   mode: z.enum(['ONLINE', 'OFFLINE']).default('OFFLINE'),
@@ -25,17 +28,21 @@ const markAttendanceSchema = z.object({
 
 export async function GET() {
   try {
-    await requirePermission('attendance:mark');
+    const user = await requirePermission('attendance:mark');
+    const scope = ownStudentWhere(user);
 
     const [students, recentRecords, batches] = await Promise.all([
       prisma.studentProfile.findMany({
         include: {
           user: { select: { id: true, firstName: true, lastName: true, email: true } },
+          batchStudents: { where: { status: 'ACTIVE' }, select: { batchId: true } },
         },
+        where: { AND: [scope, { user: { status: 'ACTIVE' } }] },
         orderBy: { user: { firstName: 'asc' } },
-        take: 100,
+        take: 500,
       }),
       prisma.attendanceRecord.findMany({
+        where: isTeachingAdmin(user.role) ? {} : { OR: [{ markedById: user.id }, { student: scope }] },
         include: {
           student: {
             include: { user: { select: { firstName: true, lastName: true } } },
@@ -46,7 +53,7 @@ export async function GET() {
         take: 100,
       }),
       prisma.batch.findMany({
-        where: { status: 'ACTIVE' },
+        where: { status: 'ACTIVE', ...(isTeachingAdmin(user.role) ? {} : { teacher: { userId: user.id } }) },
         select: { id: true, name: true, code: true, mode: true },
         orderBy: { name: 'asc' },
       }),
@@ -64,14 +71,39 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const marker = await requirePermission('attendance:mark');
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = markAttendanceSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid attendance payload' }, { status: 400 });
     }
 
+    if (parsed.data.date > todayIST()) {
+      return NextResponse.json({ error: 'Attendance cannot be marked for a future date' }, { status: 400 });
+    }
+
+    if (!isTeachingAdmin(marker.role)) {
+      const ids = Array.from(new Set(parsed.data.records.map((rec) => rec.studentId)));
+      const mine = await prisma.studentProfile.count({ where: { AND: [ownStudentWhere(marker), { id: { in: ids } }] } });
+      if (mine !== ids.length) {
+        return NextResponse.json({ error: 'You can only mark students in your own courses or batches' }, { status: 403 });
+      }
+      if (parsed.data.batchId && !(await prisma.batch.count({ where: { id: parsed.data.batchId, teacher: { userId: marker.id } } }))) {
+        return NextResponse.json({ error: 'That batch is not yours' }, { status: 403 });
+      }
+    }
+
     const attendanceDate = new Date(parsed.data.date);
     const results = [];
+
+    // Remember who was already absent, so saving the register again does not alert parents twice.
+    const alreadyAbsent = new Set(
+      (
+        await prisma.attendanceRecord.findMany({
+          where: { date: attendanceDate, sessionName: parsed.data.sessionName, status: 'ABSENT' },
+          select: { studentId: true },
+        })
+      ).map((row) => row.studentId)
+    );
 
     for (const rec of parsed.data.records) {
       const saved = await prisma.attendanceRecord.upsert({
@@ -103,6 +135,7 @@ export async function POST(request: NextRequest) {
           student: {
             include: {
               parentLinks: {
+                where: { verified: true },
                 include: { parent: { select: { userId: true } } },
               },
             },
@@ -111,7 +144,7 @@ export async function POST(request: NextRequest) {
       });
       results.push(saved);
 
-      if (rec.status === 'ABSENT') {
+      if (rec.status === 'ABSENT' && !alreadyAbsent.has(rec.studentId)) {
         for (const link of saved.student.parentLinks) {
           await createNotification({
             userId: link.parent.userId,

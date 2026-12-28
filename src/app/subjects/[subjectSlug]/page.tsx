@@ -1,10 +1,13 @@
 import { T } from '@/components/site/SiteText';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
 import { ArrowRight, BookOpen, CheckCircle2, GraduationCap, ExternalLink } from 'lucide-react';
+
+import { SUBJECT_LANDING_PAGES } from '@/data/seo/canonicals';
 
 interface PageProps {
   params: Promise<{ subjectSlug: string }>;
@@ -116,10 +119,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { subjectSlug } = await params;
   const subject = SUBJECTS[subjectSlug];
   if (!subject) return { title: 'Subject Not Found' };
-  return {
-    title: `${subject.name} Tuition — Classes 6-12`,
-    description: `${subject.desc} Explore related courses at Global Minds Academy, Perumbakkam Chennai.`,
-  };
+  const landing = SUBJECT_LANDING_PAGES[subjectSlug];
+  return pageMetadata({
+    title: `${subject.name} Tuition in Chennai — Classes 6–12`,
+    description: subject.desc.slice(0, 158),
+    path: landing ?? `/subjects/${subjectSlug}`,
+    // Pages without a curriculum are too thin to be worth indexing.
+    noindex: !landing && !subject.curriculum,
+  });
 }
 
 export default async function SubjectDetailPage({ params }: PageProps) {

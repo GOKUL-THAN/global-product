@@ -3,13 +3,15 @@ import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
 import { notifyAdmins, recordAudit } from '@/lib/audit';
+import { optionalPhone } from '@/lib/fields';
+import { readBody } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
 const updateProfileSchema = z.object({
   firstName: z.string().trim().min(1).max(100).optional(),
   lastName: z.string().trim().min(1).max(100).optional(),
-  phone: z.string().trim().max(20).optional().nullable(),
+  phone: optionalPhone.optional().nullable(),
   bio: z.string().max(1000).optional().nullable(),
   stream: z.string().max(100).optional().nullable(),
   school: z.string().max(200).optional().nullable(),
@@ -17,7 +19,7 @@ const updateProfileSchema = z.object({
   state: z.string().max(100).optional(),
   academicYear: z.string().max(50).optional().nullable(),
   guardianName: z.string().max(150).optional().nullable(),
-  guardianPhone: z.string().max(20).optional().nullable(),
+  guardianPhone: optionalPhone.optional().nullable(),
   boardId: z.string().optional().nullable(),
   classId: z.string().optional().nullable(),
 });
@@ -71,8 +73,9 @@ export async function PATCH(request: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-    const body = await request.json();
+    const body = await readBody(request);
     const parsed = updateProfileSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -80,6 +83,7 @@ export async function PATCH(request: NextRequest) {
         { status: 400 }
       );
     }
+    if (!Object.keys(parsed.data).length) return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
 
     const d = parsed.data;
     const updated = await prisma.$transaction(async (tx) => {
@@ -94,7 +98,7 @@ export async function PATCH(request: NextRequest) {
         select: { id: true, firstName: true, lastName: true, phone: true, bio: true, email: true },
       });
 
-      if (user.role === 'STUDENT') {
+      {
         await tx.studentProfile.upsert({
           where: { userId: user.id },
           create: {
@@ -151,6 +155,8 @@ export async function DELETE() {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    // Self-service deactivation is for students; a staff account must not be able to lock itself out here.
+    if (user.role !== 'STUDENT') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     await prisma.$transaction(async (tx) => {
       await tx.session.deleteMany({ where: { userId: user.id } });

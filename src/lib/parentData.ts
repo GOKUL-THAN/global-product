@@ -1,65 +1,17 @@
+import type { Prisma } from '@prisma/client';
 import prisma from './db';
 
-export async function getParentLinkedChildren(parentUserId: string) {
-  const parentProfile = await prisma.parentProfile.upsert({
-    where: { userId: parentUserId },
-    create: { userId: parentUserId },
-    update: {},
+/**
+ * The signed-in parent's children. Each page names the records it shows, because every extra
+ * relation is another trip to the database.
+ */
+export async function getParentLinkedChildren<T extends Prisma.StudentProfileInclude>(parentUserId: string, include: T) {
+  const links = await prisma.parentStudent.findMany({
+    // Only links the student has approved.
+    where: { parent: { userId: parentUserId }, verified: true },
+    include: { student: { include: include as Prisma.StudentProfileInclude } },
   });
-
-  return prisma.parentStudent.findMany({
-    where: { parentId: parentProfile.id },
-    include: {
-      student: {
-        include: {
-          board: { select: { name: true, shortName: true } },
-          class: { select: { name: true, number: true } },
-          user: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              email: true,
-              enrolments: {
-                include: {
-                  course: { select: { id: true, title: true, slug: true, level: true } },
-                },
-              },
-              testAttempts: {
-                where: { status: { in: ['SUBMITTED', 'GRADED'] } },
-                include: { test: { select: { title: true, testType: true } } },
-                orderBy: { submittedAt: 'desc' },
-                take: 20,
-              },
-              assignments: {
-                include: { assignment: { select: { title: true, totalMarks: true, dueDate: true } } },
-                orderBy: { submittedAt: 'desc' },
-                take: 20,
-              },
-              diagnosticReports: {
-                orderBy: { createdAt: 'desc' },
-                take: 5,
-              },
-            },
-          },
-          attendances: {
-            orderBy: { date: 'desc' },
-            take: 50,
-          },
-          batchStudents: {
-            include: {
-              batch: {
-                include: {
-                  timetable: { orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }] },
-                },
-              },
-            },
-          },
-          feeInvoices: {
-            orderBy: { createdAt: 'desc' },
-          },
-        },
-      },
-    },
-  });
+  return links as unknown as Prisma.ParentStudentGetPayload<{ include: { student: { include: T } } }>[];
 }
+
+export const childName = { select: { firstName: true, lastName: true } } satisfies Prisma.UserDefaultArgs;

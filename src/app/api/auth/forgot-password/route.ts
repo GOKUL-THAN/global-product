@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/db";
 import { generateResetToken, hashResetToken } from "@/lib/auth";
+import { recordAudit } from "@/lib/audit";
 import { forgotPasswordSchema } from "@/lib/validations";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,8 @@ export async function POST(request: NextRequest) {
           where: { id: user.id },
           data: { resetToken: hashResetToken(resetToken), resetExpiry },
         });
+
+        await recordAudit({ request, userId: user.id, action: "PASSWORD_RESET_REQUESTED", entity: "User", entityId: user.id });
 
         const appUrl =
           process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";

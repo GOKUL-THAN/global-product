@@ -2,7 +2,8 @@
 // Complete education platform data model
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -62,6 +63,7 @@ model User {
 
   // Relations
   sessions         Session[]
+  detail           AccountDetail?
   studentProfile   StudentProfile?
   teacherProfile   TeacherProfile?
   parentProfile    ParentProfile?
@@ -564,9 +566,32 @@ model Test {
   sections  TestSection[]
   questions TestQuestion[]
   attempts  TestAttempt[]
+  rule      TestRule?
 
   @@index([slug])
   @@index([isPublished])
+}
+
+// Who may not write a test, and the code needed to start it.
+model TestRule {
+  testId     String   @id
+  blockedIds String[]
+  accessCode String?
+  updatedAt  DateTime @updatedAt
+
+  test Test @relation(fields: [testId], references: [id], onDelete: Cascade)
+}
+
+// Portal ID and academy details of an account, set by the administrator who creates it.
+model AccountDetail {
+  userId       String  @id
+  loginId      String  @unique
+  section      String?
+  department   String?
+  employeeId   String? @unique
+  relationship String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model TestSection {
