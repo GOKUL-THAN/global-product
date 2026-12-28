@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation';
-import { getSessionUser, mfaPending } from '@/lib/auth';
-import MfaPanel from '@/components/account/MfaPanel';
+import { getCurrentUser } from '@/lib/auth';
 import { ADMIN_PANEL_ROLES, hasPermission, type Permission } from '@/lib/rbac';
 import AdminShell from '@/components/admin/AdminShell';
 import './admin.css';
@@ -44,18 +43,8 @@ const adminNav: { title: string; items: NavItem[] }[] = [
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const user = await getSessionUser();
+  const user = await getCurrentUser();
   if (!user || !ADMIN_PANEL_ROLES.includes(user.role)) redirect('/login');
-
-  if (mfaPending(user)) {
-    return (
-      <main className="mx-auto max-w-xl space-y-4 p-6">
-        <h1 className="text-2xl font-display font-bold text-gray-900">Set up two-factor authentication</h1>
-        <p className="text-sm text-gray-600">Admin accounts need an authenticator app. Turn it on, save your backup codes, then reload this page.</p>
-        <div className="card p-5"><MfaPanel enabled={false} /></div>
-      </main>
-    );
-  }
 
   const groups = adminNav
     .map((group) => ({

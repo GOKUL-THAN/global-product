@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db';
-import { hashPassword, hashResetToken } from '@/lib/auth';
+import { hashPassword, hashResetToken, verifyPassword } from '@/lib/auth';
 import { recordAudit } from '@/lib/audit';
 import { createNotification } from '@/lib/notifications';
 import { resetPasswordSchema } from '@/lib/validations';
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
           resetToken: resetTokenHash,
           resetExpiry: { gt: new Date() },
         },
-        select: { id: true, status: true, role: true },
+        select: { id: true, status: true, role: true, passwordHash: true },
       });
     } catch {
       return NextResponse.json(
@@ -43,6 +43,10 @@ export async function POST(request: NextRequest) {
         { error: 'This password reset link is invalid or has expired. Please request a new one.' },
         { status: 400 }
       );
+    }
+
+    if (user.status === 'ACTIVE' && (await verifyPassword(password, user.passwordHash))) {
+      return NextResponse.json({ error: 'Choose a password you are not already using.' }, { status: 400 });
     }
 
     const passwordHash = await hashPassword(password);

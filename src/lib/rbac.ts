@@ -1,18 +1,5 @@
 import type { UserRole } from '@prisma/client';
 
-/** Each sign-in tab accepts only its own kind of account. */
-export const LOGIN_PORTALS = {
-  student: { label: 'Student', roles: ['STUDENT'] },
-  parent: { label: 'Parent', roles: ['PARENT'] },
-  teacher: { label: 'Teacher', roles: ['TEACHER', 'MENTOR'] },
-} as const;
-
-export type LoginPortal = keyof typeof LOGIN_PORTALS;
-
-export function isLoginPortal(value: unknown): value is LoginPortal {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(LOGIN_PORTALS, value);
-}
-
 export type Permission =
   | 'admin:dashboard'
   | 'users:read'
@@ -122,6 +109,8 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'tuitions:manage',
     'batches:manage',
     'attendance:mark',
+    'payments:read',
+    'payments:write',
     'activities:manage',
     'colleges:manage',
     'testimonials:manage',
@@ -196,7 +185,8 @@ export function getPortalHome(role: UserRole): string {
     case 'MENTOR':
       return '/teacher/dashboard';
     default:
-      if (ADMIN_PANEL_ROLES.includes(role)) return '/admin';
+      if (role === 'SUPER_ADMIN') return '/super-admin/dashboard';
+      if (ADMIN_PANEL_ROLES.includes(role)) return '/admin/dashboard';
       return '/login';
   }
 }

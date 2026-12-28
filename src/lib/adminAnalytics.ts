@@ -49,7 +49,7 @@ export async function getAdminOverview() {
     studentStatus, teacherStatus, inactiveStudents, inactiveTeachers, lockedAccounts,
     attendanceGroups, teachersActive7d, attendanceMarkedByTeachers, assignmentsCreated30d, gradedSubmissions30d,
     assignmentTotals, submissionTotals, testTotals, attemptStatus, attemptScores,
-    recentAdminActivity, failedLogins24h, lockouts7d, mfaAdmins, pendingApprovals, activeSessions,
+    recentAdminActivity, failedLogins24h, lockouts7d, pendingApprovals, activeSessions,
     daily, weekly, monthly,
   ] = await Promise.all([
     prisma.user.groupBy({ by: ['status'], where: { role: 'STUDENT' }, _count: true }),
@@ -74,7 +74,6 @@ export async function getAdminOverview() {
     }),
     prisma.auditLog.count({ where: { action: 'LOGIN_FAILED', createdAt: { gte: daysAgo(1) } } }),
     prisma.auditLog.count({ where: { action: 'ACCOUNT_LOCKED', createdAt: { gte: daysAgo(7) } } }),
-    prisma.user.count({ where: { role: { in: ADMIN_PANEL_ROLES }, status: 'ACTIVE', mfaEnabled: true } }),
     prisma.changeRequest.count({ where: { status: 'PENDING' } }),
     prisma.session.count({ where: { expiresAt: { gt: new Date() } } }),
     loginSeries('day', 14), loginSeries('week', 8), loginSeries('month', 6),
@@ -117,9 +116,9 @@ export async function getAdminOverview() {
       id: l.id, action: l.action, entity: l.entity, status: l.status, createdAt: l.createdAt,
       actor: l.user ? `${l.user.firstName} ${l.user.lastName}` : 'System',
     })),
-    security: { failedLogins24h, lockouts7d, lockedNow: lockedAccounts, adminsWithMfa: mfaAdmins, adminsTotal: admins },
+    security: { failedLogins24h, lockouts7d, lockedNow: lockedAccounts },
     approvals: { pending: pendingApprovals },
-    system: { database: 'ok' as const, dbLatencyMs, activeSessions, jwtConfigured: (process.env.JWT_SECRET?.length ?? 0) >= 32, mfaEnforcedAdmins: `${mfaAdmins}/${admins}`, ipRestriction: Boolean(process.env.ADMIN_ALLOWED_IPS) },
+    system: { database: 'ok' as const, dbLatencyMs, activeSessions, jwtConfigured: (process.env.JWT_SECRET?.length ?? 0) >= 32, ipRestriction: Boolean(process.env.ADMIN_ALLOWED_IPS) },
   };
 }
 
@@ -271,7 +270,7 @@ export async function getUserSnapshot(id: string) {
     where: { id },
     select: {
       id: true, email: true, firstName: true, lastName: true, phone: true, role: true, status: true, emailVerified: true,
-      lastLoginAt: true, createdAt: true, failedLoginCount: true, lockedUntil: true, mfaEnabled: true,
+      lastLoginAt: true, createdAt: true, failedLoginCount: true, lockedUntil: true,
       studentProfile: { select: { id: true, school: true, city: true, guardianName: true, guardianPhone: true, class: { select: { name: true } }, board: { select: { name: true } } } },
       teacherProfile: { select: { id: true, qualification: true, experience: true, subjects: true, specializations: true, isVerified: true } },
     },
@@ -315,20 +314,19 @@ export async function getUserSnapshot(id: string) {
 
 export async function getSecurityAlerts(days = 7) {
   const since = daysAgo(days);
-  const [failedByIp, recent, locked, inactive, mfaMissing] = await Promise.all([
+  const [failedByIp, recent, locked, inactive] = await Promise.all([
     prisma.$queryRaw<{ ip: string; failures: number; accounts: number; last: Date }[]>`
       SELECT "ipAddress" AS ip, COUNT(*)::int AS failures, COUNT(DISTINCT COALESCE("userId", "metadata"->>'attemptedEmail'))::int AS accounts, MAX("createdAt") AS last
       FROM "AuditLog"
       WHERE action = 'LOGIN_FAILED' AND "createdAt" >= ${since} AND "ipAddress" IS NOT NULL
       GROUP BY "ipAddress" HAVING COUNT(*) >= 3 ORDER BY failures DESC LIMIT 20`,
     prisma.auditLog.findMany({
-      where: { createdAt: { gte: since }, OR: [{ status: { in: ['FAILURE', 'DENIED'] } }, { action: { in: ['ACCOUNT_LOCKED', 'MFA_FAILED'] } }] },
+      where: { createdAt: { gte: since }, OR: [{ status: { in: ['FAILURE', 'DENIED'] } }, { action: { in: ['ACCOUNT_LOCKED'] } }] },
       orderBy: { createdAt: 'desc' }, take: 50,
       include: { user: { select: { firstName: true, lastName: true, email: true } } },
     }),
     prisma.user.findMany({ where: { lockedUntil: { gt: new Date() } }, select: { id: true, email: true, firstName: true, lastName: true, role: true, lockedUntil: true } }),
     prisma.user.count({ where: { status: 'ACTIVE', role: { in: ['STUDENT', 'TEACHER', 'MENTOR'] }, OR: [{ lastLoginAt: null }, { lastLoginAt: { lt: daysAgo(INACTIVE_DAYS) } }] } }),
-    prisma.user.findMany({ where: { status: 'ACTIVE', role: { in: ADMIN_PANEL_ROLES }, mfaEnabled: false }, select: { id: true, email: true, role: true } }),
   ]);
-  return { windowDays: days, suspiciousIps: failedByIp, recent, locked, inactiveAccounts: inactive, adminsWithoutMfa: mfaMissing };
+  return { windowDays: days, suspiciousIps: failedByIp, recent, locked, inactiveAccounts: inactive };
 }

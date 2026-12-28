@@ -7,18 +7,17 @@ import { isAdminAllowedOnHost, isAdminHost } from '@/lib/adminHost';
  * Next.js Middleware — host separation, Edge JWT verification, and role protection
  *
  * Admin host (admin.example.com): serves only the admin panel, without "/admin"
- * in the address. "/users" is rendered by src/app/admin/users, and "/login" by
- * src/app/admin-login.
+ * in the address. "/users" is rendered by src/app/admin/users. "/login" is the same
+ * sign-in page every account uses.
  *
- * Public custom domain (example.com): admin pages and admin APIs return 404.
- * Preview/default hosts (*.vercel.app, localhost): admin routes are also accessible
- * under /admin and /admin-login when ADMIN_HOSTS is unset.
+ * Other hosts: admin pages are under /admin, unless ADMIN_HOSTS is set, in which
+ * case they return 404 anywhere else.
  *
  * Full database-backed status, role, and idle-session checks also run inside
  * layout server components and API routes via getCurrentUser().
  */
 
-const PROTECTED_PREFIXES = ['/admin', '/student', '/teacher', '/parent'];
+const PROTECTED_PREFIXES = ['/super-admin', '/admin', '/student', '/teacher', '/parent'];
 
 const ADMIN_ROLES = new Set([
   'SUPER_ADMIN',
@@ -64,11 +63,13 @@ function getPortalHomeForRole(role: string): string {
   if (role === 'STUDENT') return '/student/dashboard';
   if (role === 'PARENT') return '/parent/dashboard';
   if (role === 'TEACHER' || role === 'MENTOR') return '/teacher/dashboard';
-  if (ADMIN_ROLES.has(role)) return '/admin';
+  if (role === 'SUPER_ADMIN') return '/super-admin/dashboard';
+  if (ADMIN_ROLES.has(role)) return '/admin/dashboard';
   return '/login';
 }
 
 function isRoleAllowedForPath(pathname: string, role: string): boolean {
+  if (isUnder(pathname, '/super-admin')) return role === 'SUPER_ADMIN';
   if (isUnder(pathname, '/admin')) return ADMIN_ROLES.has(role);
   if (isUnder(pathname, '/student')) return role === 'STUDENT';
   if (isUnder(pathname, '/parent')) return role === 'PARENT';
@@ -144,12 +145,13 @@ async function handleAdminHost(request: NextRequest) {
   if (isUnder(pathname, '/api')) return NextResponse.next();
   if (SHARED_ADMIN_HOST_PATHS.includes(pathname)) return NextResponse.next();
 
+  if (pathname === '/super-admin/dashboard') return redirectTo(request, '/dashboard');
+
   // Keep "/admin" out of the address bar.
   if (isUnder(pathname, '/admin')) {
     return redirectTo(request, pathname.slice('/admin'.length) || '/');
   }
-  if (pathname === '/admin-login') return redirectTo(request, '/login');
-  if (pathname === '/login') return rewriteTo(request, '/admin-login');
+  if (pathname === '/login') return NextResponse.next();
 
   const token = request.cookies.get('auth_token')?.value;
   if (!token) return redirectToLogin(request);
@@ -171,7 +173,7 @@ async function handlePublicHost(request: NextRequest, host: string | null) {
     if (isUnder(pathname, '/api/admin')) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
-    if (isUnder(pathname, '/admin') || pathname === '/admin-login') {
+    if (isUnder(pathname, '/admin') || isUnder(pathname, '/super-admin')) {
       // No page exists at this path, so the normal "not found" page is shown.
       return rewriteTo(request, '/_not-available');
     }
@@ -197,7 +199,8 @@ async function handlePublicHost(request: NextRequest, host: string | null) {
     }
   }
 
-  return NextResponse.next();
+  // The Super Admin's dashboard is the admin dashboard under its own address.
+  return pathname === '/super-admin/dashboard' ? rewriteTo(request, '/admin/dashboard') : NextResponse.next();
 }
 
 export async function middleware(request: NextRequest) {

@@ -1,12 +1,11 @@
 'use client';
 
 import { T } from '@/components/site/SiteText';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { isLoginPortal, LOGIN_PORTALS, type LoginPortal } from '@/lib/rbac';
-import { isAdminAllowedOnHost } from '@/lib/adminHost';
+import { isAdminHost } from '@/lib/adminHost';
 import { loginErrors, type LoginErrors } from '@/lib/validations';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, CheckCircle } from 'lucide-react';
 
@@ -17,15 +16,8 @@ function LoginForm() {
   const reset = searchParams.get('reset');
   const closed = searchParams.get('closed');
 
-  // A link such as /login?next=/parent/fees opens on the matching tab.
-  const hinted = searchParams.get('role') ?? searchParams.get('next')?.split('/')[1];
-  const [portal, setPortal] = useState<LoginPortal>(isLoginPortal(hinted) ? hinted : 'student');
-  const [showAdminLink, setShowAdminLink] = useState(false);
-  useEffect(() => setShowAdminLink(isAdminAllowedOnHost(window.location.host)), []);
   const [email, setEmail] = useState('');
   const [remember, setRemember] = useState(false);
-  const [mfaRequired, setMfaRequired] = useState(false);
-  const [mfaCode, setMfaCode] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -36,7 +28,7 @@ function LoginForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const problems = loginErrors({ email, password, ...(mfaRequired ? { mfaCode } : {}) });
+    const problems = loginErrors({ email, password });
     setFieldErrors(problems);
     const first = Object.keys(problems)[0];
     if (first) {
@@ -49,32 +41,26 @@ function LoginForm() {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ portal, email, password, remember, ...(mfaRequired ? { mfaCode } : {}) }),
+        body: JSON.stringify({ email, password, remember }),
       });
 
       const data = await res.json();
 
       if (!res.ok) {
-        if (data.mfaRequired) setMfaRequired(true);
         setError(data.error || 'Login failed');
         return;
       }
 
       const next = searchParams.get('next');
       const safeNext = next && /^\/(?![/\\])/.test(next) ? next : null;
-      let target = '/student/dashboard';
-      if (data.user.role === 'STUDENT') {
-        target = safeNext?.startsWith('/student/') ? safeNext : '/student/dashboard';
-      } else if (data.user.role === 'PARENT') {
-        target = safeNext?.startsWith('/parent/') ? safeNext : '/parent/dashboard';
-      } else if (['TEACHER', 'MENTOR'].includes(data.user.role)) {
-        target = safeNext?.startsWith('/teacher/') ? safeNext : '/teacher/dashboard';
-      } else if (data.redirectTo) {
-        target = safeNext?.startsWith('/admin') ? safeNext : data.redirectTo;
-      } else {
-        target = '/admin';
-      }
-      window.location.assign(target);
+      // The server says which portal this account belongs to. A requested page is honoured only inside it.
+      const home: string = data.redirectTo;
+      const areaOf = (path: string) => path.split('/')[1].replace('super-admin', 'admin');
+      const area = areaOf(home);
+      const inArea = safeNext ? areaOf(safeNext) === area : false;
+      // The admin site's addresses have no "/admin" in front, so any requested page there is an admin page.
+      const onAdminSite = area === 'admin' && isAdminHost(window.location.host);
+      window.location.assign(safeNext && (inArea || onAdminSite) ? safeNext : home);
       return;
     } catch {
       setError('Network error. Please check your connection.');
@@ -117,7 +103,7 @@ function LoginForm() {
           </Link>
 
           <h2 className="text-2xl font-display font-bold text-gray-900 mb-2"><T>Sign in to your account</T></h2>
-          <p className="text-gray-500 mb-8"><T>Choose who you are, then enter your own email and password.</T></p>
+          <p className="text-gray-500 mb-8"><T>Enter your email and password. You will be taken to your own portal.</T></p>
 
           {closed === '1' && (
             <div role="status" className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -145,30 +131,6 @@ function LoginForm() {
             </div>
           )}
 
-          <div role="group" aria-label="Who is signing in" className="mb-6 grid grid-cols-3 gap-2 rounded-2xl bg-slate-100 p-1.5">
-            {(Object.keys(LOGIN_PORTALS) as LoginPortal[]).map((key) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={portal === key}
-                onClick={() => {
-                  setPortal(key);
-                  setError('');
-                  setEmail('');
-                  setPassword('');
-                  setFieldErrors({});
-                  setMfaRequired(false);
-                  setMfaCode('');
-                }}
-                className={`rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
-                  portal === key ? 'bg-white text-brand-700 shadow' : 'text-gray-600 hover:text-gray-900'
-                }`}
-              >
-                <T>{LOGIN_PORTALS[key].label}</T>
-              </button>
-            ))}
-          </div>
-
           <form onSubmit={handleSubmit} noValidate className="space-y-5">
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1"><T>Email or User ID</T></label>
@@ -187,7 +149,7 @@ function LoginForm() {
                   maxLength={254}
                   className="input-field pl-10"
                   placeholder="you@example.com"
-                  name={`${portal}-email`}
+                  name="email"
                   required
                   autoComplete="username"
                 />
@@ -234,14 +196,6 @@ function LoginForm() {
               {capsLock && <p className="mt-1 text-xs font-medium text-amber-700"><T>Caps Lock is on</T></p>}
             </div>
 
-            {mfaRequired && (
-              <div>
-                <label htmlFor="mfaCode" className="block text-sm font-medium text-gray-700 mb-1"><T>Authenticator code</T></label>
-                <input id="mfaCode" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} inputMode="numeric" maxLength={20} autoComplete="one-time-code" className="input-field tracking-widest" />
-                {fieldErrors.mfaCode && <p className="mt-1 text-xs font-medium text-danger-600"><T>{fieldErrors.mfaCode}</T></p>}
-              </div>
-            )}
-
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
               <T>Remember me on this device for 7 days</T>
@@ -262,14 +216,6 @@ function LoginForm() {
               )}
             </button>
           </form>
-
-          {showAdminLink && (
-            <p className="mt-6 text-center text-sm text-gray-600">
-              <Link href="/admin-login" className="font-semibold text-brand-600 hover:text-brand-700">
-                <T>Administrator sign in</T>
-              </Link>
-            </p>
-          )}
 
           <p className="mt-6 text-center text-sm text-gray-600">
             <T>New student, parent or teacher? The academy creates your account.</T>{' '}

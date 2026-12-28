@@ -20,13 +20,11 @@ export function isAdminHost(hostHeader: string | null | undefined): boolean {
 }
 
 /**
- * Whether admin routes (/admin, /admin-login, /api/admin/*) and admin login
+ * Whether admin routes (/admin, /super-admin, /api/admin/*) and admin sign-in
  * are permitted on this host.
  *
- * - Always allowed on dedicated admin hosts (admin.* or ADMIN_HOSTS).
- * - When ADMIN_HOSTS is unset, also allowed on localhost / 127.0.0.1 / *.vercel.app
- *   so preview/default deployments remain accessible, while custom domains
- *   (e.g. example.com) still require an admin.* subdomain.
+ * Everyone signs in on the one login page, so by default every host allows it.
+ * Setting ADMIN_HOSTS restricts admins to those hosts (and admin.* stays separate).
  */
 export function isAdminAllowedOnHost(hostHeader: string | null | undefined): boolean {
   if (isAdminHost(hostHeader)) return true;
@@ -35,8 +33,5 @@ export function isAdminAllowedOnHost(hostHeader: string | null | undefined): boo
     .split(',')
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
-  if (configured.length > 0) return false;
-
-  const host = (hostHeader ?? '').trim().toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
-  return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.vercel.app');
+  return configured.length === 0;
 }

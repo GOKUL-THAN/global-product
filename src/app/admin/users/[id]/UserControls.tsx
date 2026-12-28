@@ -9,7 +9,6 @@ type Props = {
   isSelf: boolean;
   canDelete: boolean;
   canChangeRole: boolean;
-  canResetMfa: boolean;
   isLocked: boolean;
   hasStudent: boolean;
   hasTeacher: boolean;
@@ -107,10 +106,9 @@ export default function UserControls(p: Props) {
         <button disabled={busy} className="btn-secondary" onClick={newLink}>New password link</button>
         {p.isLocked && <button disabled={busy} className="btn-secondary" onClick={() => call(`/api/admin/users/${p.userId}/actions`, 'POST', { action: 'unlock' }, 'Account unlocked')}>Unlock account</button>}
         <button disabled={busy} className="btn-secondary" onClick={() => confirm('Sign this user out of every device?') && call(`/api/admin/users/${p.userId}/actions`, 'POST', { action: 'revoke_sessions' }, 'All sessions revoked')}>Sign out everywhere</button>
-        {p.canResetMfa && <button disabled={busy} className="btn-secondary" onClick={() => confirm('Reset MFA for this admin? They will need to enrol again.') && call(`/api/admin/users/${p.userId}/actions`, 'POST', { action: 'reset_mfa' }, 'MFA reset')}>Reset MFA</button>}
         {p.canDelete && !p.isSelf && (
           <button disabled={busy} className="ml-auto rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
-            onClick={async () => { if (confirm('Permanently delete this account? This cannot be undone. Deactivating is safer if the user has records.')) { if (await call(`/api/admin/users/${p.userId}`, 'DELETE', undefined, 'Account deleted')) router.push('/users'); } }}>
+            onClick={async () => { if (confirm('Permanently delete this account? This cannot be undone. Deactivating is safer if the user has records.')) { if (await call(`/api/admin/users/${p.userId}`, 'DELETE', undefined, 'Account deleted')) router.push(window.location.pathname.startsWith('/admin') ? '/admin/users' : '/users'); } }}>
             Delete account
           </button>
         )}

@@ -12,25 +12,25 @@ Next.js + Prisma + JWT stack.
 | Per-user dashboard view, edit, status/role, unlock, sign-out-everywhere, delete | `/admin/users/[id]`, `/api/admin/users/[id]` (+ `/actions`) |
 | Create teacher accounts (as well as students) | `/admin/users`, `POST /api/admin/users` |
 | Searchable, filterable, exportable audit log | `/admin/audit-logs`, `GET /api/admin/audit-logs[/export]` |
-| Security centre: suspicious IPs, locked accounts, MFA enrolment, notifications | `/admin/security`, `/api/admin/alerts`, `/api/admin/security/mfa` |
+| Security centre: suspicious IPs, locked accounts, notifications | `/admin/security`, `/api/admin/alerts` |
 | Teacher change approvals | `/admin/approvals`, `POST /api/teacher/change-requests`, `/api/admin/change-requests` |
 
 ## Audit log
 
 Every record stores user id and role, action, entity, previous and new value, timestamp, IP,
 device/browser and status (`SUCCESS`, `FAILURE`, `DENIED`). Recorded: sign-in, sign-out, failed and
-blocked sign-ins, lockouts, MFA events, account create/update/delete, role and status changes,
+blocked sign-ins, lockouts, account create/update/delete, role and status changes,
 attendance, assignment create/grade/submit, exam submission, profile updates, exports.
-Secrets (passwords, tokens, MFA data) are redacted before writing. `src/lib/db.ts` rejects any
+Secrets (passwords, tokens) are redacted before writing. `src/lib/db.ts` rejects any
 update or delete of `AuditLog` rows, and no API exposes one.
 
 ## Security controls
 
 - RBAC enforced in every API through `requirePermission` (new permissions: `monitoring:read`,
   `security:manage`, `approvals:review`). Only a Super Admin can touch admin accounts, change roles,
-  delete accounts or reset MFA; nobody can change their own role or status.
+  delete accounts; nobody can change their own role or status.
 - Lockout after `LOGIN_MAX_ATTEMPTS` (5) failed sign-ins for `LOGIN_LOCKOUT_MINUTES` (15).
-- Optional TOTP MFA for admin-panel roles (secret encrypted with AES-256-GCM, 8 one-time backup codes).
+- No authenticator-app (two-factor) step: sign-in uses a password only.
 - Admin sessions are server-side records: `ADMIN_SESSION_HOURS` (12) absolute, `ADMIN_IDLE_MINUTES` (60)
   idle timeout, revocable, and revoked on logout.
 - `ADMIN_ALLOWED_IPS` (comma separated) restricts the admin host to listed addresses.
@@ -47,5 +47,4 @@ using `db push` on this database.
 ## Not covered by application code
 
 - Backups and point-in-time recovery: use the database provider's (Neon) backup/restore.
-- Encryption at rest and in transit: provided by Neon and Vercel (TLS); MFA secrets are additionally
-  encrypted in the application.
+- Encryption at rest and in transit: provided by Neon and Vercel (TLS).

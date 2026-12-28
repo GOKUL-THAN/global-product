@@ -5,12 +5,10 @@ import { loginSchema, LOGIN_ID } from '@/lib/validations';
 import { readBody } from '@/lib/apiAuth';
 import { isLoginAllowed } from '@/lib/loginAllowlist';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
-import { ADMIN_PANEL_ROLES, getPortalHome, isLoginPortal, LOGIN_PORTALS } from '@/lib/rbac';
+import { ADMIN_PANEL_ROLES, getPortalHome } from '@/lib/rbac';
 import { isAdminAllowedOnHost, isAdminHost } from '@/lib/adminHost';
-import { hashBackupCode, notifyAdmins, recordAudit } from '@/lib/audit';
+import { notifyAdmins, recordAudit } from '@/lib/audit';
 import { createNotification } from '@/lib/notifications';
-import { decryptField } from '@/lib/crypto';
-import { verifyTotp } from '@/lib/totp';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,7 +45,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { email: identifier, password, mfaCode } = parsed.data;
+    const { email: identifier, password } = parsed.data;
     const remember = parsed.data.remember === true;
 
     const byId = LOGIN_ID.test(identifier)
@@ -66,9 +64,6 @@ export async function POST(request: NextRequest) {
         emailVerified: true,
         failedLoginCount: true,
         lockedUntil: true,
-        mfaEnabled: true,
-        mfaSecret: true,
-        mfaBackupCodes: true,
       },
     });
 
@@ -121,7 +116,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // A wrong password or code counts towards the lock, and each one is answered more slowly.
+    // A wrong password counts towards the lock, and each one is answered more slowly.
     const countFailure = async () => {
       const failures = user.failedLoginCount + 1;
       const lock = failures >= MAX_FAILED_ATTEMPTS;
@@ -169,49 +164,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
     }
 
-    // The admin sign-in page accepts admin accounts only, with the same answer as a wrong password.
-    if (body.portal === 'admin' && !isAdminUser) {
-      await recordAudit({ request, userId: user.id, userRole: user.role, action: 'LOGIN_BLOCKED', entity: 'User', entityId: user.id, status: 'DENIED', metadata: { reason: 'Not an admin account' } });
-      return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
-    }
-
-    // Checked after the password, so only the account's owner learns which tab it belongs to.
-    // Admin accounts are never named: they get the same answer as a wrong password.
-    const chosen: unknown = body.portal;
-    const portal = isLoginPortal(chosen) ? chosen : null;
-    if (portal && !(LOGIN_PORTALS[portal].roles as readonly string[]).includes(user.role)) {
-      await recordAudit({ request, userId: user.id, userRole: user.role, action: 'LOGIN_BLOCKED', entity: 'User', entityId: user.id, status: 'DENIED', metadata: { reason: `Wrong portal: ${portal}` } });
-      const own = Object.values(LOGIN_PORTALS).find((p) => (p.roles as readonly string[]).includes(user.role));
-      return NextResponse.json(
-        { error: own ? `This is not a ${LOGIN_PORTALS[portal].label.toLowerCase()} account. Choose the ${own.label} tab to sign in.` : 'Invalid email or password' },
-        { status: 401 }
-      );
-    }
-
     if (isAdminRole(user.role) && !ipAllowed(ip)) {
-        await recordAudit({ request, userId: user.id, userRole: user.role, action: 'LOGIN_BLOCKED', entity: 'User', entityId: user.id, status: 'DENIED', metadata: { reason: 'IP address not allowed' } });
-        return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
-    }
-
-    if (user.mfaEnabled && user.mfaSecret) {
-        if (!mfaCode) {
-          return NextResponse.json({ error: 'Enter the 6-digit code from your authenticator app.', mfaRequired: true }, { status: 401 });
-        }
-        const secret = decryptField(user.mfaSecret);
-        const backupHash = hashBackupCode(mfaCode);
-        const usedBackup = user.mfaBackupCodes.includes(backupHash);
-        const codeOk = (secret !== null && verifyTotp(secret, mfaCode)) || usedBackup;
-        if (!codeOk) {
-          await countFailure();
-          await recordAudit({ request, userId: user.id, userRole: user.role, action: 'MFA_FAILED', entity: 'User', entityId: user.id, status: 'FAILURE' });
-          return NextResponse.json({ error: 'That code is not valid. Please try again.', mfaRequired: true }, { status: 401 });
-        }
-        if (usedBackup) {
-          await prisma.user.update({
-            where: { id: user.id },
-            data: { mfaBackupCodes: user.mfaBackupCodes.filter((c) => c !== backupHash) },
-          });
-        }
+      await recordAudit({ request, userId: user.id, userRole: user.role, action: 'LOGIN_BLOCKED', entity: 'User', entityId: user.id, status: 'DENIED', metadata: { reason: 'IP address not allowed' } });
+      return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
     }
 
     await prisma.user.update({
@@ -245,7 +200,6 @@ export async function POST(request: NextRequest) {
 
     await recordAudit({
       request, userId: user.id, userRole: user.role, action: 'LOGIN_SUCCESS', entity: 'User', entityId: user.id,
-      metadata: { mfa: user.mfaEnabled },
     });
 
     const response = NextResponse.json({

@@ -35,21 +35,18 @@ export const loginSchema = z.object({
     .string({ required_error: 'Enter your password' })
     .min(1, 'Enter your password')
     .max(128, 'Passwords are at most 128 characters'),
-  mfaCode: z.string().trim().max(20, 'That code is too long').optional(),
   remember: z.boolean().optional(),
 });
 
-export type LoginErrors = { email?: string; password?: string; mfaCode?: string };
+export type LoginErrors = { email?: string; password?: string };
 
 /** The same rules the server applies, so a sign-in form can point at the wrong field before sending. */
-export function loginErrors(values: { email: string; password: string; mfaCode?: string }): LoginErrors {
+export function loginErrors(values: { email: string; password: string }): LoginErrors {
   const parsed = loginSchema.safeParse(values);
   const found = parsed.success ? {} : parsed.error.flatten().fieldErrors;
   const errors: LoginErrors = {};
   if (found.email) errors.email = found.email[0];
   if (found.password) errors.password = found.password[0];
-  if (found.mfaCode) errors.mfaCode = found.mfaCode[0];
-  else if (values.mfaCode !== undefined && values.mfaCode.trim().length < 6) errors.mfaCode = 'Enter the 6-digit code or a backup code';
   return errors;
 }
 

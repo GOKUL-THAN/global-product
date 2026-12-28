@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useSelectedLayoutSegment } from 'next/navigation';
+import { usePathname, useRouter, useSelectedLayoutSegment } from 'next/navigation';
 import {
   Activity, BarChart3, Bell, BookOpen, CalendarDays, ClipboardCheck, CreditCard, FileText, GraduationCap,
   Layers, LayoutTemplate, LogOut, Menu, MessageSquare, Quote, Settings, Shield, ShieldAlert, Eye, ClipboardList, Users, X, type LucideIcon,
@@ -26,7 +26,20 @@ export default function AdminShell({ groups, user, children }: {
   children: React.ReactNode;
 }) {
   // The segment, not the address: the admin site's URLs have no "/admin" prefix.
-  const current = `/${useSelectedLayoutSegment() ?? ''}`;
+  const segment = useSelectedLayoutSegment() ?? '';
+  const current = segment === 'dashboard' ? '/' : `/${segment}`;
+  // Links here are written without "/admin". The admin site adds it itself; other addresses need it.
+  const router = useRouter();
+  const prefix = /^\/(super-)?admin(\/|$)/.test(usePathname() ?? '') ? '/admin' : '';
+  const adminHref = (href: string) => (prefix && href === '/' ? prefix : `${prefix}${href}`);
+  const followInside = (event: React.MouseEvent) => {
+    if (!prefix || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const link = (event.target as HTMLElement).closest('a');
+    const href = link?.getAttribute('href');
+    if (!href?.startsWith('/') || /^\/(api|admin|super-admin)(\/|\?|$)/.test(href) || link?.hasAttribute('data-site')) return;
+    event.preventDefault();
+    router.push(adminHref(href));
+  };
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [current]);
 
@@ -38,12 +51,12 @@ export default function AdminShell({ groups, user, children }: {
   };
 
   return (
-    <div className="admin-shell">
+    <div className="admin-shell" onClickCapture={followInside}>
       <AdminErrorToast />
       {open && <button type="button" className="admin-backdrop" aria-label="Close menu" onClick={() => setOpen(false)} />}
 
       <aside className={`admin-sidebar ${open ? 'is-open' : ''}`}>
-        <Link href="/" className="admin-brand">
+        <Link href={adminHref('/')} className="admin-brand">
           <span className="rounded-xl bg-white px-2 py-1"><Image src="/logo-new.png" alt="Global Minds Academy" width={120} height={30} priority /></span>
           <span className="admin-brand-tag">Admin</span>
         </Link>
@@ -55,7 +68,7 @@ export default function AdminShell({ groups, user, children }: {
                 const Icon = ICONS[item.icon] ?? FileText;
                 const active = item.href === current;
                 return (
-                  <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} className={`admin-nav-link ${active ? 'is-active' : ''}`}>
+                  <Link key={item.href} href={adminHref(item.href)} aria-current={active ? 'page' : undefined} className={`admin-nav-link ${active ? 'is-active' : ''}`}>
                     <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
                     <span className="truncate">{item.label}</span>
                   </Link>

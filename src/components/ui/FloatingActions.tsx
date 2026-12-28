@@ -41,7 +41,7 @@ type Panel = 'chat' | 'location' | null;
 export default function FloatingActions() {
   // No visitor chat or contact buttons inside the admin site.
   const segment = useSelectedLayoutSegment();
-  return segment === 'admin' || segment === 'admin-login' ? null : <VisitorActions />;
+  return segment === 'admin' ? null : <VisitorActions />;
 }
 
 function VisitorActions() {

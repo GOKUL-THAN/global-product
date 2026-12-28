@@ -5,7 +5,6 @@ import { hasPermission } from '@/lib/rbac';
 import prisma from '@/lib/db';
 import { getSecurityAlerts } from '@/lib/adminAnalytics';
 import SessionsPanel from '@/components/account/SessionsPanel';
-import MfaPanel from '@/components/account/MfaPanel';
 import UnlockButton from './UnlockButton';
 
 export const dynamic = 'force-dynamic';
@@ -32,10 +31,9 @@ export default async function SecurityPage() {
     <div className="max-w-6xl space-y-6">
       <div>
         <h1>Security &amp; Alerts</h1>
-        <p className="admin-subtitle">Sign-in threats, locked accounts, your two-factor setup and admin notifications.</p>
+        <p className="admin-subtitle">Sign-in threats, locked accounts, your devices and admin notifications.</p>
       </div>
 
-      <Card title="Your two-factor authentication"><MfaPanel enabled={user.mfaEnabled} /></Card>
       <Card title="Your devices"><SessionsPanel /></Card>
 
       {alerts && (
@@ -58,9 +56,6 @@ export default async function SecurityPage() {
 
           <div className="grid gap-6 lg:grid-cols-3">
             <Card title="Inactive accounts"><p className="text-3xl font-display font-black">{alerts.inactiveAccounts}</p><p className="text-sm text-slate-500">active students and teachers with no sign-in for 30 days.</p><Link href="/monitoring?filter=inactive" className="mt-2 inline-block text-sm font-semibold text-blue-700">Review them</Link></Card>
-            <Card title="Admins without MFA">
-              {alerts.adminsWithoutMfa.length === 0 ? <p className="text-sm text-emerald-700">Every admin uses two-factor authentication.</p> : <ul className="space-y-1 text-sm">{alerts.adminsWithoutMfa.map((a) => <li key={a.id}>{a.email} <span className="text-xs text-slate-400">{a.role.replace(/_/g, ' ')}</span></li>)}</ul>}
-            </Card>
             <Card title="Policy">
               <ul className="space-y-1 text-sm text-slate-600"><li>Lockout after {process.env.LOGIN_MAX_ATTEMPTS || 5} failed attempts for {process.env.LOGIN_LOCKOUT_MINUTES || 15} min</li><li>Admin session: {process.env.ADMIN_SESSION_HOURS || 12} h, idle timeout {process.env.ADMIN_IDLE_MINUTES || 60} min</li><li>Admin IP allow-list: {process.env.ADMIN_ALLOWED_IPS ? 'on' : 'off'}</li></ul>
             </Card>

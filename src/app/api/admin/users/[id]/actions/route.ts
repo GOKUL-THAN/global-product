@@ -10,7 +10,7 @@ import { ADMIN_PANEL_ROLES } from '@/lib/rbac';
 export const dynamic = 'force-dynamic';
 
 const schema = z.object({
-  action: z.enum(['unlock', 'revoke_sessions', 'reset_mfa', 'reset_link', 'link_student']),
+  action: z.enum(['unlock', 'revoke_sessions', 'reset_link', 'link_student']),
   student: z.string().trim().min(1).max(254).optional(),
   sessionId: z.string().optional(),
 });
@@ -46,15 +46,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const existing = await prisma.parentStudent.findFirst({ where: { parentId: parent.id, studentId: found.ids[0] } });
       if (existing) await prisma.parentStudent.update({ where: { id: existing.id }, data: { verified: true } });
       else await prisma.parentStudent.create({ data: { parentId: parent.id, studentId: found.ids[0], verified: true } });
-    } else {
-      if (admin.role !== 'SUPER_ADMIN') return NextResponse.json({ error: 'Only a Super Admin can reset MFA' }, { status: 403 });
-      await prisma.user.update({ where: { id }, data: { mfaEnabled: false, mfaSecret: null, mfaBackupCodes: [] } });
-      await prisma.session.deleteMany({ where: { userId: id } });
     }
 
     await recordAudit({
       request, userId: admin.id, userRole: admin.role, entity: 'User', entityId: id,
-      action: { unlock: 'UNLOCK_ACCOUNT', revoke_sessions: 'REVOKE_SESSIONS', reset_mfa: 'RESET_MFA', reset_link: 'PASSWORD_RESET_ISSUED', link_student: 'LINK_PARENT_STUDENT' }[action],
+      action: { unlock: 'UNLOCK_ACCOUNT', revoke_sessions: 'REVOKE_SESSIONS', reset_link: 'PASSWORD_RESET_ISSUED', link_student: 'LINK_PARENT_STUDENT' }[action],
       metadata: { target: target.email, ...(sessionId ? { sessionId } : {}) },
     });
     return NextResponse.json({ message: 'Done', ...link });

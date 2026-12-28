@@ -51,7 +51,7 @@ export default async function UserDetailPage({ params }: { params: { id: string 
         <Metric label="Last sign-in" value={user.lastLoginAt ? fmtDay(user.lastLoginAt) : 'Never'} />
         <Metric label="Joined" value={fmtDay(user.createdAt)} />
         <Metric label="Active sessions" value={sessions.length} />
-        <Metric label="Failed sign-ins" value={user.failedLoginCount} note={user.mfaEnabled ? 'MFA enabled' : undefined} />
+        <Metric label="Failed sign-ins" value={user.failedLoginCount} />
       </div>
 
       {student && (
@@ -88,7 +88,7 @@ export default async function UserDetailPage({ params }: { params: { id: string 
       {canWrite && (
         <Card title="Manage account">
           <UserControls
-            userId={user.id} isSelf={user.id === admin.id} canDelete={isSuper} canChangeRole={isSuper} canResetMfa={isSuper && user.mfaEnabled}
+            userId={user.id} isSelf={user.id === admin.id} canDelete={isSuper} canChangeRole={isSuper}
             isLocked={locked} hasStudent={Boolean(user.studentProfile)} hasTeacher={Boolean(user.teacherProfile)}
             initial={initial} role={user.role} status={user.status}
           />

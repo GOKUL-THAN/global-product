@@ -113,12 +113,7 @@ async function touchSession(token: string): Promise<boolean> {
   return true;
 }
 
-/** Set ADMIN_MFA_REQUIRED=true to make admin accounts use an authenticator app before anything else. */
-export function mfaPending(user: { role: UserRole; mfaEnabled: boolean }): boolean {
-  return process.env.ADMIN_MFA_REQUIRED === 'true' && isAdminRole(user.role) && !user.mfaEnabled;
-}
-
-async function loadSessionUser(): Promise<User | null> {
+async function loadCurrentUser(): Promise<User | null> {
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get('auth_token')?.value;
@@ -144,13 +139,7 @@ async function loadSessionUser(): Promise<User | null> {
 }
 
 // `cache` exists only in React's server build, so plain Node (tests, scripts) calls straight through.
-/** The signed-in person, even if an admin who still has to set up MFA. Use only for that setup. */
-export const getSessionUser: typeof loadSessionUser = typeof React.cache === 'function' ? React.cache(loadSessionUser) : loadSessionUser;
-
-export async function getCurrentUser(): Promise<User | null> {
-  const user = await getSessionUser();
-  return user && !mfaPending(user) ? user : null;
-}
+export const getCurrentUser: typeof loadCurrentUser = typeof React.cache === 'function' ? React.cache(loadCurrentUser) : loadCurrentUser;
 
 export async function requireAuth(allowedRoles?: UserRole[]): Promise<User> {
   const user = await getCurrentUser();

@@ -1,6 +1,5 @@
 import prisma from './db';
 import { getClientIp } from './rateLimit';
-import { createHash, randomBytes } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 
 export type AuditStatus = 'SUCCESS' | 'FAILURE' | 'DENIED';
@@ -18,7 +17,7 @@ export interface AuditInput {
   status?: AuditStatus;
 }
 
-const SECRET_KEYS = /password|passwordhash|token|secret|mfa|backup/i;
+const SECRET_KEYS = /password|passwordhash|token|secret/i;
 
 /** Remove anything that must never be written to the log. */
 export function redactForAudit<T>(value: T): T {
@@ -98,13 +97,4 @@ export async function notifyAdmins(params: {
   } catch (error) {
     console.error('Admin notification failed:', error instanceof Error ? error.message : error);
   }
-}
-
-export function generateBackupCodes(count = 8): { plain: string[]; hashed: string[] } {
-  const plain = Array.from({ length: count }, () => randomBytes(5).toString('hex'));
-  return { plain, hashed: plain.map(hashBackupCode) };
-}
-
-export function hashBackupCode(code: string): string {
-  return createHash('sha256').update(code.trim().toLowerCase()).digest('hex');
 }

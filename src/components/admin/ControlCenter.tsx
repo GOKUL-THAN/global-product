@@ -28,7 +28,7 @@ export default async function ControlCenter({ canSeeSecurity }: { canSeeSecurity
       </section>
     );
   }
-  const alerts = o.security.failedLogins24h + o.security.lockedNow + (o.security.adminsTotal - o.security.adminsWithMfa > 0 ? 1 : 0);
+  const alerts = o.security.failedLogins24h + o.security.lockedNow;
 
   return (
     <div className="space-y-6">
@@ -45,7 +45,7 @@ export default async function ControlCenter({ canSeeSecurity }: { canSeeSecurity
           <div className="min-w-0 flex-1">
             <p className="font-display font-bold text-slate-900">{alerts ? 'Security needs attention' : 'No security alerts'}</p>
             <p className="text-sm text-slate-600">
-              {o.security.failedLogins24h} failed sign-ins in 24h · {o.security.lockedNow} locked account(s) · {o.security.lockouts7d} lockouts this week · {o.security.adminsWithMfa}/{o.security.adminsTotal} admins use MFA
+              {o.security.failedLogins24h} failed sign-ins in 24h · {o.security.lockedNow} locked account(s) · {o.security.lockouts7d} lockouts this week
             </p>
           </div>
           <Link href="/security" className="btn-secondary">Open security centre</Link>
@@ -106,7 +106,6 @@ export default async function ControlCenter({ canSeeSecurity }: { canSeeSecurity
               <li className="flex items-center justify-between"><span className="text-slate-600">Database</span><span className="flex items-center gap-1 font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Online · {o.system.dbLatencyMs} ms</span></li>
               <li className="flex justify-between"><span className="text-slate-600">Active sessions</span><b>{o.system.activeSessions}</b></li>
               <li className="flex justify-between"><span className="text-slate-600">Token secret</span><b className={o.system.jwtConfigured ? 'text-emerald-700' : 'text-red-600'}>{o.system.jwtConfigured ? 'Configured' : 'Weak / missing'}</b></li>
-              <li className="flex justify-between"><span className="text-slate-600">Admin MFA</span><b>{o.system.mfaEnforcedAdmins}</b></li>
               <li className="flex justify-between"><span className="text-slate-600">Admin IP restriction</span><b>{o.system.ipRestriction ? 'On' : 'Off'}</b></li>
             </ul>
           </Panel>
