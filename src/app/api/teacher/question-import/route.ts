@@ -4,6 +4,7 @@ import { apiError } from '@/lib/apiAuth';
 import prisma from '@/lib/db';
 import { recordAudit } from '@/lib/audit';
 import { parseQuestionFile, type ImportResult } from '@/lib/questionImport';
+import { saveQuestions } from '@/lib/saveQuestions';
 import { draftTestWhere } from '@/lib/teacherAccess';
 
 export const dynamic = 'force-dynamic';
@@ -61,22 +62,13 @@ export async function POST(request: NextRequest) {
     await prisma.$transaction(
       async (tx) => {
         const last = testId ? await tx.testQuestion.aggregate({ where: { testId }, _max: { number: true } }) : null;
-        let number = last?._max.number ?? 0;
-        for (const q of result.questions) {
-          const created = await tx.question.create({
-            data: {
-              text: q.text,
-              type: q.type,
-              marks: q.marks ?? 4,
-              negativeMarks: q.type.endsWith('MCQ') ? 1 : 0,
-              explanation: q.explanation,
-              authorId: user.id,
-              options: { create: q.options.map((o, sortOrder) => ({ ...o, sortOrder })) },
-            },
-            select: { id: true },
-          });
-          if (testId) await tx.testQuestion.create({ data: { testId, questionId: created.id, number: ++number } });
-        }
+        await saveQuestions(
+          tx,
+          result.questions.map((q) => ({ ...q, negativeMarks: q.type.endsWith('MCQ') ? 1 : 0 })),
+          user.id,
+          testId || undefined,
+          last?._max.number ?? 0
+        );
         if (testId) {
           const all = await tx.testQuestion.findMany({ where: { testId }, select: { marks: true, question: { select: { marks: true } } } });
           await tx.test.update({ where: { id: testId }, data: { totalMarks: all.reduce((sum, t) => sum + (t.marks ?? t.question.marks), 0) } });

@@ -5,6 +5,7 @@ import { recordAudit } from '@/lib/audit';
 import prisma from '@/lib/db';
 import { parseAnswerKey } from '@/lib/questionImport';
 import { MAX_QUESTION_FILE, saveQuestionFile } from '@/lib/questionFiles';
+import { saveQuestions } from '@/lib/saveQuestions';
 import { draftTestWhere } from '@/lib/teacherAccess';
 
 export const dynamic = 'force-dynamic';
@@ -39,22 +40,17 @@ export async function POST(request: NextRequest) {
 
     await prisma.$transaction(
       async (tx) => {
-        for (let i = 0; i < answers.length; i++) {
-          const answer = answers[i];
-          const question = await tx.question.create({
-            data: {
-              text: `Question ${i + 1} of the question paper`,
-              type: answer.type,
-              marks: 4,
-              negativeMarks: answer.type === 'NUMERICAL' ? 0 : 1,
-              diagramUrl: url,
-              authorId: user.id,
-              options: { create: answer.options.map((o, sortOrder) => ({ ...o, sortOrder })) },
-            },
-            select: { id: true },
-          });
-          await tx.testQuestion.create({ data: { testId, questionId: question.id, number: i + 1 } });
-        }
+        await saveQuestions(
+          tx,
+          answers.map((answer, i) => ({
+            ...answer,
+            text: `Question ${i + 1} of the question paper`,
+            negativeMarks: answer.type === 'NUMERICAL' ? 0 : 1,
+            diagramUrl: url,
+          })),
+          user.id,
+          testId
+        );
         await tx.test.update({ where: { id: testId }, data: { totalMarks: answers.length * 4 } });
       },
       { timeout: 30_000 }
