@@ -11,7 +11,7 @@ const nextConfig = {
     },
   },
   async redirects() {
-    // The production vercel.app hostname forwards public pages to the real domain. Admin and portals stay reachable.
+    // Everything on the vercel.app hostname, sign-in and portals included, forwards to the real domain.
     // Everyone signs in on the one login page; older addresses lead there.
     const to = (source, destination) => ({ source, destination, permanent: false });
     return [
@@ -22,7 +22,7 @@ const nextConfig = {
       to('/super-admin/login', '/login'),
       to('/admin-login', '/login'),
       {
-        source: '/:path((?!admin|super-admin|api|login|register|student|teacher|parent|forgot-password|reset-password|verify-email|_next|sw\\.js|manifest\\.json|offline\\.html).*)',
+        source: '/:path((?!api|_next|sw\\.js|manifest\\.json|offline\\.html).*)',
         has: [{ type: 'host', value: 'gmt-academy-ten.vercel.app' }],
         destination: 'https://globalmindsacademy.space/:path',
         permanent: true,

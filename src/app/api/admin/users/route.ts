@@ -3,7 +3,7 @@ import { requireAuth } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { generateResetToken, hashPassword } from '@/lib/auth';
 import { readBody } from '@/lib/apiAuth';
-import { appUrl, findStudents, issueSetupLink } from '@/lib/accounts';
+import { findStudents, issueSetupLink } from '@/lib/accounts';
 import { newLoginId } from '@/lib/userIds';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -107,12 +107,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Only a Super Admin can create admin accounts' }, { status: 403 });
     }
 
-    const base = appUrl();
-    if (!base) {
-      console.error('Cannot create account: NEXT_PUBLIC_APP_URL is not configured.');
-      return NextResponse.json({ error: 'Account setup links are not configured.' }, { status: 500 });
-    }
-
     if (data.courseId && role === 'STUDENT' && !(await prisma.course.count({ where: { id: data.courseId, status: 'PUBLISHED' } }))) {
       return NextResponse.json({ error: 'Published course not found.' }, { status: 404 });
     }
@@ -172,7 +166,7 @@ export async function POST(request: NextRequest) {
       return user;
     });
 
-    const link = await issueSetupLink(created.id, base);
+    const link = await issueSetupLink(created.id);
     return NextResponse.json({ student: { ...created, loginId }, ...link }, { status: 201 });
   } catch (error) {
     if (error instanceof Error && (error.message === 'UNAUTHORIZED' || error.message === 'FORBIDDEN')) {

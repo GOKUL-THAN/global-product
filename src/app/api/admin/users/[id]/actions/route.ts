@@ -4,7 +4,7 @@ import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { apiError, readJson } from '@/lib/apiAuth';
 import { recordAudit } from '@/lib/audit';
-import { appUrl, findStudents, issueSetupLink } from '@/lib/accounts';
+import { findStudents, issueSetupLink } from '@/lib/accounts';
 import { ADMIN_PANEL_ROLES } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
@@ -35,9 +35,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     } else if (action === 'revoke_sessions') {
       await prisma.session.deleteMany({ where: { userId: id, ...(sessionId ? { id: sessionId } : {}) } });
     } else if (action === 'reset_link') {
-      const base = appUrl();
-      if (!base) return NextResponse.json({ error: 'Setup links are not configured.' }, { status: 500 });
-      link = await issueSetupLink(id, base);
+      link = await issueSetupLink(id);
     } else if (action === 'link_student') {
       const parent = await prisma.parentProfile.findUnique({ where: { userId: id }, select: { id: true } });
       if (!parent) return NextResponse.json({ error: 'This is not a parent account.' }, { status: 400 });

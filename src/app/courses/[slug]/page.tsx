@@ -1,5 +1,6 @@
-import { T } from '@/components/site/SiteText';
 import { Metadata } from 'next';
+import { T } from '@/components/site/SiteText';
+import { SITE_URL } from '@/lib/seo';
 import { notFound } from 'next/navigation';
 import Navbar from '@/components/layout/Navbar';
 import Footer from '@/components/layout/Footer';
@@ -157,7 +158,6 @@ export default async function CourseDetailPage({ params }: PageProps) {
 
   const isFree = course.isFree || course.price === 0;
   const priceDisplay = isFree ? 'Free' : `₹${(course.price / 100).toLocaleString('en-IN')}`;
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://new-tution.vercel.app';
   const courseJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Course',
@@ -166,16 +166,16 @@ export default async function CourseDetailPage({ params }: PageProps) {
     provider: {
       '@type': 'EducationalOrganization',
       name: 'Global Minds Academy',
-      sameAs: baseUrl,
+      sameAs: SITE_URL,
     },
   };
   const breadcrumbJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: baseUrl },
-      { '@type': 'ListItem', position: 2, name: 'Admissions', item: `${baseUrl}/admissions` },
-      { '@type': 'ListItem', position: 3, name: course.title, item: `${baseUrl}/courses/${course.slug}` },
+      { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_URL },
+      { '@type': 'ListItem', position: 2, name: 'Admissions', item: `${SITE_URL}/admissions` },
+      { '@type': 'ListItem', position: 3, name: course.title, item: `${SITE_URL}/courses/${course.slug}` },
     ],
   };
 

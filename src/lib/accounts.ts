@@ -1,21 +1,18 @@
 import { Prisma, type UserRole } from '@prisma/client';
 import prisma from '@/lib/db';
+import { SITE_URL } from '@/lib/seo';
 import { generateResetToken, hashResetToken } from '@/lib/auth';
 
 export const SETUP_LINK_HOURS = 24;
 
 /** A one-time link for choosing a password. Only its hash is stored. */
-export async function issueSetupLink(userId: string, appUrl: string): Promise<{ setupUrl: string; expiresAt: Date }> {
+export async function issueSetupLink(userId: string): Promise<{ setupUrl: string; expiresAt: Date }> {
   const token = generateResetToken();
   const expiresAt = new Date(Date.now() + SETUP_LINK_HOURS * 60 * 60 * 1000);
   await prisma.user.update({ where: { id: userId }, data: { resetToken: hashResetToken(token), resetExpiry: expiresAt } });
-  const url = new URL('/reset-password', appUrl);
+  const url = new URL('/reset-password', SITE_URL);
   url.searchParams.set('token', token);
   return { setupUrl: url.toString(), expiresAt };
-}
-
-export function appUrl(): string | null {
-  return process.env.NEXT_PUBLIC_APP_URL || (process.env.NODE_ENV === 'development' ? 'http://localhost:3000' : null);
 }
 
 /** Student profile ids for a list of student emails or user IDs; names any that match nobody. */
