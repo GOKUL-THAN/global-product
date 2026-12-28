@@ -4,6 +4,7 @@ import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { fileResponse } from '@/lib/files';
 import { fileUrlFor } from '@/lib/assignmentFiles';
+import { blockedAssignmentIds } from '@/lib/studentAccess';
 import { isTeachingAdmin } from '@/lib/teacherAccess';
 
 export const dynamic = 'force-dynamic';
@@ -13,11 +14,12 @@ async function mayOpen(user: User, prefix: string, url: string): Promise<boolean
   if (prefix.startsWith('assignment-')) {
     const assignment = await prisma.assignment.findUnique({
       where: { id: prefix.slice('assignment-'.length) },
-      select: { courseId: true, isPublished: true, teacher: { select: { userId: true } } },
+      select: { id: true, courseId: true, isPublished: true, teacher: { select: { userId: true } } },
     });
     if (!assignment) return false;
     if (assignment.teacher.userId === user.id) return true;
     if (user.role !== 'STUDENT' || !assignment.isPublished) return false;
+    if ((await blockedAssignmentIds(user.id)).includes(assignment.id)) return false;
     return (
       !assignment.courseId ||
       (await prisma.enrolment.count({ where: { userId: user.id, courseId: assignment.courseId } })) > 0

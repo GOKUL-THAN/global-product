@@ -1,3 +1,4 @@
+import { blockedAssignmentIds } from '@/lib/studentAccess';
 import { getCurrentUser } from '@/lib/auth';
 import { getParentLinkedChildren } from '@/lib/parentData';
 import NoChildren from '../NoChildren';
@@ -26,10 +27,11 @@ export default async function ParentAssignmentsPage() {
 
   // Homework set for each child's courses that has not been handed in.
   const pending = await Promise.all(
-    links.map((l) =>
+    links.map(async (l) =>
       prisma.assignment.findMany({
         where: {
           isPublished: true,
+          id: { notIn: await blockedAssignmentIds(l.student.userId) },
           OR: [{ courseId: null }, { courseId: { in: l.student.user.enrolments.map((e) => e.courseId) } }],
           submissions: { none: { userId: l.student.userId } },
         },

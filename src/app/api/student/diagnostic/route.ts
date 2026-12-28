@@ -40,9 +40,12 @@ export async function GET(request: NextRequest) {
         .map((s) => s.trim())
         .filter(Boolean);
 
+      // Teachers' shared questions are for their allowed students only, not this open test.
+      const teachers = await prisma.user.findMany({ where: { role: { in: ['TEACHER', 'MENTOR'] } }, select: { id: true } });
       const questions = await prisma.question.findMany({
         where: {
           isPublished: true,
+          authorId: { notIn: teachers.map((t) => t.id) },
           ...(user ? notInPendingExam(user.id) : {}),
           // The diagnostic screen takes one choice or a typed value per question.
           type: { notIn: ['MULTI_MCQ', 'MATCH', 'LONG_ANSWER'] },

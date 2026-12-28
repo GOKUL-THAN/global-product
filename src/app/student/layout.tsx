@@ -19,7 +19,6 @@ const studentNav: PortalNavGroup[] = [
     title: 'Learn',
     items: [
       { icon: 'courses', label: 'My Courses', href: '/student/courses', tab: 'Courses' },
-      { icon: 'practice', label: 'Practice Hub', href: '/student/practice' },
       { icon: 'doubts', label: 'Doubts & AI Tutor', href: '/student/doubts' },
       { icon: 'planner', label: 'Study Planner', href: '/student/planner' },
     ],
@@ -29,6 +28,7 @@ const studentNav: PortalNavGroup[] = [
     items: [
       { icon: 'tests', label: 'Tests & Exams', href: '/student/tests', tab: 'Tests' },
       { icon: 'assignments', label: 'Assignments', href: '/student/assignments', tab: 'Tasks' },
+      { icon: 'practice', label: 'Question Bank', href: '/student/practice' },
       { icon: 'diagnostic', label: 'Diagnostic Test', href: '/student/diagnostic' },
     ],
   },

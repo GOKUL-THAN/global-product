@@ -3,8 +3,9 @@ import { requireAuth, getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
 import { QUESTION_FILE_URL } from '@/lib/questionFiles';
-import { draftTestWhere } from '@/lib/teacherAccess';
-import { readBody, intParam, queryParam } from '@/lib/apiAuth';
+import { draftTestWhere, isTeachingAdmin } from '@/lib/teacherAccess';
+import { apiError, readBody, intParam, queryParam } from '@/lib/apiAuth';
+import { recordAudit } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +25,7 @@ const createQuestionSchema = z.object({
   source: z.string().optional(),
   licence: z.string().optional(),
   testId: z.string().max(60).optional(),
+  shared: z.boolean().optional(),
   diagramUrl: z.string().regex(QUESTION_FILE_URL).optional(),
   tags: z.array(z.string()).optional().default([]),
   options: z.array(z.object({
@@ -66,7 +68,7 @@ export async function GET(request: NextRequest) {
         select: {
           id: true, text: true, type: true, difficulty: true,
           marks: true, negativeMarks: true, isPublished: true,
-          tags: true, createdAt: true, diagramUrl: true,
+          tags: true, createdAt: true, diagramUrl: true, authorId: true,
           subject: { select: { name: true } },
           chapter: { select: { name: true } },
           _count: { select: { options: true } },
@@ -79,7 +81,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json({
-      questions,
+      questions: questions.map(({ authorId, ...q }) => ({ ...q, canShare: authorId === user.id || isTeachingAdmin(user.role) })),
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     });
   } catch {
@@ -98,7 +100,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten().fieldErrors }, { status: 400 });
     }
 
-    const { options, testId, ...questionData } = parsed.data;
+    const { options, testId, shared, ...questionData } = parsed.data;
 
     if (['SINGLE_MCQ', 'MULTI_MCQ', 'TRUE_FALSE'].includes(questionData.type)) {
       if (options.length < 2 || !options.some((o) => o.isCorrect)) {
@@ -117,6 +119,8 @@ export async function POST(request: NextRequest) {
       data: {
         ...questionData,
         authorId: user.id,
+        // A question going into a test stays private until the test is published.
+        isPublished: Boolean(shared) && !testId,
         options: {
           create: options.map((opt, idx) => ({ ...opt, sortOrder: opt.sortOrder || idx })),
         },
@@ -136,5 +140,34 @@ export async function POST(request: NextRequest) {
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN'))
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });
     return NextResponse.json({ error: 'Failed to create question' }, { status: 500 });
+  }
+}
+
+const shareSchema = z.object({ questionId: z.string().min(1).max(60), shared: z.boolean() });
+
+// PATCH /api/question-bank — share a question with students, or stop sharing it
+export async function PATCH(request: NextRequest) {
+  try {
+    const user = await requireAuth(['TEACHER', 'MENTOR', 'CONTENT_EDITOR', 'ACADEMIC_ADMIN', 'SUPER_ADMIN']);
+    const parsed = shareSchema.safeParse(await readBody(request));
+    if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 });
+    const { questionId, shared } = parsed.data;
+
+    const where = { id: questionId, ...(isTeachingAdmin(user.role) ? {} : { authorId: user.id }) };
+    if (!(await prisma.question.count({ where }))) {
+      return NextResponse.json({ error: 'You can only share your own questions' }, { status: 403 });
+    }
+    // Otherwise students would see an exam question before the exam opens.
+    if (shared && (await prisma.testQuestion.count({ where: { questionId, test: { isPublished: false } } }))) {
+      return NextResponse.json({ error: 'This question is in a draft test. Publish the test first.' }, { status: 409 });
+    }
+    await prisma.question.update({ where: { id: questionId }, data: { isPublished: shared } });
+    await recordAudit({
+      request, userId: user.id, userRole: user.role, action: 'SHARE_QUESTION', entity: 'Question', entityId: questionId,
+      next: { shared },
+    });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return apiError(error, 'Failed to update the question');
   }
 }

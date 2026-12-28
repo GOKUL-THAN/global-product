@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Zap, Bookmark, AlertTriangle, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { apiRequest } from '@/lib/clientApi';
 import Notice, { type NoticeState } from '@/components/dashboard/Notice';
+import QuestionAttachment from '@/components/exam/QuestionAttachment';
 
 interface PracticeQ {
   id: string;
@@ -11,6 +12,7 @@ interface PracticeQ {
   type: string;
   difficulty: string;
   marks: number;
+  diagramUrl: string | null;
   subject: { name: string; slug: string } | null;
   chapter: { name: string } | null;
   options: { id: string; text: string; sortOrder: number }[];
@@ -127,7 +129,7 @@ export default function StudentPracticePage() {
     <div className="max-w-5xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-display font-bold text-gray-900">Practice Hub</h1>
+          <h1 className="text-2xl font-display font-bold text-gray-900">Question Bank</h1>
           <p className="text-sm text-gray-500 mt-1">Daily chapter drills, instant solutions, and your Error Notebook.</p>
         </div>
         <div className="inline-flex rounded-xl bg-white border border-gray-200 p-1">
@@ -193,6 +195,7 @@ export default function StudentPracticePage() {
               </div>
 
               <p className="text-base font-medium text-gray-900 leading-relaxed whitespace-pre-line">{current.text}</p>
+              {current.diagramUrl && <QuestionAttachment key={current.id} url={current.diagramUrl} />}
               {current.type === 'MULTI_MCQ' && <p className="text-xs font-semibold text-brand-700">Select all correct options.</p>}
 
               {['NUMERICAL', 'INTEGER', 'SHORT_ANSWER'].includes(current.type) ? (

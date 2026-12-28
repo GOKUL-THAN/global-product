@@ -3,6 +3,7 @@ import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { attachmentsFor, submissionPrefix } from '@/lib/assignmentFiles';
 import { z } from 'zod';
+import { blockedAssignmentIds } from '@/lib/studentAccess';
 import { recordAudit } from '@/lib/audit';
 import { httpUrl } from '@/lib/fields';
 import { readBody } from '@/lib/apiAuth';
@@ -31,6 +32,7 @@ export async function GET() {
     const assignments = await prisma.assignment.findMany({
       where: {
         isPublished: true,
+        id: { notIn: await blockedAssignmentIds(user.id) },
         OR: [
           ...(courseIds.length > 0 ? [{ courseId: { in: courseIds } }] : []),
           { courseId: null },
@@ -75,6 +77,10 @@ export async function POST(request: NextRequest) {
     });
     if (!assignment || !assignment.isPublished) {
       return NextResponse.json({ error: 'Assignment not found' }, { status: 404 });
+    }
+
+    if ((await blockedAssignmentIds(user.id)).includes(assignment.id)) {
+      return NextResponse.json({ error: 'Your teacher has not allowed you to write this assignment' }, { status: 403 });
     }
 
     if (assignment.dueDate && !assignment.allowLate && new Date() > assignment.dueDate) {

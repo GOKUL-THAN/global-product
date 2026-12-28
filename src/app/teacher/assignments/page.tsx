@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Plus, CheckCircle2 } from 'lucide-react';
 import { apiRequest } from '@/lib/clientApi';
 import Notice, { type NoticeState } from '@/components/dashboard/Notice';
+import StudentAccessPanel from '@/components/exam/StudentAccessPanel';
 import { formatDate, todayIST } from '@/lib/dates';
 
 interface SubmissionItem {
@@ -35,6 +36,7 @@ export default function TeacherAssignmentsPage() {
   const [notice, setNotice] = useState<NoticeState>(null);
   const [saving, setSaving] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
+  const [managing, setManaging] = useState('');
 
   /** Uploads one at a time, since each request has its own size limit. Returns what failed. */
   const upload = async (assignmentId: string, chosen: File[]) => {
@@ -149,7 +151,11 @@ export default function TeacherAssignmentsPage() {
                 <h3 className="font-display font-bold text-gray-900">{a.title}</h3>
                 <p className="text-xs text-gray-500">{a.subjectName} · {a.totalMarks} marks · {a.submissions.length} submissions{a.dueDate ? ` · due ${formatDate(a.dueDate)}` : ''}</p>
               </div>
+              <button type="button" aria-expanded={managing === a.id} onClick={() => setManaging(managing === a.id ? '' : a.id)} className="btn-secondary text-xs px-3 py-1.5">
+                {managing === a.id ? 'Close' : 'Who can write'}
+              </button>
             </div>
+            {managing === a.id && <StudentAccessPanel url={`/api/teacher/access?assignment=${a.id}`} title="Who can write this assignment" />}
             <div className="flex flex-wrap items-center gap-3 text-xs">
               {a.attachments.map((f) => <a key={f.url} href={f.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline break-all">{f.name}</a>)}
               <label className="font-semibold text-gray-600">

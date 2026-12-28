@@ -50,9 +50,9 @@ export default async function StudentTestsPage() {
         <div className="card p-10 text-center text-gray-600">
           <ClipboardCheck className="w-10 h-10 text-brand-600 mx-auto mb-3" />
           <p className="font-semibold text-gray-900">No published tests available yet.</p>
-          <p className="text-xs text-gray-500 mt-1">Try Chapter Drills in Practice Hub or the Diagnostic Test.</p>
+          <p className="text-xs text-gray-500 mt-1">Try Chapter Drills in the Question Bank or the Diagnostic Test.</p>
           <Link href="/student/practice" className="btn-primary mt-4 text-xs px-5 py-2">
-            Open Practice Hub
+            Open Question Bank
           </Link>
         </div>
       ) : (

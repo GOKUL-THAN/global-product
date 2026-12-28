@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
+import { bankAuthorsBlocking } from '@/lib/studentAccess';
 import { isAttemptExpired } from '@/lib/testAccess';
 import { readBody, intParam, queryParam } from '@/lib/apiAuth';
 
@@ -32,6 +33,7 @@ export async function GET(request: NextRequest) {
       where: {
         isPublished: true,
         ...notInPendingExam(user.id),
+        authorId: { notIn: await bankAuthorsBlocking(user.id) },
         ...(subjectSlug ? { subject: { slug: subjectSlug } } : {}),
         ...(chapterId ? { chapterId } : {}),
         ...(difficulty ? { difficulty: difficulty as never } : {}),
@@ -82,7 +84,8 @@ export async function POST(request: NextRequest) {
     });
 
     const inExam = question && !(await prisma.question.count({ where: { id: question.id, ...notInPendingExam(user.id) } }));
-    if (!question || !question.isPublished || inExam) {
+    const barred = question && (await bankAuthorsBlocking(user.id)).includes(question.authorId);
+    if (!question || !question.isPublished || inExam || barred) {
       return NextResponse.json({ error: 'Question not found' }, { status: 404 });
     }
 

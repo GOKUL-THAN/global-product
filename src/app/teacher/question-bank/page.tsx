@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { apiRequest } from '@/lib/clientApi';
 import PaperUpload from '@/components/exam/PaperUpload';
 import QuestionImport from '@/components/exam/QuestionImport';
+import StudentAccessPanel from '@/components/exam/StudentAccessPanel';
 import Notice, { type NoticeState } from '@/components/dashboard/Notice';
 
 interface QuestionItem {
@@ -16,6 +17,7 @@ interface QuestionItem {
   isPublished: boolean;
   subject: { name: string } | null;
   diagramUrl: string | null;
+  canShare: boolean;
 }
 
 export default function TeacherQuestionBankPage() {
@@ -33,6 +35,8 @@ export default function TeacherQuestionBankPage() {
   const [tests, setTests] = useState<{ id: string; title: string }[]>([]);
   const [testId, setTestId] = useState('');
   const [attachment, setAttachment] = useState<File | null>(null);
+  const [shared, setShared] = useState(false);
+  const [managing, setManaging] = useState(false);
 
   const load = async () => {
     const res = await apiRequest<{ questions: QuestionItem[] }>('/api/question-bank?limit=50');
@@ -81,12 +85,13 @@ export default function TeacherQuestionBankPage() {
       explanation,
       diagramUrl,
       testId: testId || undefined,
+      shared,
       options: opts,
     });
     setSaving(false);
     if (!res.ok) setNotice({ type: 'error', message: res.error });
     else {
-      setNotice({ type: 'success', message: testId ? 'Question added to the test.' : 'Question saved as a draft.' });
+      setNotice({ type: 'success', message: testId ? 'Question added to the test.' : shared ? 'Question shared with students.' : 'Question saved as a draft.' });
       setText('');
       setOptA('');
       setOptB('');
@@ -99,6 +104,15 @@ export default function TeacherQuestionBankPage() {
     }
   };
 
+  const share = async (q: QuestionItem) => {
+    const res = await apiRequest('/api/question-bank', 'PATCH', { questionId: q.id, shared: !q.isPublished });
+    if (!res.ok) setNotice({ type: 'error', message: res.error });
+    else {
+      setNotice({ type: 'success', message: q.isPublished ? 'Students can no longer see this question.' : 'Question shared with students.' });
+      load();
+    }
+  };
+
   return (
     <div className="max-w-5xl space-y-6">
       <div>
@@ -107,6 +121,16 @@ export default function TeacherQuestionBankPage() {
       </div>
 
       <Notice notice={notice} />
+
+      <div className="card p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-gray-600">Students see your questions only after you share them.</p>
+          <button type="button" aria-expanded={managing} onClick={() => setManaging(!managing)} className="btn-secondary text-xs px-3 py-1.5">
+            {managing ? 'Close' : 'Who can write'}
+          </button>
+        </div>
+        {managing && <StudentAccessPanel url="/api/teacher/access" title="Who can write your question bank" />}
+      </div>
 
       <form onSubmit={createQuestion} className="card p-6 space-y-3">
         <h2 className="font-display font-bold text-sm text-gray-900">Create New MCQ Question</h2>
@@ -140,6 +164,12 @@ export default function TeacherQuestionBankPage() {
           <option value="">Question bank only</option>
           {tests.map((t) => <option key={t.id} value={t.id}>Add to test: {t.title}</option>)}
         </select>
+        {!testId && (
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+            Share with students
+          </label>
+        )}
         <button type="submit" disabled={saving} className="btn-primary text-xs px-4 py-2"><Plus className="w-4 h-4" /> Save Question</button>
       </form>
 
@@ -153,7 +183,14 @@ export default function TeacherQuestionBankPage() {
           <div key={q.id} className="p-4 text-sm">
             <div className="flex justify-between text-xs text-gray-500 mb-1">
               <span>{q.subject?.name || 'General'} · {q.difficulty}</span>
-              <span>{q.isPublished ? 'Published' : 'Draft'}</span>
+              <span className="flex items-center gap-3">
+                {q.isPublished ? 'Shared with students' : 'Draft'}
+                {q.canShare && (
+                  <button type="button" onClick={() => share(q)} className="font-semibold text-brand-700 hover:underline">
+                    {q.isPublished ? 'Stop sharing' : 'Share'}
+                  </button>
+                )}
+              </span>
             </div>
             <p className="text-gray-900 whitespace-pre-line">{q.text}</p>
             {q.diagramUrl && (
