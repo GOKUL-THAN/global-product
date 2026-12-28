@@ -60,7 +60,6 @@ export default function QuestionImport({ onImported }: { onImported: () => void 
         ref={input}
         type="file"
         aria-label="Question file"
-        accept=".docx,.odt,.pptx,.rtf,.xlsx,.csv,.tsv,.txt,.md"
         onChange={(e) => {
           const chosen = e.target.files?.[0] ?? null;
           setFile(chosen);

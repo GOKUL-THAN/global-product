@@ -283,7 +283,7 @@ export function parseQuestionFile(filename: string, buffer: Buffer): ImportResul
   else if (extension === 'odt') result = parseText(odtText(buffer));
   else if (extension === 'pptx') result = parseText(pptxText(buffer));
   else if (extension === 'rtf') result = parseText(rtfText(buffer.toString('latin1')));
-  else throw new TypeError('Choose a Word, OpenDocument, PowerPoint, Excel, CSV or text file. For PDFs and pictures, use "Upload a whole question paper".');
+  else throw new TypeError('Questions can be read from Word (.docx), OpenDocument, PowerPoint (.pptx), Excel (.xlsx), CSV, RTF and text files. For any other format, use "Upload a whole question paper".');
 
   if (!result.questions.length && !result.errors.length) result.errors.push('No questions were found. Check the format shown below.');
   if (result.questions.length > MAX_QUESTIONS) result.errors.push(`Upload at most ${MAX_QUESTIONS} questions at a time.`);

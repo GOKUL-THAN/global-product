@@ -14,6 +14,7 @@ interface AssignmentItem {
   totalMarks: number | null;
   dueDate: string | null;
   allowLate: boolean;
+  attachments: { url: string; name: string }[];
   teacher: { user: { firstName: string; lastName: string } };
   submissions: { id: string; content: string | null; fileUrl: string | null; marks: number | null; feedback: string | null; status: string }[];
 }
@@ -25,6 +26,24 @@ export default function StudentAssignmentsPage() {
   const [content, setContent] = useState('');
   const [fileUrl, setFileUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  const uploadWork = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setNotice(null);
+    const body = new FormData();
+    body.set('file', file);
+    const res = await fetch('/api/student/assignments/files', { method: 'POST', body }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (res?.ok) setFileUrl(data.url);
+    else {
+      input.value = '';
+      setNotice({ type: 'error', message: data?.error ?? 'Upload failed.' });
+    }
+    setUploading(false);
+  };
   const [notice, setNotice] = useState<NoticeState>(null);
 
   const load = async () => {
@@ -117,6 +136,13 @@ export default function StudentAssignmentsPage() {
 
                 {a.instructions && <p className="text-sm text-gray-600 whitespace-pre-line">{a.instructions}</p>}
 
+                {a.attachments.length > 0 && (
+                  <ul className="flex flex-wrap gap-3 text-xs">
+                    {a.attachments.map((f) => <li key={f.url}><a href={f.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-700 underline break-all">{f.name}</a></li>)}
+                  </ul>
+                )}
+                {sub?.fileUrl && <a href={sub.fileUrl} target="_blank" rel="noopener noreferrer" className="block text-xs text-brand-700 underline">Your attached file</a>}
+
                 {sub?.feedback && (
                   <div className="p-3 rounded-xl bg-blue-50 border border-blue-100 text-xs text-blue-900">
                     <strong>Teacher Feedback:</strong> {sub.feedback}
@@ -133,15 +159,24 @@ export default function StudentAssignmentsPage() {
                       placeholder="Write your solution or summary..."
                       className="input-field text-sm"
                     />
-                    <input
-                      type="url"
-                      value={fileUrl}
-                      onChange={(e) => setFileUrl(e.target.value)}
-                      placeholder="Optional link to PDF / Google Drive / notebook scan"
-                      className="input-field text-sm"
-                    />
-                    <button type="submit" disabled={submitting} className="btn-primary text-xs px-5 py-2.5">
-                      {submitting ? 'Submitting...' : 'Submit Assignment'}
+                    <label className="block text-xs font-semibold text-gray-600">
+                      Attach your work (optional, any format, up to 3 MB)
+                      <input type="file" onChange={(e) => uploadWork(e.target)} className="mt-1 block w-full text-sm font-normal" />
+                    </label>
+                    {fileUrl.startsWith('/api/files/') ? (
+                      <p className="text-xs text-emerald-700">File attached. <button type="button" onClick={() => setFileUrl('')} className="underline">Remove</button></p>
+                    ) : (
+                      <input
+                        type="url"
+                        aria-label="Link to your work"
+                        value={fileUrl}
+                        onChange={(e) => setFileUrl(e.target.value)}
+                        placeholder="Or paste a link (Google Drive, etc.)"
+                        className="input-field text-sm"
+                      />
+                    )}
+                    <button type="submit" disabled={submitting || uploading} className="btn-primary text-xs px-5 py-2.5">
+                      {uploading ? 'Uploading file...' : submitting ? 'Submitting...' : 'Submit Assignment'}
                     </button>
                   </form>
                 )}

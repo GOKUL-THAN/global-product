@@ -133,8 +133,8 @@ export default function TeacherQuestionBankPage() {
           <input aria-label="Solution explanation" value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="Solution explanation" className="input-field py-2 text-sm" />
         </div>
         <label className="block text-xs font-semibold text-gray-600">
-          Attach a picture, PDF, audio or video to the question (optional, up to 3 MB)
-          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,audio/mpeg,video/mp4" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm font-normal" />
+          Attach a file to the question (optional, any format, up to 3 MB). Pictures, PDF, MP3 and MP4 show on screen; other files are downloaded, which in an exam counts as leaving it.
+          <input type="file" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm font-normal" />
         </label>
         <select aria-label="Add to test" value={testId} onChange={(e) => setTestId(e.target.value)} className="input-field py-2 text-sm max-w-xs">
           <option value="">Question bank only</option>

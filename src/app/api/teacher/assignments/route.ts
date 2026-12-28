@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/auth';
 import prisma from '@/lib/db';
+import { attachmentsFor } from '@/lib/assignmentFiles';
 import { createNotification } from '@/lib/notifications';
 import { z } from 'zod';
 import { recordAudit } from '@/lib/audit';
@@ -51,7 +52,8 @@ export async function GET() {
       orderBy: { createdAt: 'desc' },
     });
 
-    return NextResponse.json({ assignments });
+    const files = await attachmentsFor(assignments.map((a) => a.id));
+    return NextResponse.json({ assignments: assignments.map((a) => ({ ...a, attachments: files.get(a.id) ?? [] })) });
   } catch (err) {
     if (err instanceof Error && (err.message === 'UNAUTHORIZED' || err.message === 'FORBIDDEN')) {
       return NextResponse.json({ error: err.message }, { status: err.message === 'UNAUTHORIZED' ? 401 : 403 });

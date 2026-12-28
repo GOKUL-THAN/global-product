@@ -36,7 +36,6 @@ export async function POST(request: NextRequest) {
     }
 
     const url = await saveQuestionFile(file);
-    if (!/t=(image|pdf)$/.test(url)) return NextResponse.json({ error: 'A question paper must be a PDF or a picture.' }, { status: 400 });
 
     await prisma.$transaction(
       async (tx) => {

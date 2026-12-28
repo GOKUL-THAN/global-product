@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { apiRequest } from '@/lib/clientApi';
 import TestAccessPanel from '@/components/exam/TestAccessPanel';
+import PaperUpload from '@/components/exam/PaperUpload';
 import IntegrityReport from '@/components/exam/IntegrityReport';
 import Notice, { type NoticeState } from '@/components/dashboard/Notice';
 
@@ -72,6 +73,8 @@ export default function TeacherTestsPage() {
           <button type="submit" disabled={saving} className="btn-primary py-2 px-4 text-xs"><Plus className="w-4 h-4" /> Create</button>
         </div>
       </form>
+
+      <PaperUpload key={tests.length} />
 
       <div className="card divide-y divide-gray-100">
         {tests.length === 0 && <p className="p-6 text-center text-sm text-gray-500">No tests yet.</p>}

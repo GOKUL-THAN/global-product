@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
+import { fileResponse } from '@/lib/files';
 import { QUESTION_FILE_PREFIX } from '@/lib/questionFiles';
 
 export const dynamic = 'force-dynamic';
@@ -28,11 +29,5 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: 'File not found' }, { status: 404 });
   }
 
-  return new NextResponse(Buffer.from(asset.dataBase64, 'base64'), {
-    headers: {
-      'Content-Type': asset.mimeType,
-      'Content-Disposition': 'inline',
-      'Cache-Control': 'private, no-store',
-    },
-  });
+  return fileResponse(asset);
 }

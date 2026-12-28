@@ -17,6 +17,12 @@ import { isAdminAllowedOnHost, isAdminHost } from '@/lib/adminHost';
  * layout server components and API routes via getCurrentUser().
  */
 
+/**
+ * Links inside the admin panel are written without "/admin" (the admin site has none in its addresses).
+ * Elsewhere, send those addresses to the admin page. Only names that no public page uses belong here.
+ */
+const ADMIN_ONLY_SECTIONS = ['/approvals', '/audit-logs', '/enquiries', '/monitoring', '/payments', '/security', '/tuitions', '/users'];
+
 const PROTECTED_PREFIXES = ['/super-admin', '/admin', '/student', '/teacher', '/parent'];
 
 const ADMIN_ROLES = new Set([
@@ -177,6 +183,11 @@ async function handlePublicHost(request: NextRequest, host: string | null) {
       // No page exists at this path, so the normal "not found" page is shown.
       return rewriteTo(request, '/_not-available');
     }
+  }
+
+  // "/courses" alone is the admin list; "/courses/<name>" is a public course page.
+  if (adminAllowed && (pathname === '/courses' || ADMIN_ONLY_SECTIONS.some((section) => isUnder(pathname, section)))) {
+    return redirectTo(request, `/admin${pathname}`);
   }
 
   const isProtected = PROTECTED_PREFIXES.some((prefix) => isUnder(pathname, prefix));

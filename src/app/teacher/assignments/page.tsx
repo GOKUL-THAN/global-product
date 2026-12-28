@@ -23,6 +23,7 @@ interface AssignmentItem {
   totalMarks: number | null;
   dueDate: string | null;
   submissions: SubmissionItem[];
+  attachments: { url: string; name: string }[];
 }
 
 export default function TeacherAssignmentsPage() {
@@ -33,6 +34,20 @@ export default function TeacherAssignmentsPage() {
   const [gradeMap, setGradeMap] = useState<Record<string, { marks: string; feedback: string }>>({});
   const [notice, setNotice] = useState<NoticeState>(null);
   const [saving, setSaving] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+
+  /** Uploads one at a time, since each request has its own size limit. Returns what failed. */
+  const upload = async (assignmentId: string, chosen: File[]) => {
+    const failed: string[] = [];
+    for (const file of chosen) {
+      const body = new FormData();
+      body.set('assignmentId', assignmentId);
+      body.set('file', file);
+      const res = await fetch('/api/teacher/assignments/files', { method: 'POST', body }).catch(() => null);
+      if (!res?.ok) failed.push(`${file.name}: ${(await res?.json().catch(() => null))?.error ?? 'upload failed'}`);
+    }
+    return failed;
+  };
 
   const load = async () => {
     const res = await apiRequest<{ assignments: AssignmentItem[] }>('/api/teacher/assignments');
@@ -51,19 +66,24 @@ export default function TeacherAssignmentsPage() {
     e.preventDefault();
     setSaving(true);
     setNotice(null);
-    const res = await apiRequest('/api/teacher/assignments', 'POST', {
+    const formElement = e.currentTarget as HTMLFormElement;
+    const res = await apiRequest<{ assignment: { id: string } }>('/api/teacher/assignments', 'POST', {
       ...form,
       totalMarks: Number(form.totalMarks),
       courseId: form.courseId || null,
       // Due at the end of the chosen day in India, not at 5:30 that morning.
       dueDate: form.dueDate ? `${form.dueDate}T23:59:59+05:30` : null,
     });
-    setSaving(false);
     if (!res.ok) {
+      setSaving(false);
       setNotice({ type: 'error', message: res.error });
       return;
     }
-    setNotice({ type: 'success', message: 'Assignment published.' });
+    const failed = await upload(res.data.assignment.id, files);
+    setSaving(false);
+    setNotice(failed.length ? { type: 'error', message: `Assignment published, but some files were not added. ${failed.join('; ')}` } : { type: 'success', message: 'Assignment published.' });
+    setFiles([]);
+    formElement.reset();
     setForm({ title: '', subjectName: 'Physics', totalMarks: 20, dueDate: '', instructions: '', courseId: '' });
     load();
   };
@@ -113,6 +133,10 @@ export default function TeacherAssignmentsPage() {
             </select>
           </div>
         </div>
+        <label className="block text-xs font-semibold text-gray-600">
+          Files for students (optional, any format, up to 3 MB each)
+          <input type="file" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} className="mt-1 block w-full text-sm font-normal" />
+        </label>
         <button type="submit" disabled={saving} className="btn-primary text-xs px-4 py-2"><Plus className="w-4 h-4" /> Publish Assignment</button>
       </form>
 
@@ -125,6 +149,21 @@ export default function TeacherAssignmentsPage() {
                 <h3 className="font-display font-bold text-gray-900">{a.title}</h3>
                 <p className="text-xs text-gray-500">{a.subjectName} · {a.totalMarks} marks · {a.submissions.length} submissions{a.dueDate ? ` · due ${formatDate(a.dueDate)}` : ''}</p>
               </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              {a.attachments.map((f) => <a key={f.url} href={f.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline break-all">{f.name}</a>)}
+              <label className="font-semibold text-gray-600">
+                Add a file
+                <input type="file" className="ml-2" onChange={async (e) => {
+                  const input = e.target;
+                  const chosen = Array.from(input.files ?? []);
+                  if (!chosen.length) return;
+                  const failed = await upload(a.id, chosen);
+                  input.value = '';
+                  setNotice(failed.length ? { type: 'error', message: failed.join('; ') } : { type: 'success', message: 'File added.' });
+                  load();
+                }} />
+              </label>
             </div>
             {a.submissions.map((s) => (
               <div key={s.id} className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-2 text-xs">

@@ -39,11 +39,11 @@ export default function PaperUpload() {
     <form onSubmit={submit} className="card p-6 space-y-3">
       <h2 className="font-display font-bold text-sm text-gray-900">Upload a Whole Question Paper</h2>
       <p className="text-xs text-gray-500">
-        For PDFs, scanned or handwritten papers and equations. Save other file types as PDF first. Students read the paper on screen and pick their answers.
+        Any file format. PDFs and pictures are read on screen, so use them for exams. Other files must be downloaded and opened, which during an exam counts as leaving it.
       </p>
       <label className="block text-xs font-semibold text-gray-600">
-        Paper (PDF or picture, up to 3 MB)
-        <input type="file" name="file" required accept="application/pdf,image/png,image/jpeg,image/webp" className="mt-1 block w-full text-sm font-normal" />
+        Paper (any format, up to 3 MB)
+        <input type="file" name="file" required className="mt-1 block w-full text-sm font-normal" />
       </label>
       <label className="block text-xs font-semibold text-gray-600">
         Answer key in order, separated by commas (B, A, AC, 12)
