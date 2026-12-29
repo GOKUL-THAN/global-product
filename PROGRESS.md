@@ -17,6 +17,23 @@ Status words: NOT STARTED, IN PROGRESS (partly there), BUILT (tests not yet pass
 - 13 parallel agents were started and stopped early. No agent committed a feature, so no item below changed status.
 - Their worktrees remain in `.claude/worktrees/<name>` on branches `agent/<name>`. Unfinished, untested files exist only in `storage-obs` (6) and `tax` (1).
 
+## Second parallel run, stopped by the owner (2026-12-29)
+
+Nothing is merged. All work is on branches `agent/<name>` in `.claude/worktrees/<name>`; no item below changes status until merged and retested.
+
+| Branch | Commits | Uncommitted files | What is known |
+|---|---|---|---|
+| inventory | 10 | 0 | Agent reported 15 tests passing; shipments suite had not run |
+| tax | 3 | 0 | Agent reported 78 tests in 11 suites passing before its last commit |
+| forms | 3 | 0 | Test results not reported (agent hit out of memory) |
+| customers | 1 | 0 | 7 of 7 API tests passed (lead run); browser test not run |
+| formats | 1 | 0 | 3 of 3 time-zone API tests passed (lead run); older suites and browser test not run |
+| storage-obs | 1 (storage) | 43 | Agent reported storage tests passing on both drivers; observability unfinished |
+| mail | 1 | 3 | Not tested as far as known |
+| security, customization, jobs, platform-api, workdrive, sign | 0 | 35 to 50 each | Unfinished and untested |
+
+Inside `.claude/worktrees`, `jest test/<file>` finds no tests; use `--testMatch "**/test/<file>"`. Do not delete these worktrees: uncommitted work exists only there.
+
 ## Last full run (2026-12-29, branch `finish-suite`)
 
 | Check | Result |
