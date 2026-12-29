@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/auth.types';
 import { LedgerService } from './ledger.service';
+import { requireGst } from './tax/entity';
 
 const day = (s?: string) => (s ? new Date(`${s.slice(0, 10)}T00:00:00.000Z`) : undefined);
 const n = (v: bigint | null | undefined) => Number(v ?? 0n);
@@ -86,6 +87,7 @@ export class ReportsService {
   }
 
   async gstSummary(u: AuthUser, from?: string, to?: string) {
+    await requireGst(this.prisma, u.organizationId, 'The GST summary');
     const rows = await this.totals(u.organizationId, from, to);
     const get = (k: string, side: 'out' | 'in') => n(rows.find((r) => r.systemKey === k)?.balance);
     const out = { cgst: get('GST_OUT_CGST', 'out'), sgst: get('GST_OUT_SGST', 'out'), igst: get('GST_OUT_IGST', 'out') };
@@ -96,6 +98,7 @@ export class ReportsService {
 
   /** Invoice-wise outward supplies for preparing GSTR-1. It is a working list, not a filing. */
   async outwardSupplies(u: AuthUser, from?: string, to?: string) {
+    await requireGst(this.prisma, u.organizationId, 'GSTR-1');
     const rows = await this.prisma.booksInvoice.findMany({
       where: { organizationId: u.organizationId, status: { in: ['SENT', 'PARTIAL', 'PAID'] }, issueDate: { gte: from ? new Date(from) : undefined, lte: to ? new Date(to) : undefined } },
       include: { customer: { select: { name: true, gstin: true } }, lines: true }, orderBy: { issueDate: 'asc' }, take: 10000,

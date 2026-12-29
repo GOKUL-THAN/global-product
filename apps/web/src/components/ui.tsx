@@ -2,7 +2,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api';
 
-export const inr = (paise: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: paise % 100 ? 2 : 0 }).format(paise / 100);
+// Books screens of a company that does not keep its books in rupees set this (app/(app)/books/layout.tsx).
+let base = 'INR';
+export const setBaseCurrency = (currency: string) => { base = currency; };
+export const inr = (paise: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: base, minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: paise % 100 ? 2 : 0 }).format(paise / 100);
 export const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 export const btn = 'rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-accent-fg hover:bg-accent-hover disabled:opacity-50';
 export const btn2 = 'rounded-md border border-line-strong px-3 py-1.5 text-sm hover:bg-subtle disabled:opacity-50';

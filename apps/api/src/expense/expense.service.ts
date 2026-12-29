@@ -9,6 +9,7 @@ import { LedgerService } from '../books/ledger.service';
 import { nextCode } from '../common/sequence';
 import type { AuthUser } from '../common/auth.types';
 import * as d from './expense.dto';
+import { primaryEntity } from '../books/tax/entity';
 
 type Tx = Prisma.TransactionClient;
 const EDITABLE = ['DRAFT', 'REJECTED'];
@@ -142,7 +143,7 @@ export class ExpenseService {
         if (!b.distanceKm) throw new BadRequestException('Give the distance in kilometres');
         if (!policy?.ratePaisePerKm) throw new BadRequestException('No mileage rate has been set — ask an expense administrator');
         amount = BigInt(Math.round(b.distanceKm * Number(policy.ratePaisePerKm))); extra.distanceKm = b.distanceKm;
-      } else if (b.currency && b.currency !== 'INR') {
+      } else if (b.currency && b.currency !== (await primaryEntity(tx, u.organizationId)).baseCurrency) {
         if (!b.foreignAmount || !b.fxRate) throw new BadRequestException('A foreign expense needs foreignAmount and fxRate');
         amount = BigInt(Math.round(b.foreignAmount * b.fxRate)); Object.assign(extra, { currency: b.currency, foreignAmount: BigInt(b.foreignAmount), fxRate: b.fxRate });
       } else {

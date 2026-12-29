@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { LedgerService } from '../books/ledger.service';
-import { computeTotals } from '../books/gst';
+import { taxContext } from '../books/tax/entity';
 import { STATE_RE } from '../books/coa';
 
 type Tx = Prisma.TransactionClient;
@@ -54,18 +54,22 @@ export class BooksIntegration {
     return party.id;
   }
 
+  /** Drafts raised by other products. A VAT or sales tax company gets no tax on them: the person picks the code. */
   private async draftInvoice(tx: Tx, org: string, customerId: string, lines: { description: string; hsn?: string; quantity: number; ratePaise: number; gstRate: number }[], notes: string, placeOfSupply?: string, money?: { currency: string; fxRate: number }) {
     await this.ledger.ensureChart(org);
-    const orgState = await this.orgState(tx, org);
-    const party = await tx.booksParty.findUniqueOrThrow({ where: { id: customerId } });
-    const pos = placeOfSupply ?? party.stateCode ?? orgState;
-    // Foreign documents are booked in rupees at the quoted rate, as when entered in Books directly.
-    const foreign = money && money.currency !== 'INR' ? money : null;
-    const booked = foreign ? lines.map((l) => ({ ...l, ratePaise: Math.round(l.ratePaise * foreign.fxRate) })) : lines;
-    const fx = foreign ? { currency: foreign.currency, fxRate: foreign.fxRate, foreignTotal: BigInt(computeTotals(lines, false).total) } : {};
-    const t = computeTotals(booked, pos === orgState);
     const issue = day(new Date()); const due = new Date(issue.getTime() + 30 * 86400e3);
-    return tx.booksInvoice.create({ data: { organizationId: org, customerId, issueDate: issue, dueDate: due, placeOfSupply: pos, notes, ...fx, subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, totalPaise: t.total,
+    const { entity, engine } = await taxContext(tx, org, issue);
+    const gst = engine.regime === 'IN_GST';
+    const orgState = gst ? await this.orgState(tx, org) : entity.country;
+    const party = await tx.booksParty.findUniqueOrThrow({ where: { id: customerId } });
+    const pos = gst ? (placeOfSupply ?? party.stateCode ?? orgState) : orgState;
+    // Foreign documents are booked in the base currency at the quoted rate, as when entered in Books directly.
+    const foreign = money && money.currency !== entity.baseCurrency ? money : null;
+    const booked = foreign ? lines.map((l) => ({ ...l, ratePaise: Math.round(l.ratePaise * foreign.fxRate) })) : lines;
+    const fx = foreign ? { currency: foreign.currency, fxRate: foreign.fxRate, foreignTotal: engine.compute(lines, { sellerRegion: 'home', buyerRegion: 'away' }).total } : { currency: entity.baseCurrency };
+    const t = engine.compute(booked, { sellerRegion: orgState, buyerRegion: pos });
+    const note = gst ? notes : `${notes} No tax has been added: enter the tax code on each line before issuing.`;
+    return tx.booksInvoice.create({ data: { organizationId: org, customerId, issueDate: issue, dueDate: due, placeOfSupply: pos, notes: note, ...fx, legalEntityId: entity.id, taxRegime: engine.regime, subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, otherTaxPaise: t.other, totalPaise: t.total,
       lines: { create: t.lines.map((l) => ({ description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: BigInt(l.ratePaise), gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise })) } } });
   }
 

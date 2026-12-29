@@ -810,3 +810,16 @@ Generated 2026-12-24 from the running API's OpenAPI description (682 operations)
 | DELETE | `/workspace/branches/{id}` |
 | PUT | `/workspace/branches/{id}/{kind}/{targetId}` |
 | GET | `/workspace/export` |
+
+## Company, tax codes and exchange rates
+
+All under `/books`, Books product required. Reads need `books.read`, changes need `books.admin`. Needs accountant review.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /entity`, `PUT /entity` | The company: name, country, taxRegime (`IN_GST`, `VAT`, `SALES_TAX`), baseCurrency, taxNumber, regionCode. 409 when the tax system or base currency would change after documents exist |
+| `GET /tax-codes`, `POST /tax-codes`, `PATCH /tax-codes/:id` | VAT and sales tax codes: code, name, rateBps, components, effectiveFrom; name and isActive can be edited |
+| `GET /exchange-rates`, `POST /exchange-rates`, `DELETE /exchange-rates/:id` | One rate per currency per day; posting again replaces it |
+| `GET /reports/tax-summary?from&to` | Output, input and net tax of a VAT or sales tax company |
+
+Document lines take `gstRate` (GST companies) or `taxCode` (VAT and sales tax companies), never both. Documents return `taxRegime`, `otherTaxPaise` (non-GST tax) and per line `taxCode`, `taxRateBps`, `taxBreakdown`. `fxRate` may be omitted on invoices, bills, quotes and payments when a stored rate exists. `POST /books/bills/from-po` needs `taxCode` for non-GST companies. Amount fields named `...Paise` are minor units of the base currency.

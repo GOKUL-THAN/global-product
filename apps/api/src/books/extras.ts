@@ -9,6 +9,7 @@ import { CurrentUser } from '../common/guards';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService, Tx } from './ledger.service';
 import { ReportsService } from './reports.service';
+import { primaryEntity, requireGst } from './tax/entity';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const day = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00.000Z`);
@@ -96,7 +97,7 @@ export class BooksMoreService {
       const c = await this.take(tx, org, id, 'usedPaise', amount);
       const inv = await tx.booksInvoice.findFirst({ where: { id: b.invoiceId, organizationId: org, customerId: c.partyId } });
       if (!inv) throw new BadRequestException('Choose an invoice of the same customer');
-      if (inv.currency !== 'INR') throw new ConflictException('Credit can only be applied to rupee invoices');
+      if (inv.currency !== (await primaryEntity(tx, u.organizationId)).baseCurrency) throw new ConflictException('Credit can only be applied to invoices in the base currency');
       const n = await tx.$executeRaw`UPDATE books_invoices SET "paidPaise" = "paidPaise" + ${amount}::bigint, status = CASE WHEN "paidPaise" + "creditedPaise" + ${amount}::bigint = "totalPaise" THEN 'PAID' ELSE 'PARTIAL' END, "updatedAt" = timezone('utc', now())
         WHERE id = ${inv.id}::uuid AND status IN ('SENT','PARTIAL') AND "totalPaise" - "paidPaise" - "creditedPaise" >= ${amount}::bigint`;
       if (!n) throw new ConflictException('More than the invoice still owes, or the invoice is not open');
@@ -198,6 +199,7 @@ export class BooksMoreService {
     const now = new Date();
     const start = from ? day(from) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const end = to ? day(to) : new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
+    await requireGst(this.prisma, org, 'GSTR-3B');
     const range = { gte: start, lte: end };
     const [invoices, bills, notes] = await Promise.all([
       this.prisma.booksInvoice.findMany({ where: { organizationId: org, status: { notIn: ['DRAFT', 'VOID'] }, issueDate: range }, include: { lines: true } }),
@@ -239,10 +241,15 @@ export class BooksMoreService {
     const wanted = orgs ? [...new Set(orgs.split(','))] : readable.map((o) => o.id);
     if (wanted.some((id) => !readable.some((o) => o.id === id))) throw new BadRequestException('You cannot read the books of one of those organizations');
     const lines = new Map<string, { code: string; name: string; type: string; amountPaise: number; byOrg: Record<string, number> }>();
-    const companies: { id: string; name: string; incomePaise: number; expensesPaise: number; netProfitPaise: number }[] = [];
-    for (const o of readable.filter((x) => wanted.includes(x.id))) {
+    const companies: { id: string; name: string; currency: string; incomePaise: number; expensesPaise: number; netProfitPaise: number }[] = [];
+    const chosen = readable.filter((x) => wanted.includes(x.id));
+    const currency = new Map<string, string>();
+    for (const o of chosen) currency.set(o.id, (await primaryEntity(this.prisma, o.id)).baseCurrency);
+    // Adding different currencies would give a meaningless figure; translation rules are an accountant's decision.
+    if (new Set(currency.values()).size > 1) throw new BadRequestException(`These companies keep their books in different currencies (${chosen.map((o) => `${o.name}: ${currency.get(o.id)}`).join(', ')}). Choose companies with one currency.`);
+    for (const o of chosen) {
       const pl = await this.reports.profitAndLoss({ ...u, organizationId: o.id }, from, to);
-      companies.push({ id: o.id, name: o.name, incomePaise: pl.totalIncomePaise, expensesPaise: pl.totalExpensesPaise, netProfitPaise: pl.netProfitPaise });
+      companies.push({ id: o.id, name: o.name, currency: currency.get(o.id)!, incomePaise: pl.totalIncomePaise, expensesPaise: pl.totalExpensesPaise, netProfitPaise: pl.netProfitPaise });
       for (const [type, rows] of [['INCOME', pl.income], ['EXPENSE', pl.expenses]] as const) for (const r of rows) {
         const key = `${type}|${r.code}|${r.name}`;
         const row = lines.get(key) ?? { code: r.code, name: r.name, type, amountPaise: 0, byOrg: {} };

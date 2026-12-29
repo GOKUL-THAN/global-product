@@ -16,6 +16,8 @@ export class PoBillDto {
   @IsDateString() issueDate: string;
   @IsDateString() dueDate: string;
   @IsOptional() @Matches(/^[0-9]{2}$/) placeOfSupply?: string;
+  /** VAT and sales tax companies only: the code applied to every line of the bill. */
+  @IsOptional() @IsString() @Length(1, 20) taxCode?: string;
 }
 export class SalaryPaymentDto {
   @IsUUID() runId: string;

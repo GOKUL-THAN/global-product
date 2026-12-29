@@ -18,7 +18,8 @@ import { CurrentUser } from '../common/guards';
 import { Public, RequirePermissions, RequireProduct } from '../common/auth.types';
 import type { AuthUser } from '../common/auth.types';
 import { StockService } from '../inventory/stock.service';
-import { computeTotals } from '../books/gst';
+import { indiaGst } from '../books/tax/engine';
+import { primaryEntity, requireGst } from '../books/tax/entity';
 import { nextCode } from '../common/sequence';
 
 const MAX_OPEN_PER_EMAIL = 5, MAX_OPEN_PER_STORE = 500;
@@ -123,6 +124,7 @@ export class CommerceService {
     return { store, warehouses, products };
   }
   async saveStore(u: AuthUser, b: StoreDto) {
+    await requireGst(this.prisma, u.organizationId, 'The online store');
     if (!(await this.prisma.invWarehouse.findFirst({ where: { id: b.warehouseId, organizationId: u.organizationId, isActive: true } }))) throw new BadRequestException('Warehouse not found');
     const taken = await this.prisma.comStore.findUnique({ where: { slug: b.slug } });
     if (taken && taken.organizationId !== u.organizationId) throw new ConflictException('That store address is already taken');
@@ -201,6 +203,8 @@ export class CommerceService {
   private async openStore(slug: string) {
     const s = await this.prisma.comStore.findUnique({ where: { slug } });
     if (!s || !s.isOpen || !(await this.hasProduct(s.organizationId, 'commerce'))) throw new NotFoundException('This shop is not available');
+    // Prices and checkout work out GST only.
+    if ((await primaryEntity(this.prisma, s.organizationId)).taxRegime !== 'IN_GST') throw new NotFoundException('This shop is not available');
     return s;
   }
   private async sellable(organizationId: string, storeId: string) {
@@ -218,7 +222,7 @@ export class CommerceService {
       return { rating: mine.length ? Math.round((mine.reduce((n, r) => n + r.rating, 0) / mine.length) * 10) / 10 : null, reviewCount: mine.length, reviews: mine.slice(0, 5).map((r) => ({ author: r.author, rating: r.rating, comment: r.comment })) };
     };
     // Availability only: quantities are not public.
-    return { name: s.name, seller: org?.name, shippingPaise: s.shippingPaise, freeShippingAbovePaise: s.freeShippingAbovePaise, items: items.map((i) => ({ ...reviewsOf(i.id), id: i.id, title: i.title, description: i.description, gstRate: i.gstRate, pricePaise: i.pricePaise, priceWithTaxPaise: computeTotals([{ description: i.title, quantity: 1, ratePaise: Number(i.pricePaise), gstRate: i.gstRate }], true).total, inStock: (free.get(i.productId) ?? 0) > 0, hasImage: !!i.imageKey })) };
+    return { name: s.name, seller: org?.name, shippingPaise: s.shippingPaise, freeShippingAbovePaise: s.freeShippingAbovePaise, items: items.map((i) => ({ ...reviewsOf(i.id), id: i.id, title: i.title, description: i.description, gstRate: i.gstRate, pricePaise: i.pricePaise, priceWithTaxPaise: indiaGst.compute([{ description: i.title, quantity: 1, ratePaise: Number(i.pricePaise), gstRate: i.gstRate }], { sellerRegion: 'home', buyerRegion: 'home' }).total, inStock: (free.get(i.productId) ?? 0) > 0, hasImage: !!i.imageKey })) };
   }
   /** Prices come from the listings, never from the shopper. */
   async placeOrder(slug: string, b: PlaceOrderDto) {
@@ -235,7 +239,7 @@ export class CommerceService {
       if (!item) throw new BadRequestException('An item is no longer available');
       return { listingId: item.id, productId: item.productId, title: item.title, quantity: l.quantity, ratePaise: Number(item.pricePaise), gstRate: item.gstRate };
     });
-    const t = computeTotals(lines.map((l) => ({ description: l.title, quantity: l.quantity, ratePaise: l.ratePaise, gstRate: l.gstRate })), true);
+    const t = indiaGst.compute(lines.map((l) => ({ description: l.title, quantity: l.quantity, ratePaise: l.ratePaise, gstRate: l.gstRate })), { sellerRegion: 'home', buyerRegion: 'home' });
     if (s.requireStock) {
       const free = await this.available(s.organizationId, s.warehouseId, lines.map((l) => l.productId));
       const short = lines.find((l) => (free.get(l.productId) ?? 0) < l.quantity);

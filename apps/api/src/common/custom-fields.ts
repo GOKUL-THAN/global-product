@@ -11,6 +11,7 @@ import { CurrentUser } from './guards';
 import { RequirePermissions, RequireProduct } from './auth.types';
 import type { AuthUser } from './auth.types';
 import { definitionError, recordError, withDefaults } from './fields';
+import { primaryEntity } from '../books/tax/entity';
 
 /**
  * Custom fields for records outside CRM. Definitions share the CRM table; values are kept beside the
@@ -110,9 +111,10 @@ export class CustomFieldsService {
     const query = { where: { organizationId: u.organizationId }, orderBy: { createdAt: 'desc' as const }, take: MAX_EXPORT };
     let header: string[]; let rows: { id: string; cells: unknown[] }[];
     if (entity === 'invoice') {
+      const { baseCurrency } = await primaryEntity(this.prisma, u.organizationId);
       header = ['number', 'customer', 'issued', 'due', 'status', 'currency', 'total'];
       rows = (await this.prisma.booksInvoice.findMany({ ...query, include: { customer: { select: { name: true } } } }))
-        .map((r) => ({ id: r.id, cells: [r.number, r.customer.name, day(r.issueDate), day(r.dueDate), r.status, 'INR', (Number(r.totalPaise) / 100).toFixed(2)] }));
+        .map((r) => ({ id: r.id, cells: [r.number, r.customer.name, day(r.issueDate), day(r.dueDate), r.status, baseCurrency, (Number(r.totalPaise) / 100).toFixed(2)] }));
     } else if (entity === 'ticket') {
       header = ['code', 'subject', 'requester', 'email', 'priority', 'status', 'created'];
       rows = (await this.prisma.deskTicket.findMany(query)).map((r) => ({ id: r.id, cells: [r.code, r.subject, r.requesterName, r.requesterEmail, r.priority, r.status, day(r.createdAt)] }));

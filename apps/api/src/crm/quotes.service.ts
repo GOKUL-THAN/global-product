@@ -2,8 +2,9 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/audit.service';
 import type { AuthUser } from '../common/auth.types';
-import { computeTotals } from '../books/gst';
+import { indiaGst, TaxResult } from '../books/tax/engine';
 import { STATE_RE } from '../books/coa';
+import { requireGst, storedRate } from '../books/tax/entity';
 import { STAGE_PROB } from './crm.dto';
 import * as d from './quotes.dto';
 
@@ -34,7 +35,7 @@ export class CrmQuotesService {
   private async calc(org: string, stateCode: string | undefined | null, lines: d.QuoteLineDto[]) {
     if (stateCode && !STATE_RE.test(stateCode)) throw new BadRequestException('stateCode must be a 2-digit GST state code');
     const home = await this.orgState(org); const intra = !stateCode || stateCode === home;
-    const t = computeTotals(lines, intra); return { intra, t };
+    const t = indiaGst.compute(lines, { sellerRegion: home, buyerRegion: stateCode || home }); return { intra, t };
   }
   private checkDate(v: string) {
     if (Number.isNaN(day(v).getTime()) || iso(day(v)) !== v) throw new BadRequestException('Invalid validUntil date');
@@ -44,10 +45,10 @@ export class CrmQuotesService {
     const r = await tx.$queryRaw`INSERT INTO crm_sequences ("organizationId", key, next) VALUES (${org}::uuid, 'QT', 2) ON CONFLICT ("organizationId", key) DO UPDATE SET next = crm_sequences.next + 1 RETURNING next - 1 AS n` as { n: number }[];
     return `QT-${String(r[0].n).padStart(5, '0')}`;
   }
-  private data(t: ReturnType<typeof computeTotals>, intra: boolean) {
+  private data(t: TaxResult, intra: boolean) {
     return { intraState: intra, subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, totalPaise: t.total };
   }
-  private lineRows(t: ReturnType<typeof computeTotals>) {
+  private lineRows(t: TaxResult) {
     return t.lines.map((l, i) => ({ position: i + 1, description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: BigInt(l.ratePaise), gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise }));
   }
   private async load(org: string, id: string) {
@@ -78,8 +79,10 @@ export class CrmQuotesService {
 
   async create(u: AuthUser, b: d.QuoteDto) {
     const currency = b.currency ?? 'INR';
-    if (currency !== 'INR' && !b.fxRate) throw new BadRequestException('Give fxRate for a foreign-currency quote');
-    const money = { currency, fxRate: currency === 'INR' ? 1 : b.fxRate };
+    const entity = await requireGst(this.prisma, u.organizationId, 'Quoting');
+    const fxRate = currency === 'INR' ? 1 : (b.fxRate ?? (await storedRate(this.prisma, entity, currency, today())));
+    if (!fxRate) throw new BadRequestException('Give fxRate for a foreign-currency quote');
+    const money = { currency, fxRate, legalEntityId: entity.id };
     this.checkDate(b.validUntil); await this.openDeal(u.organizationId, b.dealId); const { intra, t } = await this.calc(u.organizationId, b.stateCode, b.lines);
     const q = await this.prisma.$transaction(async (tx) => tx.crmQuote.create({ data: { organizationId: u.organizationId, number: await this.nextNumber(tx, u.organizationId), dealId: b.dealId, title: b.title, validUntil: day(b.validUntil), stateCode: b.stateCode, notes: b.notes, createdById: u.id, ...money, ...this.data(t, intra), lines: { create: this.lineRows(t) } }, include: { lines: { orderBy: { position: 'asc' } }, deal: { select: { name: true } } } }));
     await this.log(u, 'created', q.id, { number: q.number, total: n(q.totalPaise) }); return this.ser(q);
@@ -108,7 +111,7 @@ export class CrmQuotesService {
   async duplicate(u: AuthUser, id: string) {
     const q = await this.load(u.organizationId, id); await this.openDeal(u.organizationId, q.dealId);
     const until = day(iso(new Date(Date.now() + 30 * 86400e3)));
-    const c = await this.prisma.$transaction(async (tx) => tx.crmQuote.create({ data: { organizationId: u.organizationId, number: await this.nextNumber(tx, u.organizationId), dealId: q.dealId, title: `${q.title} (copy)`.slice(0, 150), validUntil: until, stateCode: q.stateCode, notes: q.notes, createdById: u.id, currency: q.currency, fxRate: q.fxRate, intraState: q.intraState, subtotalPaise: q.subtotalPaise, cgstPaise: q.cgstPaise, sgstPaise: q.sgstPaise, igstPaise: q.igstPaise, totalPaise: q.totalPaise,
+    const c = await this.prisma.$transaction(async (tx) => tx.crmQuote.create({ data: { organizationId: u.organizationId, number: await this.nextNumber(tx, u.organizationId), dealId: q.dealId, title: `${q.title} (copy)`.slice(0, 150), validUntil: until, stateCode: q.stateCode, notes: q.notes, createdById: u.id, legalEntityId: q.legalEntityId, currency: q.currency, fxRate: q.fxRate, intraState: q.intraState, subtotalPaise: q.subtotalPaise, cgstPaise: q.cgstPaise, sgstPaise: q.sgstPaise, igstPaise: q.igstPaise, totalPaise: q.totalPaise,
       lines: { create: q.lines.map((l) => ({ position: l.position, description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: l.ratePaise, gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise })) } }, include: { lines: { orderBy: { position: 'asc' } }, deal: { select: { name: true } } } }));
     await this.log(u, 'duplicated', c.id, { from: q.number }); return this.ser(c);
   }
@@ -130,7 +133,7 @@ export class CrmQuotesService {
     try {
       const c = await this.prisma.$transaction(async (tx) => {
         await tx.crmQuote.updateMany({ where: { id: q.id, organizationId: u.organizationId, status: 'SENT' }, data: { status: 'SUPERSEDED', decidedAt: new Date(), decisionNote: `Revised as ${base}-v${latest + 1}` } });
-        return tx.crmQuote.create({ data: { organizationId: u.organizationId, number: `${base}-v${latest + 1}`, version: latest + 1, rootId, dealId: q.dealId, title: q.title, validUntil: until, stateCode: q.stateCode, notes: q.notes, createdById: u.id, currency: q.currency, fxRate: q.fxRate, intraState: q.intraState, subtotalPaise: q.subtotalPaise, cgstPaise: q.cgstPaise, sgstPaise: q.sgstPaise, igstPaise: q.igstPaise, totalPaise: q.totalPaise,
+        return tx.crmQuote.create({ data: { organizationId: u.organizationId, number: `${base}-v${latest + 1}`, version: latest + 1, rootId, dealId: q.dealId, title: q.title, validUntil: until, stateCode: q.stateCode, notes: q.notes, createdById: u.id, legalEntityId: q.legalEntityId, currency: q.currency, fxRate: q.fxRate, intraState: q.intraState, subtotalPaise: q.subtotalPaise, cgstPaise: q.cgstPaise, sgstPaise: q.sgstPaise, igstPaise: q.igstPaise, totalPaise: q.totalPaise,
           lines: { create: q.lines.map((l) => ({ position: l.position, description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: l.ratePaise, gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise })) } }, include: { lines: { orderBy: { position: 'asc' } }, deal: { select: { name: true } } } });
       });
       await this.log(u, 'revised', c.id, { from: q.number, version: c.version }); return this.ser(c);

@@ -2,8 +2,9 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/audit.service';
 import type { AuthUser } from '../common/auth.types';
-import { LedgerService, Tx } from './ledger.service';
-import { computeTotals } from './gst';
+import { LedgerService, PostLine, Tx } from './ledger.service';
+import { TaxResult } from './tax/engine';
+import { primaryEntity, storedRate, taxContext } from './tax/entity';
 import { STATE_RE } from './coa';
 import * as d from './books.dto';
 import { parseCsv } from '../crm/csv';
@@ -32,22 +33,35 @@ export class BooksService {
     await this.ledger.ensureChart(u.organizationId);
     if (day(due) < day(issue)) throw new BadRequestException('dueDate cannot be before issueDate');
     const party = await this.party(u.organizationId, partyId, kind);
-    const org = await this.orgState(u.organizationId);
-    const placeOfSupply = pos ?? party.stateCode ?? org;
-    if (!STATE_RE.test(placeOfSupply)) throw new BadRequestException('Invalid place of supply state code');
+    const { entity, engine } = await taxContext(this.prisma, u.organizationId, day(issue));
+    let placeOfSupply = entity.country, sellerRegion = entity.country;
+    if (engine.regime === 'IN_GST') {
+      sellerRegion = await this.orgState(u.organizationId);
+      placeOfSupply = pos ?? party.stateCode ?? sellerRegion;
+      if (!STATE_RE.test(placeOfSupply)) throw new BadRequestException('Invalid place of supply state code');
+    }
+    engine.checkEntry(lines);
     // Customers: tax split depends on place of supply. Vendors: on the vendor's supply location, i.e. its state.
-    const t = computeTotals(lines, placeOfSupply === org);
-    return { party, placeOfSupply, t };
+    const t = engine.compute(lines, { sellerRegion, buyerRegion: placeOfSupply });
+    return { party, placeOfSupply, t, entity, engine };
   }
-  /** Converts foreign line rates to INR and keeps the foreign total for settlement. */
-  private fx(b: { currency?: string; fxRate?: number }, lines: d.LineDto[]) {
-    const currency = b.currency ?? 'INR';
-    if (currency === 'INR') return { lines, fields: { currency, fxRate: 1, foreignTotal: null as bigint | null } };
-    if (!b.fxRate) throw new BadRequestException('fxRate is required for a foreign-currency document');
-    return { lines: lines.map((l) => ({ ...l, ratePaise: Math.round(l.ratePaise * b.fxRate!) })), fields: { currency, fxRate: b.fxRate, foreignTotal: BigInt(computeTotals(lines, false).total) as bigint | null } };
+  /** Converts foreign line rates to the base currency and keeps the foreign total for settlement. */
+  private async fx(u: AuthUser, b: { currency?: string; fxRate?: number; issueDate: string; placeOfSupply?: string }, lines: d.LineDto[]) {
+    const { entity, engine } = await taxContext(this.prisma, u.organizationId, day(b.issueDate));
+    if (engine.regime !== 'IN_GST' && b.placeOfSupply) throw new BadRequestException('placeOfSupply applies to Indian GST only');
+    const currency = b.currency ?? entity.baseCurrency;
+    if (currency === entity.baseCurrency) return { lines, fields: { currency, fxRate: 1, foreignTotal: null as bigint | null } };
+    const fxRate = b.fxRate ?? (await storedRate(this.prisma, entity, currency, day(b.issueDate)));
+    if (!fxRate) throw new BadRequestException('fxRate is required for a foreign-currency document');
+    engine.checkEntry(lines);
+    // The foreign total is worked out as an out-of-state supply, so GST is rounded once per line.
+    return { lines: lines.map((l) => ({ ...l, ratePaise: Math.round(l.ratePaise * fxRate) })), fields: { currency, fxRate, foreignTotal: engine.compute(lines, { sellerRegion: 'home', buyerRegion: 'away' }).total as bigint | null } };
   }
-  private lineRows(t: ReturnType<typeof computeTotals>) {
-    return t.lines.map((l) => ({ description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: BigInt(l.ratePaise), gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise, cessRate: l.cessRate ?? 0, cessPaise: l.cessPaise }));
+  private headerAmounts(t: TaxResult) {
+    return { subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, cessPaise: t.cess, otherTaxPaise: t.other };
+  }
+  private lineRows(t: TaxResult) {
+    return t.lines.map((l) => ({ description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: BigInt(l.ratePaise), gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise, cessRate: l.cessRate ?? 0, cessPaise: l.cessPaise, taxCode: l.taxCode, taxRateBps: l.taxRateBps, taxBreakdown: l.taxBreakdown }));
   }
   private async log(u: AuthUser, action: string, entityId?: string, metadata?: any) {
     await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: `books.${action}`, entity: 'books', entityId, metadata });
@@ -124,36 +138,39 @@ export class BooksService {
     return doc;
   }
   async createInvoice(u: AuthUser, b: d.InvoiceDto) {
-    const f = this.fx(b, b.lines);
-    const { placeOfSupply, t } = await this.prepare(u, b.customerId, 'CUSTOMER', b.placeOfSupply, f.lines, b.issueDate, b.dueDate);
-    const inv = await this.prisma.booksInvoice.create({ data: { organizationId: u.organizationId, customerId: b.customerId, issueDate: day(b.issueDate), dueDate: day(b.dueDate), placeOfSupply, notes: b.notes, ...f.fields,
-      subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, cessPaise: t.cess, totalPaise: t.total, lines: { create: this.lineRows(t) } }, include: { lines: true } });
+    const f = await this.fx(u, b, b.lines);
+    const { placeOfSupply, t, entity, engine } = await this.prepare(u, b.customerId, 'CUSTOMER', b.placeOfSupply, f.lines, b.issueDate, b.dueDate);
+    const inv = await this.prisma.booksInvoice.create({ data: { organizationId: u.organizationId, customerId: b.customerId, issueDate: day(b.issueDate), dueDate: day(b.dueDate), placeOfSupply, notes: b.notes, ...f.fields, legalEntityId: entity.id, taxRegime: engine.regime,
+      ...this.headerAmounts(t), totalPaise: t.total, lines: { create: this.lineRows(t) } }, include: { lines: true } });
     await this.log(u, 'invoice.created', inv.id); return inv;
   }
   async createBill(u: AuthUser, b: d.BillDto) {
     const acct = await this.prisma.booksAccount.findFirst({ where: { id: b.expenseAccountId, organizationId: u.organizationId, type: { in: ['EXPENSE', 'ASSET'] }, isActive: true } });
     if (!acct) throw new BadRequestException('expenseAccountId must be an active expense or asset account');
-    const f = this.fx(b, b.lines);
-    const { placeOfSupply, t } = await this.prepare(u, b.vendorId, 'VENDOR', b.placeOfSupply, f.lines, b.issueDate, b.dueDate);
-    if (b.reverseCharge && f.fields.currency !== 'INR') throw new BadRequestException('Reverse charge applies to rupee bills only');
-    const bill = await this.prisma.booksBill.create({ data: { organizationId: u.organizationId, vendorId: b.vendorId, vendorRef: b.vendorRef, expenseAccountId: b.expenseAccountId, issueDate: day(b.issueDate), dueDate: day(b.dueDate), placeOfSupply, notes: b.notes, ...f.fields,
-      subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, cessPaise: t.cess, reverseCharge: !!b.reverseCharge, totalPaise: b.reverseCharge ? t.subtotal : t.total, lines: { create: this.lineRows(t) } }, include: { lines: true } });
+    const f = await this.fx(u, b, b.lines);
+    const { placeOfSupply, t, entity, engine } = await this.prepare(u, b.vendorId, 'VENDOR', b.placeOfSupply, f.lines, b.issueDate, b.dueDate);
+    if (b.reverseCharge && engine.regime !== 'IN_GST') throw new BadRequestException('Reverse charge applies to Indian GST only');
+    if (b.reverseCharge && f.fields.currency !== entity.baseCurrency) throw new BadRequestException('Reverse charge applies to rupee bills only');
+    const bill = await this.prisma.booksBill.create({ data: { organizationId: u.organizationId, vendorId: b.vendorId, vendorRef: b.vendorRef, expenseAccountId: b.expenseAccountId, issueDate: day(b.issueDate), dueDate: day(b.dueDate), placeOfSupply, notes: b.notes, ...f.fields, legalEntityId: entity.id, taxRegime: engine.regime,
+      ...this.headerAmounts(t), reverseCharge: !!b.reverseCharge, totalPaise: b.reverseCharge ? t.subtotal : t.total, lines: { create: this.lineRows(t) } }, include: { lines: true } });
     await this.log(u, 'bill.created', bill.id); return bill;
   }
   async updateDraft(u: AuthUser, k: Kind, id: string, b: any) {
     const cur = await this.model(k).findFirst({ where: { id, organizationId: u.organizationId } });
     if (!cur) throw new NotFoundException(`${k} not found`);
     if (cur.status !== 'DRAFT') throw new ConflictException('Only drafts can be edited');
-    if (cur.currency !== 'INR') throw new ConflictException('Foreign-currency drafts cannot be edited — delete the draft and create it again');
+    const { baseCurrency, taxRegime } = await primaryEntity(this.prisma, u.organizationId);
+    if (cur.currency !== baseCurrency) throw new ConflictException('Foreign-currency drafts cannot be edited — delete the draft and create it again');
     if (k === 'bill' && cur.purchaseOrderId && b.lines) throw new ConflictException('Lines of a bill raised from a purchase order cannot be edited — delete the draft and bill again');
     const pf = k === 'invoice' ? 'customerId' : 'vendorId';
-    const lines = b.lines ?? (await this.lineModel(this.prisma as any, k).findMany({ where: { [this.fk(k)]: id } })).map((l: any) => ({ description: l.description, hsn: l.hsn ?? undefined, quantity: Number(l.quantity), ratePaise: Number(l.ratePaise), gstRate: l.gstRate, cessRate: Number(l.cessRate) }));
+    const lines = b.lines ?? (await this.lineModel(this.prisma as any, k).findMany({ where: { [this.fk(k)]: id } })).map((l: any) => ({ description: l.description, hsn: l.hsn ?? undefined, quantity: Number(l.quantity), ratePaise: Number(l.ratePaise), gstRate: taxRegime === 'IN_GST' ? l.gstRate : undefined, taxCode: l.taxCode ?? undefined, cessRate: taxRegime === 'IN_GST' ? Number(l.cessRate) : undefined }));
+    if (taxRegime !== 'IN_GST' && b.placeOfSupply) throw new BadRequestException('placeOfSupply applies to Indian GST only');
     const issue = b.issueDate ?? cur.issueDate.toISOString(); const due = b.dueDate ?? cur.dueDate.toISOString();
     const { placeOfSupply, t } = await this.prepare(u, b[pf] ?? cur[pf], k === 'invoice' ? 'CUSTOMER' : 'VENDOR', b.placeOfSupply ?? (b[pf] ? undefined : cur.placeOfSupply), lines, issue, due);
     const row = await this.prisma.$transaction(async (tx) => {
       if (b.lines) { await this.lineModel(tx, k).deleteMany({ where: { [this.fk(k)]: id } }); }
       return (tx as any)[k === 'invoice' ? 'booksInvoice' : 'booksBill'].update({ where: { id }, include: { lines: true }, data: { [pf]: b[pf], issueDate: b.issueDate ? day(b.issueDate) : undefined, dueDate: b.dueDate ? day(b.dueDate) : undefined, notes: b.notes, placeOfSupply,
-        subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, cessPaise: t.cess, totalPaise: k === 'bill' && (cur as any).reverseCharge ? t.subtotal : t.total, ...(b.lines ? { lines: { create: this.lineRows(t) } } : {}) } });
+        ...this.headerAmounts(t), totalPaise: k === 'bill' && (cur as any).reverseCharge ? t.subtotal : t.total, ...(b.lines ? { lines: { create: this.lineRows(t) } } : {}) } });
     });
     await this.log(u, `${k}.updated`, id); return row;
   }
@@ -183,19 +200,19 @@ export class BooksService {
     if (doc.totalPaise <= 0n) throw new BadRequestException('Total must be greater than zero');
     const number = await this.ledger.nextNumber(tx, org, k.toUpperCase(), k === 'invoice' ? 'INV' : 'BILL');
     const L = (key: string) => this.ledger.sys(tx, org, key);
-    const lines = k === 'invoice' ? [
-      { accountId: await L('AR'), debit: doc.totalPaise, partyId: doc.customerId },
-      { accountId: await L('SALES'), credit: doc.subtotalPaise },
-      { accountId: await L('GST_OUT_CGST'), credit: doc.cgstPaise }, { accountId: await L('GST_OUT_SGST'), credit: doc.sgstPaise }, { accountId: await L('GST_OUT_IGST'), credit: doc.igstPaise },
-      { accountId: await L('CESS_OUT'), credit: doc.cessPaise },
-    ] : [
-      { accountId: doc.expenseAccountId, debit: doc.subtotalPaise },
-      { accountId: await L('GST_IN_CGST'), debit: doc.cgstPaise }, { accountId: await L('GST_IN_SGST'), debit: doc.sgstPaise }, { accountId: await L('GST_IN_IGST'), debit: doc.igstPaise },
-      { accountId: await L('CESS_IN'), debit: doc.cessPaise },
-      { accountId: await L('AP'), credit: doc.totalPaise, partyId: doc.vendorId },
+    const { engine } = await taxContext(tx, org, doc.issueDate, true);
+    const tax = engine.postingLines(k === 'invoice' ? 'OUT' : 'IN', { cgst: doc.cgstPaise, sgst: doc.sgstPaise, igst: doc.igstPaise, cess: doc.cessPaise, other: doc.otherTaxPaise });
+    const lines: PostLine[] = [];
+    if (k === 'invoice') {
+      lines.push({ accountId: await L('AR'), debit: doc.totalPaise, partyId: doc.customerId }, { accountId: await L('SALES'), credit: doc.subtotalPaise });
+      for (const x of tax) lines.push({ accountId: await L(x.systemKey!), credit: x.amount });
+    } else {
+      lines.push({ accountId: doc.expenseAccountId, debit: doc.subtotalPaise });
+      for (const x of tax) lines.push({ accountId: x.systemKey ? await L(x.systemKey) : doc.expenseAccountId, debit: x.amount });
+      lines.push({ accountId: await L('AP'), credit: doc.totalPaise, partyId: doc.vendorId });
       // Reverse charge: the tax claimed above is owed by us to the government, not to the vendor.
-      { accountId: await L('RCM_PAY'), credit: doc.reverseCharge ? doc.cgstPaise + doc.sgstPaise + doc.igstPaise + doc.cessPaise : 0n },
-    ];
+      if (doc.reverseCharge) lines.push({ accountId: await L('RCM_PAY'), credit: doc.cgstPaise + doc.sgstPaise + doc.igstPaise + doc.cessPaise });
+    }
     const je = await this.ledger.post(tx, org, { date: doc.issueDate, memo: `${k === 'invoice' ? 'Invoice' : 'Bill'} ${number}`, source: k.toUpperCase(), sourceId: id, userId, lines });
     return (tx as any)[k === 'invoice' ? 'booksInvoice' : 'booksBill'].update({ where: { id }, data: { number, journalEntryId: je.id } });
   }
@@ -230,16 +247,18 @@ export class BooksService {
       const doc = await (tx as any)[recv ? 'booksInvoice' : 'booksBill'].findFirst({ where: { id: b.documentId, organizationId: u.organizationId } });
       if (!doc) throw new NotFoundException(recv ? 'invoice not found' : 'bill not found');
       // For a foreign document the receivable is cleared at the booked rate; the bank gets the day's rate.
-      let amt: bigint, cash: bigint, foreign: bigint | null = null;
-      if (doc.currency !== 'INR') {
-        if (!b.foreignAmount || !b.fxRate) throw new BadRequestException(`This document is in ${doc.currency}: give foreignAmount and fxRate`);
+      let amt: bigint, cash: bigint, foreign: bigint | null = null, rate: number | undefined;
+      const entity = await primaryEntity(tx, u.organizationId);
+      if (doc.currency !== entity.baseCurrency) {
+        rate = b.fxRate ?? (await storedRate(tx, entity, doc.currency, day(b.date))) ?? undefined;
+        if (!b.foreignAmount || !rate) throw new BadRequestException(`This document is in ${doc.currency}: give foreignAmount and fxRate`);
         foreign = BigInt(b.foreignAmount);
         const left = (doc.foreignTotal as bigint) - (doc.foreignPaid as bigint);
         if (foreign > left) throw new ConflictException('Payment exceeds the outstanding amount');
         const open = (doc.totalPaise as bigint) - (doc.paidPaise as bigint) - (doc.creditedPaise as bigint);
         amt = foreign === left ? open : BigInt(Math.round(b.foreignAmount * Number(doc.fxRate)));
         if (amt > open) amt = open;
-        cash = BigInt(Math.round(b.foreignAmount * b.fxRate));
+        cash = BigInt(Math.round(b.foreignAmount * rate));
       } else {
         if (!b.amountPaise) throw new BadRequestException('amountPaise is required');
         amt = BigInt(b.amountPaise); cash = amt;
@@ -260,7 +279,7 @@ export class BooksService {
         lines: recv
           ? [{ accountId: b.accountId, debit: net }, ...(tds ? [{ accountId: await L('TDS_RECV'), debit: tds }] : []), { accountId: await L('AR'), credit: amt, partyId }, ...fx]
           : [{ accountId: await L('AP'), debit: amt, partyId }, { accountId: b.accountId, credit: net }, ...(tds ? [{ accountId: await L('TDS_PAY'), credit: tds }] : []), ...fx] });
-      return tx.booksPayment.create({ data: { organizationId: u.organizationId, kind: b.kind, invoiceId: recv ? doc.id : undefined, billId: recv ? undefined : doc.id, amountPaise: amt, tdsPaise: tds, foreignAmount: foreign, fxRate: foreign === null ? null : b.fxRate, date: day(b.date), method: b.method ?? 'BANK', reference: b.reference, accountId: b.accountId, journalEntryId: je.id } });
+      return tx.booksPayment.create({ data: { organizationId: u.organizationId, kind: b.kind, invoiceId: recv ? doc.id : undefined, billId: recv ? undefined : doc.id, amountPaise: amt, tdsPaise: tds, foreignAmount: foreign, fxRate: foreign === null ? null : rate, date: day(b.date), method: b.method ?? 'BANK', reference: b.reference, accountId: b.accountId, journalEntryId: je.id } });
     });
     await this.log(u, 'payment.recorded', pay.id, { kind: b.kind, amountPaise: Number(pay.amountPaise) }); return pay;
   }
