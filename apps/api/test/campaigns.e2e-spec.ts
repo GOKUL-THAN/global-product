@@ -151,7 +151,7 @@ describe('Campaigns (e2e)', () => {
       expect(sentEvent._count.id).toBe(2);
 
       // tracking beacon
-      await http().post('/campaigns/events/track').send({ campaignId: camp.body.id, type: 'OPENED' }).expect(201);
+      await http().post('/campaigns/events/track').set(bearer(a.accessToken)).send({ campaignId: camp.body.id, type: 'OPENED' }).expect(201);
     });
 
     it('sends to explicit contactIds', async () => {
