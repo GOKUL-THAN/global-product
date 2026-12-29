@@ -2,15 +2,16 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
-import { api } from '@/lib/api';
+import { api, post } from '@/lib/api';
 import { btn2, DataTable, errMsg, inr, Kpi, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function SubscriptionDetail() {
-  const { id } = useParams<{ id: string }>(); const canWrite = useMe().permissions.includes('billing.write'); const [err, setErr] = useState('');
+  const { id } = useParams<{ id: string }>(); const canWrite = useMe().permissions.includes('billing.write'); const [err, setErr] = useState(''); const [link, setLink] = useState('');
   const { data: s, error, reload } = useList(() => api(`/billing/subscriptions/${id}`), [id]);
   if (error) return <p role="alert" className="text-red-600">{error}</p>;
   if (!s) return <p className="text-slate-500">Loading…</p>;
+  const act = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); reload(); } catch (e) { setErr(errMsg(e)); } };
   const set = async (status: string) => { setErr(''); try { await api(`/billing/subscriptions/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }); reload(); } catch (e) { setErr(errMsg(e)); } };
   return (
     <div className="space-y-4">
@@ -22,6 +23,13 @@ export default function SubscriptionDetail() {
       {canWrite && s.status !== 'CANCELLED' && <div className="flex gap-2">
         <button className={btn2} onClick={() => set(s.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE')}>{s.status === 'ACTIVE' ? 'Pause' : 'Resume'}</button>
         <button className={btn2} onClick={() => confirm('Cancel this subscription? No further invoices will be raised.') && set('CANCELLED')}>Cancel subscription</button></div>}
+      {s.cancelRequestedAt && s.status !== 'CANCELLED' && <p role="alert" className="rounded bg-amber-50 p-2 text-sm text-amber-800">The customer asked to cancel on {s.cancelRequestedAt.slice(0, 10)}.</p>}
+      {s.adjustmentPaise !== 0 && <p className="text-sm">Next invoice adjustment: {inr(s.adjustmentPaise)}</p>}
+      {canWrite && s.status !== 'CANCELLED' && <div className="flex flex-wrap gap-2">
+        <button className={btn2} onClick={() => { const q = Number(prompt('New quantity (the unused part of this period is prorated)', String(s.quantity))); if (q >= 1) act(() => api(`/billing/subscriptions/${id}`, { method: 'PATCH', body: JSON.stringify({ quantity: q, prorate: true }) })); }}>Change quantity</button>
+        {s.plan.usagePricePaise > 0 && <button className={btn2} onClick={() => { const q = Number(prompt(`Units of ${s.plan.usageUnit ?? 'usage'} to add to the next invoice`)); if (q >= 1) act(async () => { await post(`/billing/subscriptions/${id}/usage`, { quantity: q }); setLink(`${q} recorded; it will be on the next invoice.`); }); }}>Record usage</button>}
+        <button className={btn2} onClick={() => act(async () => { const r = await post(`/billing/subscriptions/${id}/portal-link`); setLink(`${location.origin}/subscription/${r.token}`); })}>Create customer link</button></div>}
+      {link && <p role="status" className="break-all text-sm">{link}</p>}
       <h2 className="font-medium">Billed periods</h2>
       <DataTable rows={s.charges} empty="Nothing billed yet" columns={[
         { header: 'Period', cell: (c: any) => `${c.periodStart.slice(0, 10)} to ${c.periodEnd.slice(0, 10)}` }, { header: 'Amount (incl. GST)', cell: (c: any) => inr(c.amountPaise) },

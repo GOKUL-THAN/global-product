@@ -37,6 +37,7 @@ export default function CampaignDetail() {
         <div><dt className="text-xs text-slate-500">Scheduled at</dt><dd className="text-sm">{data.scheduledAt ?? '—'}</dd></div>
         <div><dt className="text-xs text-slate-500">Sent at</dt><dd className="text-sm">{data.sentAt ?? '—'}</dd></div>
       </div>
+      {data.variants?.length > 0 && <div className="space-y-2"><h3 className="text-sm font-semibold">A/B result</h3><DataTable rows={data.variants.map((v: any) => ({ ...v, id: v.variant }))} columns={[{ header: 'Version', cell: (v: any) => v.variant }, { header: 'Subject', cell: (v: any) => v.subject }, { header: 'Sent', cell: (v: any) => v.sent }, { header: 'Opened', cell: (v: any) => v.opened }, { header: 'Clicked', cell: (v: any) => v.clicked }]} /></div>}
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">Events by type</h3>
         <DataTable rows={data.events ?? []} pageSize={50} empty="No events yet"

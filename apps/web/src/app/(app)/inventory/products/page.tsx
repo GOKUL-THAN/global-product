@@ -1,8 +1,10 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, FormModal, inputCls, inr, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { useCustomColumns } from '@/components/custom-fields';
 import { ProductCsv } from '@/components/product-import';
 
 const rupees = (v?: string) => (v ? Math.round(Number(v) * 100) : undefined);
@@ -14,6 +16,7 @@ export default function Products() {
   const [creating, setCreating] = useState(false); const [newCat, setNewCat] = useState(false); const [edit, setEdit] = useState<any>(null); const [msg, setMsg] = useState('');
   const cats = useList(() => api('/inventory/categories'), []);
   const { data, error, reload } = useList(() => api(`/inventory/products?page=${page}&pageSize=15&q=${encodeURIComponent(q)}${cat ? `&categoryId=${cat}` : ''}`), [q, cat, page]);
+  const custom = useCustomColumns('product', data?.items);
   const catOpts = (cats.data ?? []).map((c: any) => ({ value: c.id, label: c.name }));
   const fields = (creating: boolean) => [
     ...(creating ? [{ name: 'sku', label: 'SKU', required: true }] : []),
@@ -33,9 +36,9 @@ export default function Products() {
       <ProductCsv canWrite={canWrite} onDone={reload} />
       {msg && <p role="alert" className="text-sm text-red-600">{msg}</p>}
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage}
-        columns={[{ header: 'SKU', cell: (p: any) => p.sku }, { header: 'Name', cell: (p: any) => p.name }, { header: 'Category', cell: (p: any) => p.category?.name ?? '—' }, { header: 'Tracking', cell: (p: any) => p.tracking },
+        columns={[{ header: 'SKU', cell: (p: any) => <Link className="text-indigo-600" href={`/inventory/products/${p.id}`}>{p.sku}</Link> }, { header: 'Name', cell: (p: any) => p.name }, { header: 'Category', cell: (p: any) => p.category?.name ?? '—' }, { header: 'Tracking', cell: (p: any) => p.tracking },
           { header: 'On hand', cell: (p: any) => `${p.onHand} ${p.unit}` }, { header: 'Cost', cell: (p: any) => inr(p.costPaise) }, { header: 'Price', cell: (p: any) => inr(p.sellPaise) },
-          { header: '', cell: (p: any) => canWrite && <span className="space-x-3"><button className="text-indigo-600" onClick={() => setEdit(p)}>Edit</button>
+          ...custom, { header: '', cell: (p: any) => canWrite && <span className="space-x-3"><button className="text-indigo-600" onClick={() => setEdit(p)}>Edit</button>
             <button className="text-red-600" onClick={async () => { if (!confirm(`Delete ${p.sku}?`)) return; setMsg(''); try { await api(`/inventory/products/${p.id}`, { method: 'DELETE' }); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Delete</button></span> }]} />
       {creating && <FormModal title="New product" fields={fields(true)} initial={{ tracking: 'NONE', gstRate: '18' }} onClose={() => setCreating(false)} onSubmit={async (v) => { await post('/inventory/products', body(v)); reload(); }} />}
       {edit && <FormModal title={`Edit ${edit.sku}`} fields={fields(false)} onClose={() => setEdit(null)}

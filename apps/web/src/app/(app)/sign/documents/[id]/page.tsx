@@ -22,7 +22,7 @@ export default function SignDocument() {
     e.preventDefault(); setSendErr(''); setBusy(true);
     const f = new FormData(e.currentTarget);
     try {
-      const req = await post('/sign/requests', { documentId: id, title: f.get('title'), message: f.get('message') || undefined, signers: signers.map((s) => ({ email: s.email.trim(), name: s.name.trim() || undefined })) });
+      const req = await post('/sign/requests', { documentId: id, title: f.get('title'), message: f.get('message') || undefined, parallel: f.get('parallel') === 'on', signers: signers.map((s) => ({ email: s.email.trim(), name: s.name.trim() || undefined })) });
       r.push(`/sign/requests/${req.id}`);
     } catch (x) { setSendErr(errMsg(x)); setBusy(false); }
   }
@@ -34,6 +34,7 @@ export default function SignDocument() {
         <div className="flex flex-wrap gap-2">
           {canWrite && !open && doc.status !== 'SIGNED' && <button className={btn} onClick={() => setModal('send')}>Send for signature</button>}
           <button className={btn2} onClick={() => act(() => downloadFile(`/sign/documents/${id}/file`, doc.title), 'Download started')}>Download</button>
+          {doc.status === 'SIGNED' && <button className={btn2} onClick={() => act(() => downloadFile(`/sign/documents/${id}/certificate`, 'certificate.pdf'), 'Download started')}>Certificate</button>}
           <button className={btn2} onClick={() => { setVerdict(''); setModal('verify'); }}>Verify a copy</button>
           {canWrite && !open && doc.status !== 'SIGNED' && <button className={btn2} onClick={() => setModal('version')}>Replace file</button>}
           {canWrite && !doc.requests.length && <button className="text-red-600" onClick={() => confirm('Delete this document?') && act(async () => { await api(`/sign/documents/${id}`, { method: 'DELETE' }); r.push('/sign'); }, 'Deleted')}>Delete</button>}
@@ -50,7 +51,7 @@ export default function SignDocument() {
         <form onSubmit={send} className="space-y-3 text-sm">
           <label className="block">Request title *<input name="title" required maxLength={200} defaultValue={doc.title} className={inputCls} /></label>
           <label className="block">Message<textarea name="message" rows={2} maxLength={1000} className={inputCls} /></label>
-          <p className="text-slate-500">Signers sign in this order.</p>
+          <label className="flex items-center gap-2"><input type="checkbox" name="parallel" />Everyone can sign at once (otherwise in the order below)</label>
           {signers.map((s, i) => (
             <div key={i} className="flex gap-2">
               <input aria-label={`Signer ${i + 1} name`} placeholder="Name" value={s.name} onChange={(e) => setSigner(i, 'name', e.target.value)} className={inputCls} />

@@ -1,6 +1,8 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
-import { api, post } from '@/lib/api';
+import { richHtml } from '@/lib/rich';
+import { useCallback, useEffect, useState, useRef } from 'react';
+import { api, post, upload } from '@/lib/api';
+import { downloadFile } from '@/lib/download';
 import { useMe } from '@/lib/me';
 import { Modal, btn, btn2, errMsg, inputCls } from '@/components/ui';
 
@@ -9,6 +11,8 @@ type Folder = 'INBOX' | 'SENT' | 'DRAFTS' | 'ARCHIVE' | 'TRASH';
 interface MailStatus {
   externalDelivery: boolean;
   unread: number;
+  signature: string;
+  labels: string[];
   people: { email: string; name: string }[];
 }
 
@@ -35,6 +39,9 @@ interface MailDetail {
   bcc?: string[];
   subject: string;
   body: string;
+  html: string;
+  labels: string[];
+  attachments: { id: string; name: string; sizeBytes: number }[];
   at: string;
   deliveries?: { email: string; status: string; error?: string | null }[];
 }
@@ -74,7 +81,9 @@ export default function MailPage() {
     bcc: string;
     subject: string;
     body: string;
+    files?: { id: string; name: string }[];
   } | null>(null);
+  const [label, setLabel] = useState('');
   const [sendErr, setSendErr] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -90,6 +99,7 @@ export default function MailPage() {
     try {
       const qs = new URLSearchParams({ folder, page: String(page), pageSize: '25' });
       if (q.trim()) qs.set('q', q.trim());
+      if (label) qs.set('label', label);
       const res = await api<{ total: number; items: MailListItem[] }>(`/mail/messages?${qs}`);
       setItems(res.items);
       setTotal(res.total);
@@ -98,7 +108,7 @@ export default function MailPage() {
     } finally {
       setLoading(false);
     }
-  }, [folder, page, q]);
+  }, [folder, page, q, label]);
 
   useEffect(() => { loadStatus(); }, [loadStatus]);
   useEffect(() => { loadList(); }, [loadList]);
@@ -115,6 +125,7 @@ export default function MailPage() {
           bcc: (d.bcc ?? []).join(', '),
           subject: d.subject,
           body: d.body,
+          files: d.attachments,
         });
         return;
       }
@@ -198,6 +209,48 @@ export default function MailPage() {
     }
   }
 
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  /** Wraps the selected text in the markers the mail formatter understands. */
+  const format = (before: string, after: string) => {
+    const el = bodyRef.current; if (!el || !compose) return;
+    const { selectionStart: a, selectionEnd: b, value } = el;
+    setCompose({ ...compose, body: value.slice(0, a) + before + value.slice(a, b) + after + value.slice(b) });
+    el.focus();
+  };
+  const draftFields = () => ({ to: parseEmails(compose!.to), cc: parseEmails(compose!.cc), bcc: parseEmails(compose!.bcc), subject: compose!.subject, body: compose!.body });
+
+  /** Files hang on a saved draft, so one is saved first. */
+  async function attach(file: File) {
+    if (!compose) return;
+    setSendErr('');
+    try {
+      const draftId = compose.draftId ?? (await post('/mail/drafts', { ...draftFields(), ...(compose.replyToId ? { replyToId: compose.replyToId } : {}) })).id;
+      const fd = new FormData(); fd.set('file', file);
+      const added = await upload(`/mail/drafts/${draftId}/attachments`, fd);
+      setCompose((c) => c && { ...c, draftId, files: [...(c.files ?? []), added] });
+    } catch (e) { setSendErr(errMsg(e)); }
+  }
+  async function detach(fileId: string) {
+    try { await api(`/mail/drafts/${compose!.draftId}/attachments/${fileId}`, { method: 'DELETE' }); setCompose((c) => c && { ...c, files: c.files?.filter((f) => f.id !== fileId) }); }
+    catch (e) { setSendErr(errMsg(e)); }
+  }
+  async function editSignature() {
+    const text = prompt('Signature added to new messages', status?.signature ?? '');
+    if (text === null) return;
+    try { await api('/mail/signature', { method: 'PUT', body: JSON.stringify({ text }) }); await loadStatus(); } catch (e) { setErr(errMsg(e)); }
+  }
+  async function editLabels() {
+    if (!selected) return;
+    const text = prompt('Labels, separated by commas', selected.labels.join(', '));
+    if (text === null) return;
+    try {
+      const r = await api(`/mail/messages/${selected.id}/labels`, { method: 'PUT', body: JSON.stringify({ labels: text.split(',').map((s) => s.trim()).filter(Boolean) }) });
+      setSelected({ ...selected, labels: r.labels });
+      await Promise.all([loadList(), loadStatus()]);
+    } catch (e) { setErr(errMsg(e)); }
+  }
+  const sig = () => (status?.signature ? `\n\n${status.signature}` : '');
+
   const pages = Math.max(1, Math.ceil(total / 25));
 
   return (
@@ -219,10 +272,11 @@ export default function MailPage() {
             onChange={(e) => { setQ(e.target.value); setPage(1); }}
             className="w-56 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
+          {canWrite && <button className={btn2} onClick={editSignature}>Signature</button>}
           {canWrite && (
             <button
               className={btn}
-              onClick={() => { setSendErr(''); setCompose({ to: '', cc: '', bcc: '', subject: '', body: '' }); }}
+              onClick={() => { setSendErr(''); setCompose({ to: '', cc: '', bcc: '', subject: '', body: sig() }); }}
             >
               Compose
             </button>
@@ -239,7 +293,7 @@ export default function MailPage() {
           {FOLDERS.map((f) => (
             <button
               key={f.key}
-              onClick={() => { setFolder(f.key); setPage(1); setSelected(null); }}
+              onClick={() => { setFolder(f.key); setLabel(''); setPage(1); setSelected(null); }}
               className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-sm ${
                 folder === f.key ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
               }`}
@@ -250,6 +304,8 @@ export default function MailPage() {
               )}
             </button>
           ))}
+          {!!status?.labels?.length && <p className="px-3 pt-3 text-xs uppercase text-slate-400">Labels</p>}
+          {status?.labels?.map((l) => <button key={l} onClick={() => { setLabel(l); setPage(1); setSelected(null); }} className={`block w-full truncate rounded-md px-3 py-1.5 text-left text-sm ${label === l ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-700 hover:bg-slate-100'}`}>{l}</button>)}
         </div>
 
         {/* Message list */}
@@ -326,13 +382,14 @@ export default function MailPage() {
                         cc: '',
                         bcc: '',
                         subject: selected.subject.startsWith('Re:') ? selected.subject : `Re: ${selected.subject}`,
-                        body: `\n\n--- On ${new Date(selected.at).toLocaleString()}, ${selected.from.name} wrote:\n${selected.body}`,
+                        body: `${sig()}\n\n--- On ${new Date(selected.at).toLocaleString()}, ${selected.from.name} wrote:\n${selected.body}`,
                       });
                     }}
                   >
                     Reply
                   </button>
                 )}
+                <button className={btn2} onClick={editLabels}>Labels{selected.labels.length ? `: ${selected.labels.join(', ')}` : ''}</button>
                 <button className={btn2} onClick={() => patchEntry(selected.id, { isRead: !selected.isRead })}>
                   Mark {selected.isRead ? 'unread' : 'read'}
                 </button>
@@ -347,7 +404,9 @@ export default function MailPage() {
                 </button>
               </div>
 
-              <div className="whitespace-pre-wrap rounded-md bg-slate-50 p-4 text-sm text-slate-800">{selected.body || '(empty body)'}</div>
+              {/* html is built by the server from escaped text: only bold, italic, lists and links can appear. */}
+              <div className="break-words rounded-md bg-slate-50 p-4 text-sm text-slate-800 [&_a]:text-indigo-600 [&_a]:underline" dangerouslySetInnerHTML={{ __html: selected.html || '(empty body)' }} />
+              {selected.attachments.length > 0 && <ul className="space-y-1 text-sm">{selected.attachments.map((f) => <li key={f.id}><button className="text-indigo-600" onClick={() => downloadFile(`/mail/messages/${selected.id}/attachments/${f.id}`, f.name).catch((e) => setErr(errMsg(e)))}>📎 {f.name}</button> <span className="text-xs text-slate-400">{Math.ceil(f.sizeBytes / 1024)} KB</span></li>)}</ul>}
 
               {selected.deliveries && selected.deliveries.length > 0 && (
                 <div className="border-t border-slate-100 pt-3">
@@ -419,8 +478,12 @@ export default function MailPage() {
             </label>
             <label className="block text-sm">
               Body
-              <textarea rows={6} className={inputCls} value={compose.body} onChange={(e) => setCompose({ ...compose, body: e.target.value })} />
+              <textarea ref={bodyRef} rows={6} className={inputCls} value={compose.body} onChange={(e) => setCompose({ ...compose, body: e.target.value })} />
             </label>
+            <div className="flex flex-wrap items-center gap-2 text-sm" aria-label="Formatting"><button type="button" className={btn2} onClick={() => format('**', '**')}><b>Bold</b></button><button type="button" className={btn2} onClick={() => format('*', '*')}><i>Italic</i></button><button type="button" className={btn2} onClick={() => format('\n- ', '')}>• List</button></div>
+            {compose.body && <div aria-label="Preview" className="rounded bg-slate-50 p-2 text-sm" dangerouslySetInnerHTML={{ __html: richHtml(compose.body) }} />}
+            <label className="block text-sm">Attach a file<input type="file" className="mt-1 block text-sm" onChange={(e) => { const f = e.target.files?.[0]; if (f) attach(f); e.target.value = ''; }} /></label>
+            {!!compose.files?.length && <ul className="text-sm">{compose.files.map((f) => <li key={f.id}>📎 {f.name} <button type="button" className="text-red-600" onClick={() => detach(f.id)}>Remove</button></li>)}</ul>}
             {sendErr && <p role="alert" className="text-sm text-red-600">{sendErr}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" className={btn2} disabled={sending} onClick={() => handleCompose('draft')}>Save Draft</button>

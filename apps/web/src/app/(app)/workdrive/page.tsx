@@ -6,6 +6,7 @@ import { api, post, upload } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, FormModal, inputCls, Kpi, Modal, UploadModal, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
+import { ShareModal, useShareTargets } from '@/components/drive-share';
 export default function WorkDrive() {
   const me = useMe(); const canWrite = me.permissions.includes('workdrive.write');
   const searchParams = useSearchParams(); const r = useRouter();
@@ -27,6 +28,7 @@ export default function WorkDrive() {
   const canManage = canWrite && folder?.access >= 3;
   const { data: shared } = useList<any>(() => (folderId ? Promise.resolve(null) : api('/workdrive/shared-with-me')), [folderId]);
   const { data: people } = useList<any[]>(() => api('/workdrive/people'), []);
+  const targets = useShareTargets(!!canManage);
   const { data: shares, reload: reloadShares } = useList<any[]>(() => (folderId && canManage ? api(`/workdrive/shares?folderId=${folderId}`) : Promise.resolve([])), [folderId, canManage]);
   const who = (uid: string) => people?.find((p) => p.id === uid)?.fullName ?? uid;
   const act = async (fn: () => Promise<unknown>, ok: string) => { setMsg(''); try { await fn(); setMsg(ok); reloadFolders(); reloadFiles(); reloadShares(); reloadCurrent(); } catch (e) { setMsg(errMsg(e)); } };
@@ -79,7 +81,7 @@ export default function WorkDrive() {
       </div>
       {canManage && !!shares?.length && <div className="rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200">
         <h2 className="font-semibold">Folder shared with</h2>
-        <ul>{shares.map((s) => <li key={s.id} className="flex justify-between py-1"><span>{who(s.sharedWithId)} · {s.role}</span>
+        <ul>{shares.map((s) => <li key={s.id} className="flex justify-between py-1"><span>{targets.who(s)} · {s.role}</span>
           <button className="text-red-600" onClick={() => act(() => api(`/workdrive/shares/${s.id}`, { method: 'DELETE' }), 'Access removed')}>Remove</button></li>)}</ul>
       </div>}
       {!folderId && !!(shared?.folders.length || shared?.files.length) && <div className="rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200">
@@ -89,8 +91,7 @@ export default function WorkDrive() {
           {shared.files.map((f: any) => <li key={f.id} className="py-1">📄 <Link className="text-indigo-600" href={`/workdrive/files/${f.id}`}>{f.name}</Link></li>)}
         </ul>
       </div>}
-      {sharing && folderId && <FormModal title="Share folder" onClose={() => setSharing(false)} onSubmit={async (v) => { await post('/workdrive/shares', { ...v, folderId }); setMsg('Share saved'); reloadShares(); }}
-        fields={[{ name: 'sharedWithId', label: 'Person', type: 'select', required: true, options: (people ?? []).map((p) => ({ value: p.id, label: `${p.fullName} (${p.email})` })) }, { name: 'role', label: 'Role', type: 'select', options: [{ value: 'VIEWER', label: 'Viewer' }, { value: 'EDITOR', label: 'Editor' }] }]} />}
+      {sharing && folderId && <ShareModal title="Share folder" target={{ folderId }} options={targets.options} onClose={() => setSharing(false)} onDone={() => { setMsg('Share saved'); reloadShares(); }} />}
       {creating && <FormModal title="New folder" onClose={() => setCreating(false)} onSubmit={async (v) => { await post('/workdrive/folders', { ...v, parentId: folderId || undefined }); reloadFolders(); reloadFiles(); }}
         fields={[{ name: 'name', label: 'Folder name', required: true }, ...(folderId ? [] : [{ name: 'visibility', label: 'Who can see it (default: only you)', type: 'select' as const, options: [{ value: 'PRIVATE', label: 'Only me and people I share with' }, { value: 'ORGANIZATION', label: 'Everyone with WorkDrive (team folder)' }] }])]} />}
       {uploading && (folderId

@@ -1,8 +1,9 @@
 'use client';
 import { useState } from 'react';
 import { btn, btn2, errMsg, inputCls, Modal } from '@/components/ui';
+import { upload } from '@/lib/api';
 
-const TYPES = [['text', 'Text'], ['longtext', 'Long text'], ['number', 'Number'], ['date', 'Date'], ['checkbox', 'Checkbox'], ['select', 'Choice'], ['email', 'Email'], ['link', 'Link to a table'], ['formula', 'Formula']];
+const TYPES = [['text', 'Text'], ['longtext', 'Long text'], ['number', 'Number'], ['date', 'Date'], ['checkbox', 'Checkbox'], ['select', 'Choice'], ['email', 'Email'], ['link', 'Link to a table'], ['formula', 'Formula'], ['file', 'File']];
 export const keyOf = (label: string) => label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 40);
 
 function useSubmit(run: () => Promise<unknown>, close: () => void) {
@@ -18,7 +19,7 @@ export function TableForm({ table, tables, onSave, onClose }: { table?: any; tab
   const [fields, setFields] = useState<any[]>(table?.fields ?? [{ label: 'Name', type: 'text', required: true }]);
   const set = (i: number, patch: object) => setFields(fields.map((f, n) => (n === i ? { ...f, ...patch } : f)));
   const s = useSubmit(() => onSave({ name, fields: fields.map((f) => ({
-    key: f.key ?? keyOf(f.label), label: f.label, type: f.type, required: !!f.required,
+    key: f.key ?? keyOf(f.label), label: f.label, type: f.type, required: !!f.required, managersOnly: !!f.managersOnly, readOnly: !!f.readOnly,
     ...(f.type === 'select' ? { options: (Array.isArray(f.options) ? f.options : String(f.options ?? '').split(',')).map((o: string) => o.trim()).filter(Boolean) } : {}),
     ...(f.type === 'link' ? { tableId: f.tableId } : {}), ...(f.type === 'formula' ? { formula: f.formula } : {}),
   })) }), onClose);
@@ -33,8 +34,10 @@ export function TableForm({ table, tables, onSave, onClose }: { table?: any; tab
           {f.type === 'select' && <input required aria-label={`Field ${i + 1} choices`} placeholder="Choices, separated by commas" className={inputCls} value={String(f.options ?? '')} onChange={(e) => set(i, { options: e.target.value })} />}
           {f.type === 'link' && <select required aria-label={`Field ${i + 1} linked table`} className={inputCls} disabled={!!f.key} value={f.tableId ?? ''} onChange={(e) => set(i, { tableId: e.target.value })}><option value="">Choose a table</option>{tables.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
           {f.type === 'formula' && <input required aria-label={`Field ${i + 1} formula`} placeholder="Number field keys with + - * /, e.g. qty * price" className={inputCls} value={f.formula ?? ''} onChange={(e) => set(i, { formula: e.target.value })} />}
-          <div className="flex justify-between text-sm">
+          <div className="flex flex-wrap justify-between gap-2 text-sm">
             {f.type === 'formula' ? <span /> : <label className="flex items-center gap-1"><input type="checkbox" checked={!!f.required} onChange={(e) => set(i, { required: e.target.checked })} />Required</label>}
+            <label className="flex items-center gap-1"><input type="checkbox" checked={!!f.managersOnly} onChange={(e) => set(i, { managersOnly: e.target.checked })} />Hidden from non-managers</label>
+            {f.type !== 'formula' && <label className="flex items-center gap-1"><input type="checkbox" checked={!!f.readOnly} onChange={(e) => set(i, { readOnly: e.target.checked })} />Read-only</label>}
             {fields.length > 1 && <button type="button" className="text-red-600" onClick={() => setFields(fields.filter((_, n) => n !== i))}>Remove field</button>}</div>
         </fieldset>)}
         <button type="button" className={btn2} onClick={() => setFields([...fields, { label: '', type: 'text' }])}>Add field</button>
@@ -44,7 +47,7 @@ export function TableForm({ table, tables, onSave, onClose }: { table?: any; tab
   );
 }
 
-export function RecordForm({ fields, links, record, onSave, onClose }: { fields: any[]; links: Record<string, { id: string; title: string }[]>; record?: any; onSave: (data: Record<string, unknown>) => Promise<unknown>; onClose: () => void }) {
+export function RecordForm({ fields, links, record, onSave, onClose, tableId }: { tableId?: string; fields: any[]; links: Record<string, { id: string; title: string }[]>; record?: any; onSave: (data: Record<string, unknown>) => Promise<unknown>; onClose: () => void }) {
   const editable = fields.filter((f) => f.type !== 'formula');
   const [v, setV] = useState<Record<string, any>>(record?.data ?? {});
   const s = useSubmit(() => onSave(Object.fromEntries(editable.flatMap((f) => {
@@ -57,6 +60,7 @@ export function RecordForm({ fields, links, record, onSave, onClose }: { fields:
         {editable.map((f) => { const p = { required: f.required, 'aria-label': f.label, className: inputCls, value: v[f.key] ?? '', onChange: (e: React.ChangeEvent<any>) => setV({ ...v, [f.key]: e.target.value }) };
           return <label key={f.key} className="block text-sm">{f.label}{f.required && ' *'}
             {f.type === 'checkbox' ? <input type="checkbox" aria-label={f.label} className="ml-2" required={f.required} checked={!!v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.checked })} />
+              : f.type === 'file' ? <><input type="file" aria-label={f.label} className="mt-1 block text-sm" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const fd = new FormData(); fd.set('file', file); try { const r = await upload(`/creator/tables/${tableId}/files/${f.key}`, fd); setV((old: any) => ({ ...old, [f.key]: r.id })); } catch (x) { alert(errMsg(x)); } }} />{v[f.key] && <span className="text-xs text-slate-500">A file is attached</span>}</>
               : f.type === 'longtext' ? <textarea rows={3} {...p} />
               : f.type === 'select' || f.type === 'link' ? <select {...p}><option value="">—</option>{f.type === 'select' ? f.options.map((o: string) => <option key={o}>{o}</option>) : links[f.key]?.map((o) => <option key={o.id} value={o.id}>{o.title}</option>)}</select>
               : <input type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : 'text'} step={f.type === 'number' ? 'any' : undefined} {...p} />}

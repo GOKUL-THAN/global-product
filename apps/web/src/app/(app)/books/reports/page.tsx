@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api } from '@/lib/api';
+import { downloadCsv } from '@/lib/download';
 import { inr, inputCls, useList } from '@/components/ui';
 
 const REPORTS = [['trial-balance', 'Trial balance'], ['profit-loss', 'Profit & loss'], ['balance-sheet', 'Balance sheet'], ['cash-movements', 'Cash movements'], ['general-ledger', 'General ledger'], ['receivables-aging', 'Receivables aging'], ['payables-aging', 'Payables aging'], ['grni', 'Goods received not billed'], ['gst-summary', 'GST summary']] as const;
@@ -38,7 +39,7 @@ export default function Reports() {
           <tr className="border-t font-semibold"><td>Total</td>{['current', 'd1_30', 'd31_60', 'd61_90', 'd90plus', 'totalPaise'].map((k) => <td key={k} className="text-right">{inr(d.totals[k])}</td>)}</tr></>}
         {rep === 'grni' && <><tr className="text-left text-slate-500"><th>Purchase order</th><th>Supplier</th><th className="text-right">Unbilled value</th></tr>{d.rows.map((r: any) => <tr key={r.purchaseOrderId}><td className="py-1">{r.number}</td><td>{r.supplier}</td><td className="text-right">{inr(r.unbilledValuePaise)}</td></tr>)}
           <tr className="border-t font-semibold"><td colSpan={2}>Unbilled on purchase orders</td><td className="text-right">{inr(d.purchaseOrderUnbilledPaise)}</td></tr><tr><td colSpan={2}>GRNI account balance</td><td className="text-right">{inr(d.glBalancePaise)}</td></tr><tr><td colSpan={2} title={d.note}>Other (no PO / manual)</td><td className="text-right">{inr(d.otherPaise)}</td></tr></>}
-        {rep === 'gst-summary' && <><tr className="text-left text-slate-500"><th /><th className="text-right">CGST</th><th className="text-right">SGST</th><th className="text-right">IGST</th></tr>
+        {rep === 'gst-summary' && <><tr><td colSpan={4} className="pb-2"><button type="button" className="text-indigo-600" onClick={() => downloadCsv(`/books/reports/gstr1.csv?${qs}`, 'gstr1-outward-supplies.csv')}>Download invoice list for GSTR-1 (CSV)</button></td></tr><tr className="text-left text-slate-500"><th /><th className="text-right">CGST</th><th className="text-right">SGST</th><th className="text-right">IGST</th></tr>
           <tr><td>Output tax (sales)</td><td className="text-right">{inr(d.outputPaise.cgst)}</td><td className="text-right">{inr(d.outputPaise.sgst)}</td><td className="text-right">{inr(d.outputPaise.igst)}</td></tr>
           <tr><td>Input tax credit (purchases)</td><td className="text-right">{inr(d.inputPaise.cgst)}</td><td className="text-right">{inr(d.inputPaise.sgst)}</td><td className="text-right">{inr(d.inputPaise.igst)}</td></tr>
           <tr className="border-t font-semibold"><td>Net GST payable</td><td colSpan={3} className="text-right">{inr(d.netPayablePaise)}</td></tr></>}

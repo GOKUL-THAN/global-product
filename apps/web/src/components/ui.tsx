@@ -20,20 +20,30 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-export interface Field { name: string; label: string; type?: 'text' | 'email' | 'number' | 'date' | 'select' | 'textarea'; required?: boolean; options?: { value: string; label: string }[] }
+export interface Field { name: string; label: string; type?: 'text' | 'email' | 'number' | 'date' | 'datetime-local' | 'tel' | 'url' | 'select' | 'multiselect' | 'textarea'; required?: boolean; options?: { value: string; label: string }[]; showWhen?: { name: string; equals: string } }
 
 export function FormModal({ title, fields, onSubmit, onClose, submitLabel = 'Save', initial = {} }: { title: string; initial?: Record<string, string>; fields: Field[]; onSubmit: (v: Record<string, string>) => Promise<unknown>; onClose: () => void; submitLabel?: string }) {
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  // What the form holds now, so that conditional fields can appear and disappear. Several choices are one per line.
+  const [live, setLive] = useState<Record<string, string>>(initial);
+  const read = (form: HTMLFormElement) => {
+    const v: Record<string, string> = {};
+    new FormData(form).forEach((val, k) => { const s = String(val).trim(); if (s !== '') v[k] = v[k] === undefined ? s : `${v[k]}\n${s}`; });
+    return v;
+  };
+  const shown = fields.filter((f) => !f.showWhen || (live[f.showWhen.name] ?? '').split('\n').includes(f.showWhen.equals));
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault(); setErr(''); setBusy(true);
-    const v: Record<string, string> = {};
-    new FormData(e.currentTarget).forEach((val, k) => { if (String(val).trim() !== '') v[k] = String(val).trim(); });
+    const v = read(e.currentTarget);
     try { await onSubmit(v); onClose(); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
   }
   return (
     <Modal title={title} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-3">
-        {fields.map((f) => (
+      <form onSubmit={submit} onChange={(e) => setLive(read(e.currentTarget))} className="space-y-3">
+        {shown.map((f) => f.type === 'multiselect' ? (
+          <fieldset key={f.name} className="text-sm"><legend>{f.label}{f.required && ' *'}</legend>
+            {f.options!.map((o) => <label key={o.value} className="mr-4 inline-flex items-center gap-1"><input type="checkbox" name={f.name} value={o.value} defaultChecked={(initial[f.name] ?? '').split('\n').includes(o.value)} /> {o.label}</label>)}
+          </fieldset>) : (
           <label key={f.name} className="block text-sm">{f.label}{f.required && ' *'}
             {f.type === 'select' ? <select name={f.name} required={f.required} defaultValue={initial[f.name] ?? ''} className={inputCls}>{!f.required && <option value="">—</option>}{f.options!.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
               : f.type === 'textarea' ? <textarea name={f.name} required={f.required} rows={3} defaultValue={initial[f.name]} className={inputCls} />
@@ -46,19 +56,19 @@ export function FormModal({ title, fields, onSubmit, onClose, submitLabel = 'Sav
   );
 }
 
-export interface Column<T> { header: string; cell: (r: T) => React.ReactNode }
+export interface Column<T> { header: string; key?: string; cell: (r: T) => React.ReactNode }
 export function DataTable<T extends { id: string }>({ columns, rows, loading, error, total, page, pageSize, onPage, empty = 'No records yet' }:
   { columns: Column<T>[]; rows: T[] | null; loading?: boolean; error?: string; total?: number; page?: number; pageSize?: number; onPage?: (p: number) => void; empty?: string }) {
   const pages = total && pageSize ? Math.max(1, Math.ceil(total / pageSize)) : 1;
   return (
     <div className="overflow-x-auto rounded-lg bg-white ring-1 ring-slate-200">
       <table className="w-full text-left text-sm">
-        <thead className="text-slate-500"><tr>{columns.map((c) => <th key={c.header} className="p-3 font-medium">{c.header}</th>)}</tr></thead>
+        <thead className="text-slate-500"><tr>{columns.map((c) => <th key={c.key ?? c.header} className="p-3 font-medium">{c.header}</th>)}</tr></thead>
         <tbody>
           {error ? <tr><td colSpan={columns.length} role="alert" className="p-6 text-center text-red-600">{error}</td></tr>
             : loading && !rows ? <tr><td colSpan={columns.length} className="p-6 text-center text-slate-500">Loading…</td></tr>
             : rows && !rows.length ? <tr><td colSpan={columns.length} className="p-6 text-center text-slate-500">{empty}</td></tr>
-            : rows?.map((r) => <tr key={r.id} className="border-t">{columns.map((c) => <td key={c.header} className="p-3">{c.cell(r)}</td>)}</tr>)}
+            : rows?.map((r) => <tr key={r.id} className="border-t">{columns.map((c) => <td key={c.key ?? c.header} className="p-3">{c.cell(r)}</td>)}</tr>)}
         </tbody>
       </table>
       {onPage && pages > 1 && <div className="flex items-center justify-between border-t p-3 text-sm"><span>{total} records</span>

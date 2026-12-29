@@ -1,4 +1,5 @@
 'use client';
+import { downloadFile } from '@/lib/download';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, session } from '@/lib/api';
@@ -47,7 +48,7 @@ function Explore() {
       </div>
       {err && <p role="alert" className="text-red-600">{err}</p>}{msg && <p role="status" className="text-green-700">{msg}</p>}
       {res && !err && <div className="rounded-lg bg-white p-4 ring-1 ring-slate-200">
-        <div className="mb-2 flex items-center justify-between"><h2 className="font-medium">{res.label}{res.from && ` · ${res.from} to ${res.to}`}</h2><div className="flex gap-2"><button className={btn2} onClick={exportCsv}>Export CSV</button><button className={btn} onClick={() => setSave(true)}>Add to dashboard</button></div></div>
+        <div className="mb-2 flex items-center justify-between"><h2 className="font-medium">{res.label}{res.from && ` · ${res.from} to ${res.to}`}</h2><div className="flex gap-2"><button className={btn2} onClick={exportCsv}>Export CSV</button><button className={btn2} onClick={() => downloadFile(`/analytics/export.pdf?${qs()}`, 'report.pdf').catch((e) => alert(errMsg(e)))}>Export PDF</button><button className={btn} onClick={() => setSave(true)}>Add to dashboard</button></div></div>
         <div className="mb-3"><Chart r={res} type="number" /></div>
         {res.points.length > 0 && <><Chart r={res} type={res.groupBy ? 'bar' : 'line'} /><details className="mt-4"><summary className="cursor-pointer text-sm text-slate-600">Show data table</summary><div className="mt-2"><Chart r={res} type="table" /></div></details></>}
         {res.points.length === 0 && <Chart r={res} type="bar" />}

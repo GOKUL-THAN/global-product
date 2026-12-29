@@ -17,8 +17,8 @@ const SPEC: Record<Entity, { title: (r: any) => string; show: [string, (r: any) 
     form: [{ name: 'firstName', label: 'First name', required: true }, { name: 'lastName', label: 'Last name', required: true }, { name: 'email', label: 'Email', type: 'email' }, { name: 'phone', label: 'Phone' }, { name: 'title', label: 'Job title' }, { name: 'marketingOptOut', label: 'Marketing email', type: 'select', required: true, options: [{ value: 'false', label: 'Allowed' }, { value: 'true', label: 'Opted out' }] }] },
   account: { title: (r) => r.name, show: [['Industry', (r) => r.industry], ['Website', (r) => r.website], ['Phone', (r) => r.phone], ['City', (r) => r.city], ['State', (r) => r.state], ['GSTIN', (r) => r.gstin]],
     form: [{ name: 'name', label: 'Account name', required: true }, { name: 'industry', label: 'Industry' }, { name: 'website', label: 'Website' }, { name: 'phone', label: 'Phone' }, { name: 'city', label: 'City' }, { name: 'state', label: 'State' }, { name: 'gstin', label: 'GSTIN (15 chars)' }] },
-  deal: { title: (r) => r.name, show: [['Amount', (r) => inr(r.amountPaise)], ['Stage', (r) => r.stage], ['Probability', (r) => `${r.probability}%`], ['Expected close', (r) => r.expectedClose && new Date(r.expectedClose).toLocaleDateString()], ['Lost reason', (r) => r.lostReason]],
-    form: [{ name: 'name', label: 'Deal name', required: true }, { name: 'amount', label: 'Amount (₹)', type: 'number' }, { name: 'expectedClose', label: 'Expected close', type: 'date' }] },
+  deal: { title: (r) => r.name, show: [['Amount', (r) => inr(r.amountPaise)], ['Stage', (r) => r.stage], ['Probability', (r) => `${r.probability}%`], ['Expected close', (r) => r.expectedClose && new Date(r.expectedClose).toLocaleDateString()], ['Lost reason', (r) => r.lostReason], ['Competitor', (r) => r.competitor]],
+    form: [{ name: 'name', label: 'Deal name', required: true }, { name: 'amount', label: 'Amount (₹)', type: 'number' }, { name: 'expectedClose', label: 'Expected close', type: 'date' }, { name: 'competitor', label: 'Competitor' }] },
 };
 
 export default function Detail() {
@@ -26,6 +26,7 @@ export default function Detail() {
   const entity = ENTITY_OF[seg]; const me = useMe(); const canWrite = me.permissions.includes('crm.write');
   const { data, error, reload } = useList(() => api(`/crm/${seg}/${id}`), [seg, id]);
   const cf = useCustomFields(entity ?? 'lead');
+  const pipelines = useList<any>(() => (entity === 'deal' ? api('/crm/pipelines') : Promise.resolve(null)), [entity]);
   const [editing, setEditing] = useState(false); const [adding, setAdding] = useState(false); const [msg, setMsg] = useState('');
   const related = useList(() => (entity === 'account' ? Promise.all([api(`/crm/contacts?accountId=${id}&pageSize=50`), api(`/crm/deals?accountId=${id}&pageSize=50`)]) : Promise.resolve(null)), [id]);
   if (!entity) return <p role="alert" className="text-red-600">Unknown record type</p>;
@@ -42,14 +43,14 @@ export default function Detail() {
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">{spec.title(data)}</h1>
         {canWrite && <div className="flex gap-2">
           {entity === 'lead' && data.status !== 'CONVERTED' && <button className={btn} onClick={() => act(async () => { const c = await post(`/crm/leads/${id}/convert`, {}); r.push(`/crm/deals/${c.dealId}`); }, () => {})}>Convert</button>}
-          {entity === 'deal' && <select aria-label="Stage" value={data.stage} className="rounded-md border px-2 text-sm" onChange={(e) => { let lostReason: string | undefined; if (e.target.value === 'LOST') { lostReason = prompt('Reason for losing this deal?') ?? ''; if (!lostReason) return; } act(() => post(`/crm/deals/${id}/stage`, { stage: e.target.value, lostReason })); }}>{STAGES.map((s) => <option key={s}>{s}</option>)}</select>}
+          {entity === 'deal' && <select aria-label="Stage" value={data.stage} className="rounded-md border px-2 text-sm" onChange={(e) => { let lostReason: string | undefined; if (e.target.value === 'LOST') { lostReason = prompt('Reason for losing this deal?') ?? ''; if (!lostReason) return; } act(() => post(`/crm/deals/${id}/stage`, { stage: e.target.value, lostReason })); }}>{(pipelines.data?.find((p: any) => p.id === (data.pipelineId ?? null))?.stages ?? STAGES.map((key) => ({ key, name: key }))).map((s: any) => <option key={s.key} value={s.key}>{data.pipelineId ? s.name : s.key}</option>)}</select>}
           {!locked && <button className={btn2} onClick={() => setEditing(true)}>Edit</button>}
           <button className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50" onClick={() => confirm('Delete this record?') && act(() => api(`/crm/${seg}/${id}`, { method: 'DELETE' }), () => r.push(`/crm/${seg}`))}>Delete</button></div>}</div>
       {msg && <p role="alert" className="text-sm text-red-600">{msg}</p>}
       {locked && <p className="rounded bg-slate-100 p-2 text-sm text-slate-600">This record is closed and read-only.</p>}
       <dl className="grid gap-x-8 gap-y-3 rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200 md:grid-cols-3">
         {spec.show.map(([k, f]) => <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd>{f(data) || '—'}</dd></div>)}
-        {cf.defs.map((d) => <div key={d.id}><dt className="text-xs text-slate-500">{d.label}</dt><dd>{String(data.custom?.[d.key] ?? '—')}</dd></div>)}</dl>
+        {cf.defs.map((d) => <div key={d.id}><dt className="text-xs text-slate-500">{d.label}</dt><dd>{[data.custom?.[d.key] ?? '—'].flat().map((x) => (x === true ? 'Yes' : x === false ? 'No' : String(x))).join(', ')}</dd></div>)}</dl>
       {entity === 'account' && related.data && <div className="grid gap-4 md:grid-cols-2">
         <section className="rounded-lg bg-white p-4 ring-1 ring-slate-200"><h2 className="mb-2 font-medium">Contacts ({related.data[0].total})</h2>{related.data[0].items.map((c: any) => <Link key={c.id} href={`/crm/contacts/${c.id}`} className="block py-1 text-sm text-indigo-600">{c.firstName} {c.lastName}</Link>)}</section>
         <section className="rounded-lg bg-white p-4 ring-1 ring-slate-200"><h2 className="mb-2 font-medium">Deals ({related.data[1].total})</h2>{related.data[1].items.map((d: any) => <Link key={d.id} href={`/crm/deals/${d.id}`} className="block py-1 text-sm text-indigo-600">{d.name} · {inr(d.amountPaise)}</Link>)}</section></div>}

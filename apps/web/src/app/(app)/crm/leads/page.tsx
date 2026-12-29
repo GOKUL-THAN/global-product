@@ -6,6 +6,7 @@ import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, FormModal, inputCls, Modal, useList } from '@/components/ui';
 import { downloadCsv } from '@/lib/download';
 import { useMe } from '@/lib/me';
+import { Duplicates } from '@/components/duplicates';
 
 const STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'UNQUALIFIED', 'CONVERTED'];
 export default function Leads() {
@@ -17,7 +18,7 @@ export default function Leads() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Leads</h1>
-        <div className="flex gap-2"><button className={btn2} onClick={() => downloadCsv('/crm/leads/export', 'leads.csv').catch((e) => setMsg(errMsg(e)))}>Export CSV</button>
+        <div className="flex gap-2"><Duplicates entity="leads" /><button className={btn2} onClick={() => downloadCsv('/crm/leads/export', 'leads.csv').catch((e) => setMsg(errMsg(e)))}>Export CSV</button>
           {canWrite && <><button className={btn2} onClick={() => setImporting(true)}>Import CSV</button><button className={btn} onClick={() => setCreating(true)}>New lead</button></>}</div></div>
       <div className="flex gap-2"><input aria-label="Search leads" placeholder="Search name, company, email" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
         <select aria-label="Status filter" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={inputCls + ' max-w-[10rem]'}><option value="">All statuses</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></div>
@@ -29,7 +30,7 @@ export default function Leads() {
             {r.status !== 'CONVERTED' && <button onClick={() => act(() => post(`/crm/leads/${r.id}/convert`, {}), 'Lead converted to contact, account and deal')}>Convert</button>}
             <button className="text-red-600" onClick={() => confirm('Delete this lead?') && act(() => api(`/crm/leads/${r.id}`, { method: 'DELETE' }), 'Lead deleted')}>Delete</button></div> }]} />
       {creating && <FormModal title="New lead" onClose={() => setCreating(false)} onSubmit={async (v) => { await post('/crm/leads', splitCustom(v, cf.defs)); reload(); }}
-        fields={[{ name: 'firstName', label: 'First name', required: true }, { name: 'lastName', label: 'Last name', required: true }, { name: 'company', label: 'Company' }, { name: 'email', label: 'Email', type: 'email' }, { name: 'phone', label: 'Phone' }, { name: 'source', label: 'Source (website, referral, event…)' }, ...cf.fields]} />}
+        fields={[{ name: 'firstName', label: 'First name', required: true }, { name: 'lastName', label: 'Last name', required: true }, { name: 'company', label: 'Company' }, { name: 'email', label: 'Email', type: 'email' }, { name: 'phone', label: 'Phone' }, { name: 'source', label: 'Source (website, referral, event…)' }, { name: 'stateCode', label: 'State code (used for territory assignment)' }, ...cf.fields]} />}
       {importing && <ImportModal onClose={() => { setImporting(false); reload(); }} />}
     </div>
   );

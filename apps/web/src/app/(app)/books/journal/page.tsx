@@ -1,15 +1,17 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, errMsg, inr, inputCls, Modal, useList } from '@/components/ui';
+import { btn, btn2, errMsg, FormModal, inr, inputCls, Modal, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function Journal() {
   const canAdmin = useMe().permissions.includes('books.admin');
-  const [page, setPage] = useState(1); const [creating, setCreating] = useState(false); const [msg, setMsg] = useState('');
+  const [page, setPage] = useState(1); const [creating, setCreating] = useState(false); const [opening, setOpening] = useState(false); const [msg, setMsg] = useState('');
   const { data, error, reload } = useList(() => api(`/books/journal?page=${page}&pageSize=10`), [page]);
   return (
-    <div className="space-y-4"><div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Journal</h1>{canAdmin && <button className={btn} onClick={() => setCreating(true)}>Manual entry</button>}</div>
+    <div className="space-y-4"><div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Journal</h1>{canAdmin && <div className="flex gap-2"><button className={btn2} onClick={() => setOpening(true)}>Opening balances</button><button className={btn} onClick={() => setCreating(true)}>Manual entry</button></div>}</div>
+      {opening && <FormModal title="Opening balances (CSV: code,debit,credit)" onClose={() => setOpening(false)} onSubmit={async (v) => { await post('/books/journal/opening-balances', v); reload(); }}
+        fields={[{ name: 'date', label: 'As at', type: 'date', required: true }, { name: 'csv', label: 'Paste the rows, with the header line', type: 'textarea', required: true }]} />}
       {(error || msg) && <p role="alert" className="text-sm text-red-600">{error || msg}</p>}
       {data?.items.map((e: any) => <article key={e.id} className="rounded-lg bg-white p-3 text-sm ring-1 ring-slate-200">
         <div className="flex justify-between font-medium"><span>{e.number} · {e.date.slice(0, 10)} · {e.memo}</span><span className="text-xs text-slate-500">{e.source}{e.source === 'MANUAL' && canAdmin && <button className="ml-3 text-indigo-600" onClick={async () => { try { await post(`/books/journal/${e.id}/reverse`); reload(); } catch (x) { setMsg(errMsg(x)); } }}>Reverse</button>}</span></div>

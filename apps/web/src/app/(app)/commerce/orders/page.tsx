@@ -20,6 +20,7 @@ export default function Orders() {
         { header: '', cell: (o: any) => o.status === 'NEW' ? <div className="flex gap-2">
           {canAccept && <button className={btn} onClick={async () => { setErr(''); setMsg(''); try { const r = await post(`/commerce/orders/${o.id}/decision`, { action: 'accept' }); setMsg(`${o.code} accepted as sales order ${r.salesOrderNumber}`); list.reload(); } catch (e) { setErr(errMsg(e)); } }}>Accept</button>}
           {canWrite && <button className={btn2} onClick={() => setRejecting(o.id)}>Reject</button>}</div>
+          : o.returnStatus === 'REQUESTED' && canWrite ? <div className="space-y-1"><p className="text-xs text-amber-700">Return requested: {o.returnReason}</p><div className="flex gap-2">{(['approve', 'reject'] as const).map((a) => <button key={a} className={btn2} onClick={async () => { setErr(''); try { await post(`/commerce/orders/${o.id}/return`, { action: a }); list.reload(); } catch (e) { setErr(errMsg(e)); } }}>{a === 'approve' ? 'Approve return' : 'Decline'}</button>)}</div></div>
           : o.salesOrderId ? <Link className="text-indigo-600" href="/inventory/orders/sales">Sales orders</Link> : null }]} />
       {rejecting && <FormModal title="Reject order" submitLabel="Reject" onClose={() => setRejecting('')} onSubmit={async (v) => { await post(`/commerce/orders/${rejecting}/decision`, { action: 'reject', reason: v.reason }); list.reload(); }} fields={[{ name: 'reason', label: 'Reason', type: 'textarea', required: true }]} />}
     </div>
