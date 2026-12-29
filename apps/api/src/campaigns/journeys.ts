@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Get, 
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
-import { Prisma } from '@prisma/client';
+import { CampaignJourneyMember, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/audit.service';
 import { MailService } from '../common/mail.service';
@@ -78,7 +78,18 @@ export class JourneyService implements OnModuleInit, OnModuleDestroy {
 
   /** Sends each due step once. A member is claimed by moving its step forward before the email goes out. */
   async runDue(now = new Date(), organizationId?: string) {
-    const due = await this.prisma.campaignJourneyMember.findMany({ where: { status: 'ACTIVE', nextAt: { lte: now }, ...(organizationId ? { organizationId } : {}) }, orderBy: { nextAt: 'asc' }, take: 200 });
+    // Only members of running journeys: people waiting on paused ones would otherwise fill every batch.
+    const active = (await this.prisma.campaignJourney.findMany({ where: { status: 'ACTIVE', organizationId }, select: { id: true } })).map((j) => j.id);
+    let sent = 0;
+    for (let batch = 0; batch < 10 && active.length; batch++) {
+      const due = await this.prisma.campaignJourneyMember.findMany({ where: { status: 'ACTIVE', nextAt: { lte: now }, journeyId: { in: active } }, orderBy: { nextAt: 'asc' }, take: 200 });
+      sent += await this.sendSteps(due, now);
+      if (due.length < 200) break;
+    }
+    return { sent };
+  }
+
+  private async sendSteps(due: CampaignJourneyMember[], now: Date) {
     let sent = 0;
     for (const m of due) {
       const j = await this.prisma.campaignJourney.findUnique({ where: { id: m.journeyId } });
@@ -96,7 +107,7 @@ export class JourneyService implements OnModuleInit, OnModuleDestroy {
       const fill = (t: string) => t.replace(/\{\{\s*(name|firstName|lastName)\s*\}\}/g, (_, k) => (k === 'name' ? `${c.firstName} ${c.lastName}`.trim() : String((c as any)[k] ?? '')));
       if (await this.mail.send({ organizationId: m.organizationId, to: c.email!, subject: fill(step.subject), text: `${fill(step.body)}\n\n--\nUnsubscribe: ${unsubscribeUrl(c.id)}` }, { retry: false })) sent++;
     }
-    return { sent };
+    return sent;
   }
 
   // ───────── landing pages ─────────

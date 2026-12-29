@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsObject, IsOptional, IsString, IsUUID, Length } from 'class-validator';
 import type { AnalyticsMetric } from '@prisma/client';
@@ -134,7 +134,11 @@ export class CustomAnalyticsService implements OnModuleInit, OnModuleDestroy {
         });
         await this.mail.send({ to: user.email, subject: `Dashboard: ${d.name}`, text: lines.join('\n') || 'Nothing to show.', organizationId: s.organizationId });
         sent++;
-      } catch { /* the dashboard is gone or no longer shared with the owner */ await this.prisma.analyticsSchedule.deleteMany({ where: { id: s.id } }); }
+      } catch (e) {
+        // Gone, or no longer shared with the owner: stop the schedule. Anything else is a passing fault, so it stays for next time.
+        if (e instanceof NotFoundException) await this.prisma.analyticsSchedule.deleteMany({ where: { id: s.id } });
+        else new Logger('Schedules').error(`could not send dashboard ${s.dashboardId}: ${(e as Error).message}`);
+      }
     }
     return { sent };
   }
