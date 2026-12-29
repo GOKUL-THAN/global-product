@@ -810,3 +810,11 @@ Generated 2026-12-24 from the running API's OpenAPI description (682 operations)
 | DELETE | `/workspace/branches/{id}` |
 | PUT | `/workspace/branches/{id}/{kind}/{targetId}` |
 | GET | `/workspace/export` |
+
+## Time zones
+
+- `GET /auth/me` adds `user.timeZone`, `organizations[].timeZone` (both may be null) and `businessTimeZone` (the zone business dates are cut in).
+- `PUT /auth/me/preferences` `{ "timeZone": "Europe/London" | null }`: your own zone.
+- `PUT /workspace/time-zone` `{ "timeZone": string | null }`: needs `admin.organization.manage`; audited.
+- `PUT /analytics/settings` writes the same organization zone (needs `analytics.admin`). Reports stay in UTC until a zone is chosen.
+- Booking services take `timeZone` (IANA name; defaults to the organization's). `utcOffsetMinutes` is still accepted and used only when a service has no zone. `GET /public/bookings/:token` adds `timeZone` and `today`.

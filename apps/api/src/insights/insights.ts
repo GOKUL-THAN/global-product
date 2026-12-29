@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
+import { inrText, orgDate } from '../common/time';
 import { AccessService } from '../common/access.service';
 import { CurrentUser } from '../common/guards';
 import type { AuthUser } from '../common/auth.types';
@@ -13,7 +14,6 @@ export class ForecastQuery {
 
 const DAY = 86400e3;
 const day = (d: Date) => d.toISOString().slice(0, 10);
-const midnight = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b), m = s.length >> 1;
@@ -61,7 +61,7 @@ export class InsightsService {
   async latePayments(u: AuthUser) {
     await this.need(u, 'books');
     const [open, history] = await Promise.all([this.openInvoices(u.organizationId), this.payHistory(u.organizationId)]);
-    const today = midnight().getTime();
+    const today = (await orgDate(this.prisma, u.organizationId)).getTime();
     return open.map((i) => {
       const h = history.get(i.customerId);
       const overdueDays = Math.max(0, Math.round((today - i.dueDate.getTime()) / DAY));
@@ -77,7 +77,7 @@ export class InsightsService {
   /** Bank and cash today, plus open invoices (when each customer usually pays), minus open bills and payroll. */
   async cashFlow(u: AuthUser, q: ForecastQuery) {
     await this.need(u, 'books');
-    const org = u.organizationId, weeks = q.weeks ?? 13, today = midnight();
+    const org = u.organizationId, weeks = q.weeks ?? 13, today = await orgDate(this.prisma, u.organizationId);
     const [cash, invoices, history, bills, payroll] = await Promise.all([
       this.prisma.booksJournalLine.aggregate({ where: { account: { organizationId: org, systemKey: { in: ['BANK', 'CASH'] } } }, _sum: { debitPaise: true, creditPaise: true } }),
       this.openInvoices(org), this.payHistory(org),
@@ -149,6 +149,7 @@ export class InsightsService {
       const total = mine.reduce((n, c) => n + c._count, 0);
       return total >= 3 ? (mine.find((c) => c.stage === 'WON')?._count ?? 0) / total : null;
     };
+    const today = (await orgDate(this.prisma, org)).getTime();
     return open.map((d) => {
       const why = [`stage probability ${d.probability}%`];
       let score = d.probability;
@@ -157,7 +158,7 @@ export class InsightsService {
       const last = activity.find((a) => a.entityId === d.id)?._max.createdAt ?? d.createdAt;
       const quiet = Math.floor((Date.now() - last.getTime()) / DAY);
       if (quiet > 14) { score -= Math.min(25, quiet - 14); why.push(`no activity for ${quiet} days`); }
-      if (d.expectedClose && d.expectedClose.getTime() < midnight().getTime()) { score -= 15; why.push('expected close date has passed'); }
+      if (d.expectedClose && d.expectedClose.getTime() < today) { score -= 15; why.push('expected close date has passed'); }
       const likelihood = Math.max(1, Math.min(99, Math.round(score)));
       return { id: d.id, name: d.name, stage: d.stage, amountPaise: Number(d.amountPaise), likelihood, weightedPaise: Math.round((Number(d.amountPaise) * likelihood) / 100), why: why.join('; ') };
     }).sort((a, b) => b.weightedPaise - a.weightedPaise).slice(0, 100);
@@ -169,7 +170,7 @@ export class InsightsService {
     const org = u.organizationId;
     const subs = await this.prisma.billSubscription.findMany({ where: { organizationId: org, status: { in: ['ACTIVE', 'PAUSED'] } }, include: { plan: { select: { name: true } } }, take: 1000 });
     const [overdue, parties] = await Promise.all([
-      this.prisma.booksInvoice.groupBy({ by: ['customerId'], where: { organizationId: org, status: { in: ['SENT', 'PARTIAL'] }, dueDate: { lt: midnight() } }, _count: true }),
+      this.prisma.booksInvoice.groupBy({ by: ['customerId'], where: { organizationId: org, status: { in: ['SENT', 'PARTIAL'] }, dueDate: { lt: await orgDate(this.prisma, org) } }, _count: true }),
       this.prisma.booksParty.findMany({ where: { organizationId: org, id: { in: subs.map((s) => s.customerId) } }, select: { id: true, name: true } }),
     ]);
     return subs.map((s) => {
@@ -196,7 +197,7 @@ export class InsightsService {
       const usual = median(list.map((b) => Number(b.totalPaise)));
       list.forEach((b, i) => {
         const twin = list.slice(i + 1).find((o) => (b.vendorRef && o.vendorRef?.toLowerCase() === b.vendorRef.toLowerCase()) || (o.totalPaise === b.totalPaise && Math.abs(o.issueDate.getTime() - b.issueDate.getTime()) <= 30 * DAY));
-        if (twin) out.push({ id: b.id, kind: 'Possible duplicate bill', href: `/books/bills/${b.id}`, detail: `${b.vendor.name}: ₹${(Number(b.totalPaise) / 100).toFixed(2)} on ${day(b.issueDate)} looks like the bill of ${day(twin.issueDate)}` });
+        if (twin) out.push({ id: b.id, kind: 'Possible duplicate bill', href: `/books/bills/${b.id}`, detail: `${b.vendor.name}: ${inrText(b.totalPaise)} on ${day(b.issueDate)} looks like the bill of ${day(twin.issueDate)}` });
         if (list.length >= 5 && usual > 0 && Number(b.totalPaise) > 3 * usual) out.push({ id: `${b.id}-large`, kind: 'Unusually large bill', href: `/books/bills/${b.id}`, detail: `${b.vendor.name}: ${(Number(b.totalPaise) / usual).toFixed(1)} times their usual amount` });
       });
     }

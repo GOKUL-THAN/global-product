@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDate, orgDay } from '../common/time';
 import type { AuthUser } from '../common/auth.types';
 import { LedgerService } from './ledger.service';
 
@@ -65,7 +66,7 @@ export class ReportsService {
 
   async receivablesAging(u: AuthUser) {
     const buckets = ['current', 'd1_30', 'd31_60', 'd61_90', 'd90plus'] as const;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = await orgDay(this.prisma, u.organizationId);
     // Added up in the database: an organization can have far more open invoices than are worth loading.
     const found = await this.prisma.$queryRaw<Record<string, any>[]>`
       SELECT c.id AS "customerId", c.name AS customer,
@@ -112,9 +113,9 @@ export class ReportsService {
   async dashboard(u: AuthUser) {
     const rows = await this.totals(u.organizationId);
     const bal = (k: string) => n(rows.find((r) => r.systemKey === k)?.balance);
-    const m = new Date(); const from = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), 1)).toISOString();
+    const m = await orgDate(this.prisma, u.organizationId); const from = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), 1)).toISOString();
     const pl = await this.profitAndLoss(u, from);
-    const overdue = await this.prisma.booksInvoice.aggregate({ where: { organizationId: u.organizationId, status: { in: ['SENT', 'PARTIAL'] }, dueDate: { lt: new Date() } }, _count: true, _sum: { totalPaise: true, paidPaise: true, creditedPaise: true } });
+    const overdue = await this.prisma.booksInvoice.aggregate({ where: { organizationId: u.organizationId, status: { in: ['SENT', 'PARTIAL'] }, dueDate: { lt: m } }, _count: true, _sum: { totalPaise: true, paidPaise: true, creditedPaise: true } });
     return { receivablesPaise: bal('AR'), payablesPaise: bal('AP'), cashPaise: bal('CASH') + bal('BANK'), incomeThisMonthPaise: pl.totalIncomePaise, expensesThisMonthPaise: pl.totalExpensesPaise, netProfitThisMonthPaise: pl.netProfitPaise,
       overdueInvoices: overdue._count, overduePaise: n(overdue._sum.totalPaise) - n(overdue._sum.paidPaise) - n(overdue._sum.creditedPaise) };
   }

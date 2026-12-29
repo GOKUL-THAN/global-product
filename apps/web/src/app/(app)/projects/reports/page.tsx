@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { api } from '@/lib/api';
 import { card, ErrorNote, inputCls, useList } from '@/components/ui';
 import { hm } from '@/lib/proj';
+import { todayISO, isoDaysFromToday } from '@/lib/format';
 
 export default function Reports() {
-  const [from, setFrom] = useState(new Date(Date.now() - 30 * 86400e3).toISOString().slice(0, 10)); const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
+  const [from, setFrom] = useState(isoDaysFromToday(-30)); const [to, setTo] = useState(todayISO());
   const { data: d, error } = useList(() => api(`/projects/reports/utilization?from=${from}&to=${to}`), [from, to]);
   return (
     <div className="space-y-4"><h1 className="text-2xl font-semibold">Utilization</h1>

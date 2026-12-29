@@ -7,10 +7,15 @@ import { AuditService } from '../common/audit.service';
 import { CurrentUser } from '../common/guards';
 import { RequirePermissions } from '../common/auth.types';
 import type { AuthUser } from '../common/auth.types';
+import { isTimeZone } from '../common/time';
 
 export class BrandingDto {
   /** A #rrggbb colour, or null for the default. */
   @ValidateIf((_o, v) => v !== null) @Matches(/^#[0-9a-fA-F]{6}$/) brandColor: string | null;
+}
+export class TimeZoneSettingDto {
+  /** An IANA zone, or null for the server default. */
+  @ValidateIf((_o, v) => v !== null) @IsString() @Length(1, 60) timeZone: string | null;
 }
 export class MenuDto {
   /** Shown instead of the product name; null for the default. */
@@ -48,6 +53,13 @@ export class WorkspaceService {
     await this.prisma.organization.update({ where: { id: u.organizationId }, data: { brandColor: b.brandColor } });
     await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'organization.branding', entity: 'organization', entityId: u.organizationId });
     return { brandColor: b.brandColor };
+  }
+
+  async setTimeZone(u: AuthUser, b: TimeZoneSettingDto) {
+    if (b.timeZone !== null && !isTimeZone(b.timeZone)) throw new BadRequestException('Unknown time zone');
+    await this.prisma.organization.update({ where: { id: u.organizationId }, data: { timeZone: b.timeZone } });
+    await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'organization.timezone', entity: 'organization', entityId: u.organizationId, metadata: { timeZone: b.timeZone } });
+    return { timeZone: b.timeZone };
   }
 
   async setMenu(u: AuthUser, b: MenuDto) {
@@ -128,6 +140,7 @@ export class WorkspaceController {
   constructor(private s: WorkspaceService) {}
   @Get('branding') branding(@CurrentUser() u: AuthUser) { return this.s.branding(u); }
   @Put('branding') @ORG setBranding(@CurrentUser() u: AuthUser, @Body() b: BrandingDto) { return this.s.setBranding(u, b); }
+  @Put('time-zone') @ORG setTimeZone(@CurrentUser() u: AuthUser, @Body() b: TimeZoneSettingDto) { return this.s.setTimeZone(u, b); }
   @Put('menu') @ORG setMenu(@CurrentUser() u: AuthUser, @Body() b: MenuDto) { return this.s.setMenu(u, b); }
   @Get('branches') @ORG branches(@CurrentUser() u: AuthUser) { return this.s.branches(u); }
   @Post('branches') @ORG addBranch(@CurrentUser() u: AuthUser, @Body() b: BranchDto) { return this.s.addBranch(u, b); }

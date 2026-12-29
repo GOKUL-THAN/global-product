@@ -2,9 +2,10 @@
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, DataTable, FormModal, inputCls, useList } from '@/components/ui';
+import { thisMonth } from '@/lib/format';
 
 export default function Shifts() {
-  const shifts = useList<any>(() => api('/people/shifts'), []); const [adding, setAdding] = useState(false); const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const shifts = useList<any>(() => api('/people/shifts'), []); const [adding, setAdding] = useState(false); const [month, setMonth] = useState(thisMonth());
   const late = useList<any>(() => api(`/people/late-arrivals?month=${month}`), [month]);
   return (
     <div className="space-y-6">

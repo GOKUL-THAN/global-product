@@ -7,6 +7,7 @@ import { downloadFile } from '@/lib/download';
 import { btn, btn2, DataTable, errMsg, FormModal, UploadModal, useList, ErrorNote, inputCls } from '@/components/ui';
 import { StatusBadge } from '@/components/breakdown';
 import { useMe } from '@/lib/me';
+import { formatDate } from '@/lib/format';
 
 const STAGES = ['APPLIED', 'SCREENING', 'INTERVIEW', 'OFFER', 'HIRED', 'REJECTED'];
 
@@ -24,7 +25,7 @@ function Inner() {
       <ErrorNote>{err}</ErrorNote>
       <section className="space-y-2"><div className="flex flex-wrap items-center gap-3"><h2 className="font-medium">Pipeline</h2><select aria-label="Stage" className={inputCls + ' max-w-[12rem]'} value={stage} onChange={(e) => setStage(e.target.value)}><option value="">All stages</option>{STAGES.map((s) => <option key={s}>{s}</option>)}</select></div>
         <DataTable rows={apps.data} error={apps.error} loading empty="No applications" columns={[
-          { header: 'Candidate', cell: (a: any) => <Link className="text-accent-text" href={`/recruit/applications/${a.id}`}>{a.candidate.fullName}</Link> }, { header: 'Job', cell: (a: any) => a.job.title }, { header: 'Stage', cell: (a: any) => <StatusBadge status={a.stage} /> }, { header: 'Applied', cell: (a: any) => a.createdAt.slice(0, 10) }]} /></section>
+          { header: 'Candidate', cell: (a: any) => <Link className="text-accent-text" href={`/recruit/applications/${a.id}`}>{a.candidate.fullName}</Link> }, { header: 'Job', cell: (a: any) => a.job.title }, { header: 'Stage', cell: (a: any) => <StatusBadge status={a.stage} /> }, { header: 'Applied', cell: (a: any) => formatDate(a.createdAt) }]} /></section>
       <section className="space-y-2"><div className="flex flex-wrap items-center gap-3"><h2 className="font-medium">All candidates</h2><input aria-label="Filter by tag" placeholder="Filter by tag" value={tag} maxLength={30} onChange={(e) => setTag(e.target.value)} className={inputCls + ' max-w-[12rem]'} /></div>
         <DataTable rows={cands.data} error={cands.error} loading empty="No candidates yet" columns={[
           { header: 'Name', cell: (c: any) => c.fullName }, { header: 'Email', cell: (c: any) => c.email }, { header: 'Tags', cell: (c: any) => <span>{c.tags.join(', ')}{c.referredBy && <span className="text-faint"> · referred by {c.referredBy}</span>} {canWrite && <button className="text-accent-text" onClick={() => setEditing(c)}>Edit</button>}</span> },

@@ -68,3 +68,4 @@
 53. **Mail is internal-first**: delivery between members is a database write; outside delivery uses SMTP and is never reported as sent unless the server accepted it.
 54. Replaces #8 for browsers: the refresh token is only in an httpOnly cookie; responses to the web Origin omit it. Other clients still receive it in the body.
 55. Unsubscribe links are HMAC-signed per contact and opt out only on POST, so link scanners change nothing.
+56. **Time zones and formats without a library**: `organizations.timeZone` decides business dates (server `common/time.ts`, fallback `ORG_TIMEZONE`); `users.timeZone` only changes how timestamps are shown. Screens format through `lib/format.ts` (en-IN, `Intl`). Date columns are calendar days and are never zone-shifted. Booking hours are held in a named zone.

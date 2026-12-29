@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { api } from '@/lib/api';
 import { btn2, useList, card, ErrorNote, inputCls } from '@/components/ui';
 import { Section, useRun } from '@/components/feature';
+import { inr } from '@/lib/format';
 
 const FIELDS: [string, string][] = [['amountPaise', 'Amount'], ['expectedClose', 'Expected close date'], ['accountId', 'Account'], ['contactId', 'Contact'], ['competitor', 'Competitor']];
 
 function Node({ t }: { t: any }) {
-  return <li><span className="font-medium">{t.name}</span> <span className="text-faint">states {t.states.join(', ')} · {t.openDeals} open deals · ₹{(t.openPaise / 100).toLocaleString('en-IN')}</span>
+  return <li><span className="font-medium">{t.name}</span> <span className="text-faint">states {t.states.join(', ')} · {t.openDeals} open deals · {inr(t.openPaise)}</span>
     {t.children.length > 0 && <ul className="ml-5 list-disc">{t.children.map((c: any) => <Node key={c.id} t={c} />)}</ul>}</li>;
 }
 

@@ -7,9 +7,10 @@ import { api, post } from '@/lib/api';
 import { btn, card, ErrorNote, errMsg, inputCls, Loading, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
 import { TicketExtras } from '@/components/desk-extras';
+import { formatDateTime } from '@/lib/format';
 
 // The viewer's own timezone, not the UTC the server sends.
-const when = (s?: string | null) => (s ? new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+const when = formatDateTime;
 const badge = (s: { state: string; dueAt: string | null }) => (s.state === 'NONE' ? '—' : <span className={s.state === 'BREACHED' ? 'text-danger' : s.state === 'MET' ? 'text-success' : ''}>{s.state.toLowerCase()} (due {when(s.dueAt)})</span>);
 
 export default function TicketPage() {

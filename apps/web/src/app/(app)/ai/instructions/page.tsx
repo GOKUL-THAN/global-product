@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, inputCls, useList } from '@/components/ui';
 import { useRun } from '@/components/feature';
+import { formatDateTime } from '@/lib/format';
 
 export default function Instructions() {
   const versions = useList<any>(() => api('/ai/instructions'), []);
@@ -17,7 +18,7 @@ export default function Instructions() {
       <textarea aria-label="Instructions" rows={6} maxLength={4000} value={text ?? current} onChange={(e) => setText(e.target.value)} className={inputCls} />
       <button className={btn} disabled={text === null} onClick={() => run(() => post('/ai/instructions', { text }), 'Saved as a new version')}>Save new version</button>
       <DataTable rows={versions.data} error={versions.error} empty="No instructions yet" columns={[
-        { header: 'Version', cell: (r: any) => r.version }, { header: 'Saved', cell: (r: any) => new Date(r.createdAt).toLocaleString() }, { header: 'Text', cell: (r: any) => r.text },
+        { header: 'Version', cell: (r: any) => r.version }, { header: 'Saved', cell: (r: any) => formatDateTime(r.createdAt) }, { header: 'Text', cell: (r: any) => r.text },
         { header: '', key: 'a', cell: (r: any) => r.version !== versions.data?.[0]?.version && <button className={btn2} onClick={() => run(() => post('/ai/instructions', { text: r.text }), 'Restored')}>Use again</button> },
       ]} />
     </div>

@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { btn, DataTable, inr, inputCls, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
 import { ExportButton, useCustomColumns } from '@/components/custom-fields';
+import { formatDay } from '@/lib/format';
 
 const INV = true;
 export default function List() {
@@ -19,7 +20,7 @@ export default function List() {
         <select aria-label="Status filter" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={inputCls + ' max-w-[10rem]'}><option value="">All statuses</option>{(INV ? ['DRAFT', 'SENT', 'PARTIAL', 'PAID', 'CREDITED', 'VOID'] : ['DRAFT', 'OPEN', 'PARTIAL', 'PAID', 'VOID']).map((s) => <option key={s}>{s}</option>)}</select></div>
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage}
         columns={[{ header: 'Number', cell: (r: any) => <Link className="text-accent-text" href={`/books/invoices/${r.id}`}>{r.number ?? '(draft)'}</Link> }, { header: INV ? 'Customer' : 'Vendor', cell: (r: any) => (INV ? r.customer : r.vendor).name },
-          { header: 'Issued', cell: (r: any) => r.issueDate.slice(0, 10) }, { header: 'Due', cell: (r: any) => r.dueDate.slice(0, 10) }, { header: 'Total', cell: (r: any) => inr(r.totalPaise) }, { header: 'Balance', cell: (r: any) => inr(r.totalPaise - r.paidPaise - r.creditedPaise) }, { header: 'Status', cell: (r: any) => r.status }, ...custom]} />
+          { header: 'Issued', cell: (r: any) => formatDay(r.issueDate) }, { header: 'Due', cell: (r: any) => formatDay(r.dueDate) }, { header: 'Total', cell: (r: any) => inr(r.totalPaise) }, { header: 'Balance', cell: (r: any) => inr(r.totalPaise - r.paidPaise - r.creditedPaise) }, { header: 'Status', cell: (r: any) => r.status }, ...custom]} />
     </div>
   );
 }

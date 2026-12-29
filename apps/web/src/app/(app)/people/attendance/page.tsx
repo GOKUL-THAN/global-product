@@ -5,10 +5,11 @@ import { btn, btn2, DataTable, FormModal, inputCls, useList } from '@/components
 import { StatusBadge } from '@/components/breakdown';
 import { hm } from '@/lib/proj';
 import { useMe } from '@/lib/me';
+import { formatTime, thisMonth } from '@/lib/format';
 
-const time = (s: string | null) => (s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—');
+const time = formatTime;
 export default function Attendance() {
-  const isHr = useMe().permissions.includes('people.write'); const [month, setMonth] = useState(new Date().toISOString().slice(0, 7)); const [view, setView] = useState<'mine' | 'all'>('mine'); const [fixing, setFixing] = useState(false);
+  const isHr = useMe().permissions.includes('people.write'); const [month, setMonth] = useState(thisMonth()); const [view, setView] = useState<'mine' | 'all'>('mine'); const [fixing, setFixing] = useState(false);
   const mine = useList(() => api(`/people/attendance?month=${month}`), [month]); const all = useList(() => (isHr && view === 'all' ? api(`/people/attendance/summary?month=${month}`) : Promise.resolve(null)), [month, view]);
   const emps = useList(() => (isHr ? api('/people/employees?status=ACTIVE&pageSize=100') : Promise.resolve(null)), []);
   return (

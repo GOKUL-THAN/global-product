@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateNested } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
+import { latestDate, orgDate } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import { CurrentUser } from '../common/guards';
 import { RequirePermissions, RequireProduct } from '../common/auth.types';
@@ -28,7 +29,6 @@ export class RecurringPatchDto { @IsIn(['ACTIVE', 'PAUSED', 'ENDED']) status: st
 
 const day = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00.000Z`);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-const today = () => day(new Intl.DateTimeFormat('en-CA', { timeZone: process.env.ORG_TIMEZONE ?? 'Asia/Kolkata' }).format(new Date()));
 /** Counted from the start date, so month ends never drift. */
 export const occurrence = (start: Date, interval: string, n: number) =>
   interval === 'WEEKLY' ? new Date(start.getTime() + 7 * n * 86400e3) : addMonths(start, n * ({ MONTHLY: 1, QUARTERLY: 3, YEARLY: 12 } as Record<string, number>)[interval]);
@@ -53,7 +53,7 @@ export class RecurringService implements OnModuleInit, OnModuleDestroy {
   async create(u: AuthUser, b: RecurringDto) {
     if (b.kind === 'bill' && !b.expenseAccountId) throw new BadRequestException('A recurring bill needs an expense account');
     if (b.endDate && day(b.endDate) < day(b.startDate)) throw new BadRequestException('endDate cannot be before startDate');
-    if (day(b.startDate) < new Date(today().getTime() - 366 * 86400e3)) throw new BadRequestException('startDate cannot be more than a year ago');
+    if (day(b.startDate) < new Date((await orgDate(this.prisma, u.organizationId)).getTime() - 366 * 86400e3)) throw new BadRequestException('startDate cannot be more than a year ago');
     const party = await this.prisma.booksParty.findFirst({ where: { id: b.partyId, organizationId: u.organizationId, deletedAt: null, kind: b.kind === 'invoice' ? 'CUSTOMER' : 'VENDOR' } });
     if (!party) throw new BadRequestException(b.kind === 'invoice' ? 'Customer not found' : 'Vendor not found');
     if (b.expenseAccountId && !(await this.prisma.booksAccount.findFirst({ where: { id: b.expenseAccountId, organizationId: u.organizationId, type: { in: ['EXPENSE', 'ASSET'] }, isActive: true } }))) throw new BadRequestException('Expense account not found');
@@ -71,7 +71,8 @@ export class RecurringService implements OnModuleInit, OnModuleDestroy {
     if (r.status === 'ENDED') throw new ConflictException('An ended schedule cannot be restarted');
     let { cycle, nextDate } = r;
     // Dates missed while paused are not raised afterwards.
-    if (r.status === 'PAUSED' && b.status === 'ACTIVE') while (nextDate < today()) nextDate = occurrence(r.startDate, r.interval, ++cycle);
+    const today = await orgDate(this.prisma, u.organizationId);
+    if (r.status === 'PAUSED' && b.status === 'ACTIVE') while (nextDate < today) nextDate = occurrence(r.startDate, r.interval, ++cycle);
     return this.prisma.booksRecurring.update({ where: { id }, data: { status: b.status, cycle, nextDate } });
   }
   async remove(u: AuthUser, id: string) {
@@ -81,11 +82,12 @@ export class RecurringService implements OnModuleInit, OnModuleDestroy {
   }
 
   async runDue(organizationId?: string) {
-    const due = await this.prisma.booksRecurring.findMany({ where: { status: 'ACTIVE', nextDate: { lte: today() }, organizationId }, orderBy: { nextDate: 'asc' }, take: 500 });
+    const due = await this.prisma.booksRecurring.findMany({ where: { status: 'ACTIVE', nextDate: { lte: latestDate() }, organizationId }, orderBy: { nextDate: 'asc' }, take: 500 });
     let created = 0, failed = 0;
     for (const first of due) {
       let r = first;
-      for (let i = 0; i < 12 && r.status === 'ACTIVE' && r.nextDate <= today(); i++) {
+      const today = await orgDate(this.prisma, first.organizationId);
+      for (let i = 0; i < 12 && r.status === 'ACTIVE' && r.nextDate <= today; i++) {
         const next = occurrence(r.startDate, r.interval, r.cycle + 1);
         const status = r.endDate && next > r.endDate ? 'ENDED' : 'ACTIVE';
         // Claiming the date first means two runs can never raise the same document.

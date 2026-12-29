@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { api, post, session } from '@/lib/api';
 import { NotificationSettings } from '@/components/notification-settings';
+import { formatDateTime } from '@/lib/format';
 
 interface Item { id: string; title: string; body: string; link: string | null; readAt: string | null; createdAt: string }
 
@@ -55,7 +56,7 @@ export function NotificationBell() {
           {!data?.items.length && <li className="p-4 text-center text-faint">You have no notifications</li>}
           {data?.items.map((n) => <li key={n.id} className="border-b border-line"><button role="menuitem" onClick={() => openItem(n)} className={`block w-full px-3 py-2 text-left hover:bg-subtle ${n.readAt ? 'text-faint' : 'font-medium'}`}>
             <span className="block">{n.title}</span>{n.body && <span className="block text-xs font-normal">{n.body}</span>}
-            <span className="block text-xs font-normal text-faint">{new Date(n.createdAt).toLocaleString()}</span></button></li>)}
+            <span className="block text-xs font-normal text-faint">{formatDateTime(n.createdAt)}</span></button></li>)}
         </ul>
       </div>}
     </div>

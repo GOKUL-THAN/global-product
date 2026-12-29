@@ -2,6 +2,7 @@ import { NotificationService } from '../common/notification.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { dayIn, orgDay, orgZone } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import type { AuthUser } from '../common/auth.types';
 import * as d from './people.dto';
@@ -9,8 +10,6 @@ import { applyComponents } from './pay';
 
 type Tx = Prisma.TransactionClient;
 type EmpRow = Prisma.HrEmployeeGetPayload<object>;
-const TZ = () => process.env.ORG_TIMEZONE ?? 'Asia/Kolkata';
-export const todayStr = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ() });
 const dayOf = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00.000Z`);
 const iso = (dt: Date) => dt.toISOString().slice(0, 10);
 const clean = (o: any) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -213,17 +212,18 @@ export class PeopleService {
   }
   /** Tops up monthly-earned leave to what is due by now. Safe to run any number of times. */
   async accrueDue(organizationId?: string, now = new Date()) {
-    const year = now.getUTCFullYear();
     const types = await this.prisma.hrLeaveType.findMany({ where: { organizationId, accrual: 'MONTHLY', isActive: true, paid: true } });
     let topped = 0;
     for (const t of types) {
+      const local = new Date(`${await orgDay(this.prisma, t.organizationId, now)}T00:00:00Z`);
+      const year = local.getUTCFullYear();
       const balances = await this.prisma.hrLeaveBalance.findMany({ where: { organizationId: t.organizationId, leaveTypeId: t.id, year } });
       const emps = await this.prisma.hrEmployee.findMany({ where: { id: { in: balances.map((b) => b.employeeId) }, status: 'ACTIVE' }, select: { id: true, joinDate: true } });
       for (const e of emps) {
         topped += await this.prisma.$transaction(async (tx) => {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'accrual' + e.id + t.id}))`;
           const had = await tx.hrLeaveLedger.aggregate({ where: { employeeId: e.id, leaveTypeId: t.id, year, reason: { in: ['ALLOCATION', 'ACCRUAL'] } }, _sum: { deltaHalfDays: true } });
-          const due = earned(t.annualHalfDays, e.joinDate, year, now) - (had._sum.deltaHalfDays ?? 0);
+          const due = earned(t.annualHalfDays, e.joinDate, year, local) - (had._sum.deltaHalfDays ?? 0);
           if (due <= 0) return 0;
           await tx.hrLeaveBalance.updateMany({ where: { employeeId: e.id, leaveTypeId: t.id, year }, data: { allottedHalfDays: { increment: due } } });
           await tx.hrLeaveLedger.create({ data: { organizationId: t.organizationId, employeeId: e.id, leaveTypeId: t.id, year, deltaHalfDays: due, reason: 'ACCRUAL' } });
@@ -320,7 +320,7 @@ export class PeopleService {
     const r = await this.prisma.hrLeaveRequest.findFirst({ where: { id, organizationId: u.organizationId } }); if (!r) throw new NotFoundException('Leave request not found');
     const me = await this.meEmp(u, false);
     if (r.employeeId !== me?.id && !this.isHr(u)) throw new NotFoundException('Leave request not found');
-    if (r.status === 'APPROVED' && r.startDate <= dayOf(todayStr())) throw new ConflictException('Leave that has already started cannot be cancelled — ask HR to adjust the balance');
+    if (r.status === 'APPROVED' && r.startDate <= dayOf(await orgDay(this.prisma, u.organizationId))) throw new ConflictException('Leave that has already started cannot be cancelled — ask HR to adjust the balance');
     if (!['PENDING', 'APPROVED'].includes(r.status)) throw new ConflictException(`A ${r.status.toLowerCase()} request cannot be cancelled`);
     await this.prisma.$transaction((tx) => this.cancelTx(tx, r, u.id, r.employeeId === me?.id ? 'Cancelled by employee' : 'Cancelled by HR'));
     await this.log(u, 'leave.cancelled', id); return { cancelled: true };
@@ -356,7 +356,7 @@ export class PeopleService {
   async checkIn(u: AuthUser, at: { ip?: string; latitude?: number; longitude?: number } = {}) {
     const emp = await this.meEmp(u); if (emp.status !== 'ACTIVE') throw new ConflictException('Employee is not active');
     await this.allowedPlace(u.organizationId, at);
-    const date = dayOf(todayStr());
+    const date = dayOf(await orgDay(this.prisma, u.organizationId));
     try { return await this.prisma.hrAttendance.create({ data: { organizationId: u.organizationId, employeeId: emp.id, date, checkInAt: new Date(), source: 'SELF', inIp: at.ip, inLatitude: at.latitude, inLongitude: at.longitude } }); }
     catch (e) { this.uniq(e, 'You have already checked in today'); }
   }
@@ -374,18 +374,19 @@ export class PeopleService {
     throw new ConflictException('You can only check in from the office. Ask HR to record your attendance if you are working elsewhere.');
   }
   async checkOut(u: AuthUser) {
-    const emp = await this.meEmp(u); const date = dayOf(todayStr());
+    const emp = await this.meEmp(u); const date = dayOf(await orgDay(this.prisma, u.organizationId));
     const r = await this.prisma.hrAttendance.updateMany({ where: { employeeId: emp.id, date, checkInAt: { not: null }, checkOutAt: null }, data: { checkOutAt: new Date() } });
     if (!r.count) throw new ConflictException('Check in first (or you have already checked out today)');
     return this.prisma.hrAttendance.findFirst({ where: { employeeId: emp.id, date } });
   }
   async regularize(u: AuthUser, b: d.RegularizeDto) {
     const emp = await this.prisma.hrEmployee.findFirst({ where: { id: b.employeeId, organizationId: u.organizationId } }); if (!emp) throw new BadRequestException('Employee not found');
-    const date = dayOf(b.date); if (date > dayOf(todayStr())) throw new BadRequestException('Cannot record attendance for a future date');
+    const zone = await orgZone(this.prisma, u.organizationId);
+    const date = dayOf(b.date); if (date > dayOf(dayIn(zone))) throw new BadRequestException('Cannot record attendance for a future date');
     if (!b.checkIn) throw new BadRequestException('checkIn is required');
     const ci = new Date(b.checkIn), co = b.checkOut ? new Date(b.checkOut) : null;
     if (co && co < ci) throw new BadRequestException('checkOut cannot be before checkIn');
-    if (iso(ci) !== iso(date) && ci.toLocaleDateString('en-CA', { timeZone: TZ() }) !== iso(date)) throw new BadRequestException('checkIn must fall on the given date');
+    if (iso(ci) !== iso(date) && dayIn(zone, ci) !== iso(date)) throw new BadRequestException('checkIn must fall on the given date');
     const r = await this.prisma.hrAttendance.upsert({ where: { employeeId_date: { employeeId: emp.id, date } }, create: { organizationId: u.organizationId, employeeId: emp.id, date, checkInAt: ci, checkOutAt: co, source: 'HR', note: b.note }, update: { checkInAt: ci, checkOutAt: co, source: 'HR', note: b.note } });
     await this.log(u, 'attendance.regularized', emp.id, { date: b.date, note: b.note }); return r;
   }
@@ -401,19 +402,21 @@ export class PeopleService {
   async attendance(u: AuthUser, q: d.ListQ) {
     const me = await this.meEmp(u, !q.employeeId); const employeeId = q.employeeId ?? me!.id; if (employeeId !== me?.id && !this.isHr(u)) throw new NotFoundException('Employee not found');
     const emp = await this.prisma.hrEmployee.findFirst({ where: { id: employeeId, organizationId: u.organizationId } }); if (!emp) throw new NotFoundException('Employee not found');
-    const month = q.month ?? todayStr().slice(0, 7); const { from, to } = monthRange(month);
+    const today = await orgDay(this.prisma, u.organizationId);
+    const month = q.month ?? today.slice(0, 7); const { from, to } = monthRange(month);
     const [recs, leaves, hol] = await Promise.all([this.prisma.hrAttendance.findMany({ where: { employeeId, date: { gte: from, lte: to } } }), this.prisma.hrLeaveRequest.findMany({ where: { employeeId, status: 'APPROVED', startDate: { lte: to }, endDate: { gte: from } } }), this.holidaySet(u.organizationId, from, to, emp.workLocation)]);
     const days: Date[] = []; for (let t = from < emp.joinDate ? emp.joinDate : from; t <= (emp.exitDate && emp.exitDate < to ? emp.exitDate : to); t = addDays(t, 1)) days.push(t);
-    const rows = this.classify(days, hol, new Map(recs.map((r) => [iso(r.date), r])), leaves, todayStr());
+    const rows = this.classify(days, hol, new Map(recs.map((r) => [iso(r.date), r])), leaves, today);
     const count = (s: string) => rows.filter((r) => r.status === s).length;
     return { month, employeeId, days: rows, totals: { present: count('PRESENT') + count('PRESENT_HALF_LEAVE'), absent: count('ABSENT'), leave: count('LEAVE') + count('HALF_LEAVE') / 2, workedMinutes: rows.reduce((s, r) => s + r.workedMinutes, 0) } };
   }
   async attendanceSummary(u: AuthUser, q: d.ListQ) {
-    const month = q.month ?? todayStr().slice(0, 7); const { from, to } = monthRange(month); const org = u.organizationId;
+    const today = await orgDay(this.prisma, u.organizationId);
+    const month = q.month ?? today.slice(0, 7); const { from, to } = monthRange(month); const org = u.organizationId;
     const [emps, recs, leaves, hol] = await Promise.all([this.prisma.hrEmployee.findMany({ where: { organizationId: org, joinDate: { lte: to }, OR: [{ exitDate: null }, { exitDate: { gte: from } }] }, orderBy: { code: 'asc' } }), this.prisma.hrAttendance.findMany({ where: { organizationId: org, date: { gte: from, lte: to } } }), this.prisma.hrLeaveRequest.findMany({ where: { organizationId: org, status: 'APPROVED', startDate: { lte: to }, endDate: { gte: from } } }), this.holidayRows(org, from, to)]);
     const rows = emps.map((e) => {
       const days: Date[] = []; for (let t = from < e.joinDate ? e.joinDate : from; t <= (e.exitDate && e.exitDate < to ? e.exitDate : to); t = addDays(t, 1)) days.push(t);
-      const c = this.classify(days, this.holidaysAt(hol, e.workLocation), new Map(recs.filter((r) => r.employeeId === e.id).map((r) => [iso(r.date), r])), leaves.filter((l) => l.employeeId === e.id), todayStr()); const n = (s: string) => c.filter((r) => r.status === s).length;
+      const c = this.classify(days, this.holidaysAt(hol, e.workLocation), new Map(recs.filter((r) => r.employeeId === e.id).map((r) => [iso(r.date), r])), leaves.filter((l) => l.employeeId === e.id), today); const n = (s: string) => c.filter((r) => r.status === s).length;
       return { employeeId: e.id, code: e.code, fullName: e.fullName, present: n('PRESENT') + n('PRESENT_HALF_LEAVE'), absent: n('ABSENT'), leave: n('LEAVE') + n('HALF_LEAVE') / 2, workedMinutes: c.reduce((s, r) => s + r.workedMinutes, 0) };
     });
     return { month, rows };
@@ -445,7 +448,7 @@ export class PeopleService {
     return { WD, slips };
   }
   async createPayroll(u: AuthUser, b: d.PayrollDto) {
-    if (b.month > todayStr().slice(0, 7)) throw new BadRequestException('Payroll cannot be run for a future month');
+    if (b.month > (await orgDay(this.prisma, u.organizationId)).slice(0, 7)) throw new BadRequestException('Payroll cannot be run for a future month');
     const { WD, slips } = await this.computeSlips(u.organizationId, b.month);
     if (!slips.length) throw new BadRequestException('No employees with a salary were employed in that month');
     const run = await this.prisma.$transaction(async (tx) => {
@@ -527,7 +530,7 @@ export class PeopleService {
 
   // ───────── dashboard ─────────
   async dashboard(u: AuthUser) {
-    const o = u.organizationId; const today = dayOf(todayStr()); const me = await this.meEmp(u, false);
+    const o = u.organizationId; const now = await orgDay(this.prisma, o); const today = dayOf(now); const me = await this.meEmp(u, false);
     const reports = me ? (await this.prisma.hrEmployee.findMany({ where: { managerId: me.id }, select: { id: true } })).map((r) => r.id) : [];
     const [headcount, onLeave, pending, next, att] = await Promise.all([
       this.prisma.hrEmployee.count({ where: { organizationId: o, status: 'ACTIVE' } }),
@@ -536,6 +539,6 @@ export class PeopleService {
       this.prisma.hrHoliday.findFirst({ where: { organizationId: o, date: { gte: today } }, orderBy: { date: 'asc' } }),
       me ? this.prisma.hrAttendance.findFirst({ where: { employeeId: me.id, date: today } }) : null,
     ]);
-    return { headcount, onLeaveToday: onLeave, pendingApprovals: pending, nextHoliday: next ? { date: iso(next.date), name: next.name } : null, linked: !!me, checkedIn: !!att?.checkInAt, checkedOut: !!att?.checkOutAt, today: todayStr() };
+    return { headcount, onLeaveToday: onLeave, pendingApprovals: pending, nextHoliday: next ? { date: iso(next.date), name: next.name } : null, linked: !!me, checkedIn: !!att?.checkInAt, checkedOut: !!att?.checkOutAt, today: now };
   }
 }

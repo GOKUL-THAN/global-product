@@ -4,11 +4,12 @@ import { api, post } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
 import { useMe } from '@/lib/me';
 import { btn, btn2, DataTable, errMsg, FormModal, Kpi, Modal, useList, type Field, Badge, Empty, ErrorNote, Loading, Tabs, card } from '@/components/ui';
+import { formatDay, formatDateTime, todayISO } from '@/lib/format';
 
 const patch = (url: string, body: object) => api(url, { method: 'PATCH', body: JSON.stringify(body) });
 const opts = (...values: string[]) => values.map((v) => ({ value: v, label: v.charAt(0) + v.slice(1).toLowerCase().replace(/_/g, ' ') }));
 const nice = (v: string) => opts(v)[0].label;
-const date = (s?: string | null) => (s ? new Date(s).toLocaleDateString('en-IN', { timeZone: 'UTC' }) : '—');
+const date = formatDay;
 type Run = (fn: () => Promise<unknown>) => Promise<void>;
 
 function Overview() {
@@ -70,7 +71,7 @@ function Policies({ manage, run }: { manage: boolean; run: Run }) {
       {history && <Modal title={`History: ${history.title}`} onClose={() => setHistory(null)}>
         <div className="max-h-96 space-y-3 overflow-y-auto text-sm">
           {history.data.versions.map((v: any) => <div key={v.version}><p className="font-medium">Version {v.version}, {date(v.publishedAt)}, by {v.publishedBy ?? '—'}</p>
-            <ul className="list-disc pl-5">{history.data.acknowledgements.filter((a: any) => a.version === v.version).map((a: any) => <li key={a.userId}>{a.name ?? 'Former member'}, {new Date(a.at).toLocaleString()}</li>)}</ul>
+            <ul className="list-disc pl-5">{history.data.acknowledgements.filter((a: any) => a.version === v.version).map((a: any) => <li key={a.userId}>{a.name ?? 'Former member'}, {formatDateTime(a.at)}</li>)}</ul>
             <details><summary className="cursor-pointer text-accent-text">Text of version {v.version}</summary><p className="whitespace-pre-wrap">{v.body}</p></details></div>)}
         </div></Modal>}
     </div>
@@ -95,7 +96,7 @@ function Incidents({ manage }: { manage: boolean }) {
       {!manage && <p className="text-xs text-faint">You see the incidents you reported.</p>}
       <DataTable rows={s.data ?? null} error={s.error} empty="No incidents recorded" columns={[
         { header: 'Incident', cell: (i: any) => <><div className="font-medium">{i.title}</div><div className="text-xs text-faint">{i.description}</div>
-          {i.updates.length > 0 && <details className="text-xs"><summary className="cursor-pointer text-accent-text">{i.updates.length} update(s)</summary><ul>{i.updates.map((u: any) => <li key={u.id}>{new Date(u.createdAt).toLocaleString()}, {u.author ?? '—'}: {u.note}</li>)}</ul></details>}</> },
+          {i.updates.length > 0 && <details className="text-xs"><summary className="cursor-pointer text-accent-text">{i.updates.length} update(s)</summary><ul>{i.updates.map((u: any) => <li key={u.id}>{formatDateTime(u.createdAt)}, {u.author ?? '—'}: {u.note}</li>)}</ul></details>}</> },
         { header: 'Severity', cell: (i: any) => <Badge tone={i.severity === 'CRITICAL' || i.severity === 'HIGH' ? 'danger' : i.severity === 'MEDIUM' ? 'warn' : 'neutral'}>{nice(i.severity)}</Badge> },
         { header: 'Status', cell: (i: any) => <Badge tone={i.status === 'RESOLVED' ? 'success' : 'warn'}>{nice(i.status)}</Badge> },
         { header: 'Personal data', cell: (i: any) => (i.personalData ? 'Yes' : 'No') },
@@ -156,7 +157,7 @@ function Risks({ run }: { run: Run }) {
 function Privacy() {
   const s = useList<any[]>(() => api('/compliance/privacy-requests'), []);
   const [adding, setAdding] = useState(false); const [edit, setEdit] = useState<any>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
   return (
     <div className="space-y-3">
       <button className={btn} onClick={() => setAdding(true)}>Record a request</button>

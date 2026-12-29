@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import type { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { inrText, orgDate } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import { NotificationService } from '../common/notification.service';
 import { attachment, StorageService, type UploadedBlob } from '../common/storage.service';
@@ -133,7 +134,7 @@ export class ExpenseService {
     return { deleted: true };
   }
   async addLine(u: AuthUser, id: string, b: d.ExpenseLineDto) {
-    if (day(b.date) > new Date()) throw new BadRequestException('An expense cannot be dated in the future');
+    if (day(b.date) > await orgDate(this.prisma, u.organizationId)) throw new BadRequestException('An expense cannot be dated in the future');
     await this.editable(u, id, async (tx) => {
       if ((await tx.expLine.count({ where: { claimId: id } })) >= 100) throw new BadRequestException('A claim can have at most 100 lines');
       const policy = await tx.expPolicy.findUnique({ where: { organizationId_category: { organizationId: u.organizationId, category: b.category } } });
@@ -150,7 +151,7 @@ export class ExpenseService {
         amount = BigInt(b.amountPaise);
       }
       if (amount <= 0n) throw new BadRequestException('The amount must be greater than zero');
-      if (policy?.maxPaise && amount > policy.maxPaise) throw new BadRequestException(`The limit for ${b.category.toLowerCase()} is ₹${Number(policy.maxPaise) / 100} per line`);
+      if (policy?.maxPaise && amount > policy.maxPaise) throw new BadRequestException(`The limit for ${b.category.toLowerCase()} is ${inrText(policy.maxPaise)} per line`);
       await tx.expLine.create({ data: { organizationId: u.organizationId, claimId: id, date: day(b.date), category: b.category, description: b.description, amountPaise: amount, ...extra } });
       await this.retotal(tx, id);
     });

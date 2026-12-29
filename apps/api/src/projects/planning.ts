@@ -5,6 +5,7 @@ import { RequirePermissions, RequireProduct } from '../common/auth.types';
 import type { AuthUser } from '../common/auth.types';
 import { CurrentUser } from '../common/guards';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDay } from '../common/time';
 import { ProjectsService } from './projects.service';
 
 export class DependencyDto { @IsUUID() dependsOnId: string }
@@ -102,7 +103,7 @@ export class PlanningService {
     if (!(await this.prisma.projTimer.deleteMany({ where: { id: t.id } })).count) throw new ConflictException('The timer was already stopped');
     const minutes = Math.min(1440, Math.max(1, Math.round((Date.now() - t.startedAt.getTime()) / 60000)));
     try {
-      return await this.projects.timeCreate(u, { projectId: t.projectId, taskId: t.taskId ?? undefined, date: new Date().toISOString().slice(0, 10), minutes, note: t.note ?? undefined });
+      return await this.projects.timeCreate(u, { projectId: t.projectId, taskId: t.taskId ?? undefined, date: await orgDay(this.prisma, u.organizationId), minutes, note: t.note ?? undefined });
     } catch (e) {
       await this.prisma.projTimer.create({ data: t }); // keep the measured time if it could not be saved
       throw e;

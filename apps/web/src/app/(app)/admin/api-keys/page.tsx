@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, inputCls, Modal, useList, ErrorNote } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 export default function ApiKeys() {
   const me = useMe();
@@ -22,7 +23,7 @@ export default function ApiKeys() {
       <ErrorNote>{msg}</ErrorNote>
       <DataTable rows={data ?? null} error={error} empty="No API keys"
         columns={[{ header: 'Name', cell: (k: any) => k.name }, { header: 'Prefix', cell: (k: any) => `${k.prefix}…` }, { header: 'Scopes', cell: (k: any) => k.scopes.join(', ') || 'none' },
-          { header: 'Expires', cell: (k: any) => (k.expiresAt ? new Date(k.expiresAt).toLocaleDateString() : 'never') }, { header: 'Last used', cell: (k: any) => (k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString() : '—') },
+          { header: 'Expires', cell: (k: any) => (k.expiresAt ? formatDate(k.expiresAt) : 'never') }, { header: 'Last used', cell: (k: any) => (k.lastUsedAt ? formatDateTime(k.lastUsedAt) : '—') },
           { header: '', cell: (k: any) => <button className="text-danger" onClick={async () => { if (!confirm(`Revoke key "${k.name}"?`)) return; try { await api(`/admin/api-keys/${k.id}`, { method: 'DELETE' }); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Revoke</button> }]} />
       {creating && <Modal title="Create API key" onClose={() => setCreating(false)}>
         <form onSubmit={create} className="space-y-3 text-sm">

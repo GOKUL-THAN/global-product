@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, DataTable, FormModal, inr, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { todayISO } from '@/lib/format';
 
 export default function PoBills() {
   const canWrite = useMe().permissions.includes('books.write'); const [po, setPo] = useState<any>(null);
   const { data, error, reload } = useList(() => api('/books/purchase-orders/unbilled'), []); const grni = useList(() => api('/books/reports/grni'), [po]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
   return (
     <div className="space-y-4"><h1 className="text-2xl font-semibold">Bill from purchase orders</h1>
       <p className="text-sm text-muted">Goods you have received but not yet billed. Creating a bill clears the “Goods Received Not Billed” accrual instead of booking an expense. Bills use the purchase order price.</p>

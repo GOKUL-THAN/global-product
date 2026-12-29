@@ -4,13 +4,14 @@ import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, FormModal, inr, inputCls, useList, type Field, ErrorNote } from '@/components/ui';
 import { paise, Section, today, useRun, WhenReady } from '@/components/feature';
 import { useMe } from '@/lib/me';
+import { formatDay, thisMonth } from '@/lib/format';
 
 type Form = { title: string; fields: Field[]; submit: (v: Record<string, string>) => Promise<unknown>; initial?: Record<string, string> };
 
 export default function BooksMore() {
   const me = useMe(); const canWrite = me.permissions.includes('books.write'), isAdmin = me.permissions.includes('books.admin');
   const [form, setForm] = useState<Form | null>(null);
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(thisMonth());
   const from = `${month}-01`, to = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const credits = useList<any>(() => api('/books/credits'), []);
   const customers = useList<any>(() => api('/books/parties?kind=CUSTOMER&pageSize=100'), []);
@@ -37,7 +38,7 @@ export default function BooksMore() {
       {note}
       <Section title="Customer advances and credits" action={canWrite && <button className={btn} onClick={() => open('Record an advance', [{ name: 'customerId', label: 'Customer', type: 'select', required: true, options: custs }, { name: 'accountId', label: 'Received into', type: 'select', required: true, options: bankOpts }, money, date, { name: 'reference', label: 'Reference' }], (v) => post('/books/credits', { customerId: v.customerId, accountId: v.accountId, amountPaise: paise(v.amount), date: v.date, reference: v.reference }), { date: today() })}>Record advance</button>}>
         <DataTable rows={credits.data?.items ?? null} error={credits.error} empty="No advances or credits" columns={[
-          { header: 'Customer', cell: (r: any) => r.customer }, { header: 'Kind', cell: (r: any) => r.kind }, { header: 'Date', cell: (r: any) => r.date.slice(0, 10) },
+          { header: 'Customer', cell: (r: any) => r.customer }, { header: 'Kind', cell: (r: any) => r.kind }, { header: 'Date', cell: (r: any) => formatDay(r.date) },
           { header: 'Amount', cell: (r: any) => inr(Number(r.amountPaise)) }, { header: 'Available', cell: (r: any) => inr(Number(r.availablePaise)) },
           { header: '', key: 'a', cell: (r: any) => Number(r.availablePaise) > 0 && <span className="flex flex-wrap gap-2">
             {canWrite && <button className={btn2} onClick={() => open('Apply to an invoice', [{ name: 'invoiceId', label: 'Invoice', type: 'select', required: true, options: (invoices.data?.items ?? []).filter((i: any) => i.customerId === r.partyId && !['DRAFT', 'VOID', 'PAID'].includes(i.status)).map((i: any) => ({ value: i.id, label: `${i.number} ${inr(Number(i.totalPaise))}` })) }, money, date], (v) => post(`/books/credits/${r.id}/apply`, { invoiceId: v.invoiceId, amountPaise: paise(v.amount), date: v.date }), { date: today() })}>Apply</button>}
@@ -48,7 +49,7 @@ export default function BooksMore() {
 
       <Section title="Signed-off bank reconciliations" action={isAdmin && <button className={btn2} onClick={() => open('Sign off a reconciliation', [{ name: 'accountId', label: 'Bank account', type: 'select', required: true, options: bankOpts }, { name: 'statementDate', label: 'Statement date', type: 'date', required: true }, { name: 'balance', label: 'Closing balance on the statement (₹)', type: 'number', required: true }, { name: 'note', label: 'Note' }], (v) => post('/books/bank/reconciliations', { accountId: v.accountId, statementDate: v.statementDate, statementBalancePaise: paise(v.balance), note: v.note }))}>Sign off</button>}>
         <DataTable rows={recs.data?.items ?? null} error={recs.error} empty="Nothing signed off yet" columns={[
-          { header: 'Statement date', cell: (r: any) => r.statementDate.slice(0, 10) }, { header: 'Balance', cell: (r: any) => inr(Number(r.statementBalancePaise)) }, { header: 'Note', cell: (r: any) => r.note ?? '' },
+          { header: 'Statement date', cell: (r: any) => formatDay(r.statementDate) }, { header: 'Balance', cell: (r: any) => inr(Number(r.statementBalancePaise)) }, { header: 'Note', cell: (r: any) => r.note ?? '' },
           { header: '', key: 'a', cell: (r: any) => isAdmin && <button className={btn2} onClick={() => run(() => post(`/books/bank/reconciliations/${r.id}/reopen`), 'Reopened')}>Reopen</button> },
         ]} />
       </Section>

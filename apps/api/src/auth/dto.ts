@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString, Length, Matches, MaxLength, IsUUID, IsArray } from 'class-validator';
+import { IsEmail, IsOptional, IsString, Length, Matches, MaxLength, IsUUID, IsArray, ValidateIf } from 'class-validator';
 
 const PW = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{10,128}$/;
 const PW_MSG = 'Password must be 10-128 chars with upper, lower case and a digit';
@@ -25,6 +25,10 @@ export class ResetPasswordDto {
 export class ChangePasswordDto {
   @IsString() @Length(1, 128) currentPassword: string;
   @Matches(PW, { message: PW_MSG }) newPassword: string;
+}
+export class PreferencesDto {
+  /** An IANA zone such as Asia/Kolkata, or null to follow the organization. */
+  @ValidateIf((_o, v) => v !== null) @IsString() @Length(1, 60) timeZone: string | null;
 }
 export class SwitchOrgDto { @IsUUID() organizationId: string }
 export class MfaCodeDto { @IsString() @Length(6, 6) code: string }

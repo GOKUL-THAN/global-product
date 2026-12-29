@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, card, Empty, ErrorNote, errMsg, FormModal, inputCls, inr, useList } from '@/components/ui';
 import { statusLabel } from '@/lib/proj';
+import { formatDay, formatTime } from '@/lib/format';
 
 const DAY = 86400e3;
 
@@ -25,7 +26,7 @@ export function PlanTab({ p }: { p: any }) {
       <section className="space-y-2"><div className="flex flex-wrap justify-between gap-2"><h2 className="font-medium">Milestones</h2>{p.canManage && <button className={btn} onClick={() => setAdding(true)}>New milestone</button>}</div>
         <ErrorNote>{err}</ErrorNote>
         <ul className="space-y-1 text-sm">{(ms.data?.items ?? []).map((m: any) => <li key={m.id} className={`${card} flex flex-wrap justify-between gap-2 p-2`}>
-          <span><b>{m.name}</b>{m.dueDate ? ` · due ${m.dueDate.slice(0, 10)}` : ''} · {m.doneTasks}/{m.totalTasks} tasks done · {m.status === 'COMPLETED' ? 'Completed' : 'Open'}{p.canManage && Number(m.amountPaise) > 0 ? ` · ${inr(Number(m.amountPaise))}${m.batchId ? ' invoiced' : ''}` : ''}</span>
+          <span><b>{m.name}</b>{m.dueDate ? ` · due ${formatDay(m.dueDate)}` : ''} · {m.doneTasks}/{m.totalTasks} tasks done · {m.status === 'COMPLETED' ? 'Completed' : 'Open'}{p.canManage && Number(m.amountPaise) > 0 ? ` · ${inr(Number(m.amountPaise))}${m.batchId ? ' invoiced' : ''}` : ''}</span>
           {p.canManage && <span className="flex flex-wrap gap-3">{!m.batchId && p.billable && <button className="text-accent-text" onClick={() => setPricing(m)}>Price</button>}{!m.batchId && p.billable && m.status === 'COMPLETED' && Number(m.amountPaise) > 0 && <button className="text-accent-text" onClick={() => confirm(`Create a draft invoice for ${m.name}?`) && run(() => post(`/projects/milestones/${m.id}/invoice`))}>Invoice</button>}<button className="text-accent-text" onClick={() => run(() => api(`/projects/milestones/${m.id}`, { method: 'PATCH', body: JSON.stringify({ status: m.status === 'OPEN' ? 'COMPLETED' : 'OPEN' }) }))}>{m.status === 'OPEN' ? 'Complete' : 'Reopen'}</button>
             <button className="text-danger" onClick={() => confirm('Delete this milestone? Its tasks are kept.') && run(() => api(`/projects/milestones/${m.id}`, { method: 'DELETE' }))}>Delete</button></span>}</li>)}
           {ms.data && !ms.data.items.length && <li className="text-faint">No milestones yet.</li>}</ul></section>
@@ -70,7 +71,7 @@ export function TimerBar({ projects, onStopped }: { projects: any[]; onStopped: 
   const t = data?.timer;
   return (
     <div className={`${card} flex flex-wrap items-center gap-2 p-3 text-sm`}>
-      {t ? <><span>Timer running on <b>{t.project?.name}</b> since {new Date(t.startedAt).toLocaleTimeString()}{t.note ? ` — ${t.note}` : ''}</span>
+      {t ? <><span>Timer running on <b>{t.project?.name}</b> since {formatTime(t.startedAt)}{t.note ? ` — ${t.note}` : ''}</span>
         <button className={btn} onClick={() => run(async () => { await post('/projects/timer/stop'); onStopped(); })}>Stop and save</button>
         <button className={btn2} onClick={() => confirm('Discard the running timer?') && run(() => api('/projects/timer', { method: 'DELETE' }))}>Discard</button></>
         : <><select aria-label="Timer project" className={inputCls + ' max-w-[16rem]'} value={projectId} onChange={(e) => setProjectId(e.target.value)}><option value="">Choose a project…</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.code} – {p.name}</option>)}</select>

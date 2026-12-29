@@ -5,6 +5,7 @@ import { downloadFile } from '@/lib/download';
 import { btn, btn2, errMsg, inputCls, useList, ErrorNote, card } from '@/components/ui';
 import { applyBrand } from '@/lib/brand';
 import { MenuSettings } from '@/components/menu-settings';
+import { TimeZoneSetting } from '@/components/time-zone';
 
 export default function Workspace() {
   const brand = useList<any>(() => api('/workspace/branding'), []);
@@ -30,6 +31,7 @@ export default function Workspace() {
           <button className={btn} onClick={() => saveColour(colour || brand.data?.brandColor || '#4f46e5')}>Save colour</button>
           <button className={btn2} onClick={() => { setColour(''); saveColour(null); }}>Use default</button></div>
       </section>
+      <TimeZoneSetting scope="organization" />
       {brand.data && <MenuSettings appName={brand.data.appName} menu={brand.data.menu} />}
       <section className={`${card} space-y-3 p-4`}>
         <h2 className="font-medium">Branches</h2>

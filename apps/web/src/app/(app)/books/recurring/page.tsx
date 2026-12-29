@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, FormModal, inr, useList, ErrorNote } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { formatDay, todayISO } from '@/lib/format';
 
 export default function Recurring() {
   const canWrite = useMe().permissions.includes('books.write');
@@ -23,10 +24,10 @@ export default function Recurring() {
       {msg && <p role="status" className="text-sm text-success">{msg}</p>}<ErrorNote>{err}</ErrorNote>
       <DataTable rows={list.data} error={list.error} loading empty="Nothing recurring yet" columns={[
         { header: 'Name', cell: (r: any) => <>{r.name}{r.lastError && <div className="text-xs text-danger">{r.lastError}</div>}</> }, { header: 'Type', cell: (r: any) => r.kind }, { header: 'Every', cell: (r: any) => r.interval.toLowerCase() },
-        { header: 'Before GST', cell: (r: any) => inr(amount(r)) }, { header: 'Next', cell: (r: any) => (r.status === 'ACTIVE' ? r.nextDate.slice(0, 10) : '—') }, { header: 'Status', cell: (r: any) => r.status },
+        { header: 'Before GST', cell: (r: any) => inr(amount(r)) }, { header: 'Next', cell: (r: any) => (r.status === 'ACTIVE' ? formatDay(r.nextDate) : '—') }, { header: 'Status', cell: (r: any) => r.status },
         { header: '', cell: (r: any) => canWrite && <div className="flex gap-2">{r.status !== 'ENDED' && <button className="text-accent-text" onClick={() => run(() => api(`/books/recurring/${r.id}`, { method: 'PATCH', body: JSON.stringify({ status: r.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE' }) }))}>{r.status === 'ACTIVE' ? 'Pause' : 'Resume'}</button>}
           <button className="text-danger" onClick={() => confirm('Delete this schedule? Documents already raised stay.') && run(() => api(`/books/recurring/${r.id}`, { method: 'DELETE' }))}>Delete</button></div> }]} />
-      {adding && refs.data && <FormModal title={`New recurring ${adding}`} submitLabel="Create" onClose={() => setAdding(null)} initial={{ interval: 'MONTHLY', startDate: new Date().toISOString().slice(0, 10), quantity: '1', gstRate: '18', dueDays: '15', autoIssue: 'false' }}
+      {adding && refs.data && <FormModal title={`New recurring ${adding}`} submitLabel="Create" onClose={() => setAdding(null)} initial={{ interval: 'MONTHLY', startDate: todayISO(), quantity: '1', gstRate: '18', dueDays: '15', autoIssue: 'false' }}
         onSubmit={async (v) => { await post('/books/recurring', { kind: adding, name: v.name, partyId: v.partyId, expenseAccountId: v.expenseAccountId, interval: v.interval, startDate: v.startDate, endDate: v.endDate, dueDays: Number(v.dueDays ?? 0), autoIssue: v.autoIssue === 'true',
           lines: [{ description: v.description, quantity: Number(v.quantity), ratePaise: Math.round(Number(v.rate) * 100), gstRate: Number(v.gstRate) }] }); list.reload(); }}
         fields={[{ name: 'name', label: 'Schedule name', required: true }, { name: 'partyId', label: adding === 'invoice' ? 'Customer' : 'Vendor', type: 'select', required: true, options: refs.data.parties.map((p: any) => ({ value: p.id, label: p.name })) },

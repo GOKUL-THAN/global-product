@@ -11,6 +11,7 @@ import { CurrentUser } from '../common/guards';
 import { MailService } from '../common/mail.service';
 import { NotificationService } from '../common/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDate } from '../common/time';
 
 export class CandidateEmailDto {
   @IsString() @Length(2, 200) subject: string;
@@ -58,7 +59,7 @@ export class RecruitOffersService {
     if (!u.permissions.has('recruit.admin')) throw new ForbiddenException('Only Recruit admins can send offers');
     const a = await this.application(u, applicationId);
     if (a.stage !== 'OFFER') throw new ConflictException('Move the application to the offer stage first');
-    if (day(b.expiresOn) < day(new Date().toISOString())) throw new BadRequestException('The offer has already expired');
+    if (day(b.expiresOn) < await orgDate(this.prisma, u.organizationId)) throw new BadRequestException('The offer has already expired');
     const prior = await this.prisma.recOffer.findUnique({ where: { applicationId } });
     if (prior && prior.status === 'ACCEPTED') throw new ConflictException('The candidate has already accepted');
     const token = randomToken(32);
@@ -75,16 +76,17 @@ export class RecruitOffersService {
     if (!o) throw new NotFoundException('This offer link is not valid');
     return o;
   }
-  private expired(o: { expiresOn: Date }) { return o.expiresOn.getTime() + 86400e3 <= Date.now(); }
+  /** The reply-by date itself still counts, in the organization's time zone. */
+  private async expired(o: { expiresOn: Date; organizationId: string }) { return o.expiresOn < await orgDate(this.prisma, o.organizationId); }
   async view(token: string) {
     const o = await this.byToken(token);
     const a = await this.prisma.recApplication.findUniqueOrThrow({ where: { id: o.applicationId }, include: { candidate: { select: { fullName: true } } } });
     const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: o.organizationId }, select: { name: true } });
-    return { company: org.name, candidate: a.candidate.fullName, designation: o.designation, monthlyPaise: o.monthlyPaise, joinDate: o.joinDate, expiresOn: o.expiresOn, message: o.message, status: o.status, expired: this.expired(o) };
+    return { company: org.name, candidate: a.candidate.fullName, designation: o.designation, monthlyPaise: o.monthlyPaise, joinDate: o.joinDate, expiresOn: o.expiresOn, message: o.message, status: o.status, expired: await this.expired(o) };
   }
   async respond(token: string, response: string) {
     const o = await this.byToken(token);
-    if (this.expired(o)) throw new ConflictException('This offer has expired');
+    if (await this.expired(o)) throw new ConflictException('This offer has expired');
     const r = await this.prisma.recOffer.updateMany({ where: { id: o.id, status: 'SENT' }, data: { status: response, respondedAt: new Date() } });
     if (!r.count) throw new ConflictException('You have already replied to this offer');
     const admins = await this.notices.usersWithPermission(o.organizationId, 'recruit.admin');

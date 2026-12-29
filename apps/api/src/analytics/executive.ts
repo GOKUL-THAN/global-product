@@ -3,6 +3,7 @@ import { Controller, Get, Injectable, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDate } from '../common/time';
 import { AccessService } from '../common/access.service';
 import { CurrentUser } from '../common/guards';
 import type { AuthUser } from '../common/auth.types';
@@ -42,7 +43,7 @@ export class ExecutiveService {
   async summary(u: AuthUser, period: Period = 'month') {
     const products = new Set((await this.access.productsFor(u.id, u.organizationId)).map((p) => p.key));
     const may = (p: string) => products.has(p) && u.permissions.has(`${p}.read`);
-    const today = new Date(); const r = periodRange(period, today);
+    const today = await orgDate(this.prisma, u.organizationId); const r = periodRange(period, today);
     const [money, sales, work, support, people, stock] = await Promise.all([
       may('books') ? this.money(u, r) : null,
       may('crm') ? this.sales(u, r) : null,
@@ -52,7 +53,7 @@ export class ExecutiveService {
       may('inventory') ? this.stock(u) : null,
     ]);
     return {
-      period, from: iso(r.from), to: iso(r.to), previousFrom: iso(r.prevFrom), previousTo: iso(r.prevTo), generatedAt: today.toISOString(),
+      period, from: iso(r.from), to: iso(r.to), previousFrom: iso(r.prevFrom), previousTo: iso(r.prevTo), generatedAt: new Date().toISOString(),
       money, sales, work, support, people, stock,
       attention: this.attention({ money, work, support, stock }),
     };

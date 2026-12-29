@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, card, Empty, ErrorNote, errMsg, FormModal, inputCls, useList } from '@/components/ui';
 import { csv } from '@/components/feature';
+import { formatDateTime } from '@/lib/format';
 
 export default function TeamChat() {
   const channels = useList<any>(() => api('/chat/channels'), []);
@@ -31,7 +32,7 @@ export default function TeamChat() {
         <div className={`${card} flex h-[65vh] flex-col`}>
           {!current ? <Empty>Choose a conversation.</Empty> : <>
             <div className="flex items-center justify-between gap-2 border-b p-2 text-sm"><b>{current.name}</b>{!current.isDirect && (current.joined ? <button className={btn2} onClick={() => act(() => post(`/chat/channels/${id}/leave`))}>Leave</button> : <button className={btn2} onClick={() => act(() => post(`/chat/channels/${id}/join`))}>Join</button>)}</div>
-            <div className="flex-1 space-y-2 overflow-y-auto p-3 text-sm">{messages.map((m) => <div key={m.id}><b>{m.mine ? 'You' : m.sender}</b> <span className="text-xs text-faint">{new Date(m.createdAt).toLocaleString()}</span>{m.mine && <button aria-label="Delete message" className="ml-2 text-xs text-faint" onClick={() => act(() => api(`/chat/messages/${m.id}`, { method: 'DELETE' }))}>✕</button>}<p className="whitespace-pre-wrap break-words">{m.body}</p></div>)}<div ref={end} /></div>
+            <div className="flex-1 space-y-2 overflow-y-auto p-3 text-sm">{messages.map((m) => <div key={m.id}><b>{m.mine ? 'You' : m.sender}</b> <span className="text-xs text-faint">{formatDateTime(m.createdAt)}</span>{m.mine && <button aria-label="Delete message" className="ml-2 text-xs text-faint" onClick={() => act(() => api(`/chat/messages/${m.id}`, { method: 'DELETE' }))}>✕</button>}<p className="whitespace-pre-wrap break-words">{m.body}</p></div>)}<div ref={end} /></div>
             <form onSubmit={send} className="flex gap-2 border-t p-2"><input aria-label="Message" value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} disabled={!current.joined} placeholder={current.joined ? 'Write a message' : 'Join to write'} className={inputCls} /><button className={btn} disabled={!current.joined || !text.trim()}>Send</button></form>
           </>}
         </div>

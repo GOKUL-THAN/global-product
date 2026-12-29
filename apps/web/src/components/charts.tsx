@@ -1,5 +1,6 @@
 'use client';
 import { Empty, inr } from '@/components/ui';
+import { formatNumber } from '@/lib/format';
 
 export interface Point { label: string; value: number }
 export interface Result { metric: string; label: string; unit: string; kind: string; from: string | null; to: string | null; bucket: string | null; groupBy: string | null; points: Point[]; total: number }
@@ -8,7 +9,7 @@ export interface Result { metric: string; label: string; unit: string; kind: str
 export function fmt(unit: string, v: number): string {
   if (unit === 'paise') return inr(v);
   if (unit === 'minutes') { const m = Math.round(v); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; }
-  return Math.round(v * 10) / 10 === v ? v.toLocaleString('en-IN') : v.toFixed(1);
+  return Math.round(v * 10) / 10 === v ? formatNumber(v) : v.toFixed(1);
 }
 
 export function Chart({ r, type }: { r: Result; type: 'number' | 'bar' | 'line' | 'table' }) {

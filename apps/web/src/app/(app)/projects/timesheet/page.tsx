@@ -4,8 +4,9 @@ import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, ErrorNote, errMsg, FormModal, useList } from '@/components/ui';
 import { hm, today } from '@/lib/proj';
 import { TimerBar } from '@/components/project-planning';
+import { formatDay, todayISO } from '@/lib/format';
 
-const monday = (d = new Date()) => { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x; };
+const monday = (d = new Date(`${todayISO()}T00:00:00Z`)) => { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x; };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export default function Timesheet() {
@@ -27,7 +28,7 @@ export default function Timesheet() {
       <ErrorNote>{err}</ErrorNote>{msg && <p role="status" className="text-sm text-success">{msg}</p>}
       <DataTable rows={data?.items ?? null} error={error} empty="No time logged this week"
         columns={[{ header: '', cell: (e: any) => ['OPEN', 'REJECTED'].includes(e.status) ? <input type="checkbox" aria-label={`Select ${e.note ?? e.id}`} checked={sel.includes(e.id)} onChange={(ev) => setSel(ev.target.checked ? [...sel, e.id] : sel.filter((x) => x !== e.id))} /> : null },
-          { header: 'Date', cell: (e: any) => e.date.slice(0, 10) }, { header: 'Project', cell: (e: any) => e.project?.name }, { header: 'Time', cell: (e: any) => hm(e.minutes) }, { header: 'Billable', cell: (e: any) => (e.billable ? 'Yes' : 'No') }, { header: 'Note', cell: (e: any) => e.note ?? '' },
+          { header: 'Date', cell: (e: any) => formatDay(e.date) }, { header: 'Project', cell: (e: any) => e.project?.name }, { header: 'Time', cell: (e: any) => hm(e.minutes) }, { header: 'Billable', cell: (e: any) => (e.billable ? 'Yes' : 'No') }, { header: 'Note', cell: (e: any) => e.note ?? '' },
           { header: 'Status', cell: (e: any) => <span title={e.rejectReason ?? ''}>{e.status}{e.rejectReason ? ` – ${e.rejectReason}` : ''}</span> },
           { header: '', cell: (e: any) => ['OPEN', 'REJECTED'].includes(e.status) && <span className="space-x-3"><button className="text-accent-text" onClick={() => setEdit(e)}>Edit</button><button className="text-danger" onClick={() => run(() => api(`/projects/time/${e.id}`, { method: 'DELETE' }), 'Entry deleted')}>Delete</button></span> }]} />
       <div className="flex flex-wrap gap-2"><button className={btn} disabled={!sel.length} onClick={() => run(() => post('/projects/time/submit', { ids: sel }), `Submitted ${sel.length} entr${sel.length === 1 ? 'y' : 'ies'} for approval`)}>Submit selected ({sel.length})</button>

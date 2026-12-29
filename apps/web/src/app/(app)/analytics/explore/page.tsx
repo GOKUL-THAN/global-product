@@ -6,10 +6,11 @@ import { api, session } from '@/lib/api';
 import { Badge, btn, btn2, card, errMsg, ErrorNote, FormModal, inputCls, Loading, useList } from '@/components/ui';
 import { Chart, Result } from '@/components/charts';
 import { useMe } from '@/lib/me';
+import { todayISO, isoDaysFromToday } from '@/lib/format';
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
-const today = () => new Date().toISOString().slice(0, 10);
-const ago = (n: number) => new Date(Date.now() - n * 86400e3).toISOString().slice(0, 10);
+const today = () => todayISO();
+const ago = (n: number) => isoDaysFromToday(-n);
 
 function Explore() {
   const sp = useSearchParams(); const me = useMe(); const can = (p: string) => me.permissions.includes(p);

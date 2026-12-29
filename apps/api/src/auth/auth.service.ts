@@ -3,6 +3,7 @@ import * as jwt from 'jsonwebtoken';
 import { authenticator } from 'otplib';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { defaultZone, isTimeZone } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import { MailService } from '../common/mail.service';
 import { AccessService } from '../common/access.service';
@@ -261,13 +262,21 @@ export class AuthService {
   }
 
   // ───────── current user ─────────
+  async setPreferences(userId: string, timeZone: string | null) {
+    if (timeZone !== null && !isTimeZone(timeZone)) throw new BadRequestException('Unknown time zone');
+    await this.prisma.user.update({ where: { id: userId }, data: { timeZone } });
+    return { timeZone };
+  }
+
   async me(userId: string, organizationId: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    const memberships = await this.prisma.organizationUser.findMany({ where: { userId, status: 'ACTIVE' }, include: { organization: { select: { id: true, name: true, slug: true, gstin: true, stateCode: true, requireMfa: true } } } });
+    const memberships = await this.prisma.organizationUser.findMany({ where: { userId, status: 'ACTIVE' }, include: { organization: { select: { id: true, name: true, slug: true, gstin: true, stateCode: true, requireMfa: true, timeZone: true } } } });
     const roles = await this.prisma.userRole.findMany({ where: { userId, organizationId }, include: { role: { select: { key: true, name: true } } } });
     return {
-      user: { id: user.id, email: user.email, fullName: user.fullName, emailVerified: !!user.emailVerifiedAt, mfaEnabled: user.mfaEnabled },
+      user: { id: user.id, email: user.email, fullName: user.fullName, emailVerified: !!user.emailVerifiedAt, mfaEnabled: user.mfaEnabled, timeZone: user.timeZone },
       organizationId,
+      // The zone business dates are cut in: the organization's choice, else the server default.
+      businessTimeZone: memberships.find((m) => m.organizationId === organizationId)?.organization.timeZone || defaultZone(),
       mfaRequired: !user.mfaEnabled && !!memberships.find((m) => m.organizationId === organizationId)?.organization.requireMfa,
       organizations: memberships.map((m) => m.organization),
       roles: roles.map((r) => r.role),

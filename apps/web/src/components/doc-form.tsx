@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { api, post } from '@/lib/api';
 import { useMe } from '@/lib/me';
 import { btn, btn2, errMsg, inr, inputCls, useList, ErrorNote, card } from '@/components/ui';
+import { todayISO } from '@/lib/format';
 
 export interface DraftLine { description: string; hsn: string; quantity: string; rate: string; gstRate: string; cessRate?: string }
 const blank = (): DraftLine => ({ description: '', hsn: '', quantity: '1', rate: '', gstRate: '18' });
@@ -21,7 +22,7 @@ export function DocForm({ kind, doc }: { kind: 'invoices' | 'bills'; doc?: any }
   const parties = useList(() => api(`/books/parties?kind=${inv ? 'CUSTOMER' : 'VENDOR'}&pageSize=100`), []);
   const accounts = useList(() => api('/books/accounts'), []);
   const me = useMe(); const org = { data: me.organizations.find((o) => o.id === me.organizationId) };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
   const [partyId, setPartyId] = useState(doc ? doc.customerId ?? doc.vendorId : ''); const [issue, setIssue] = useState(doc ? doc.issueDate.slice(0, 10) : today);
   const [due, setDue] = useState(doc ? doc.dueDate.slice(0, 10) : today); const [pos, setPos] = useState(doc?.placeOfSupply ?? ''); const [notes, setNotes] = useState(doc?.notes ?? '');
   const [vendorRef, setVendorRef] = useState(doc?.vendorRef ?? ''); const [expId, setExpId] = useState(doc?.expenseAccountId ?? '');

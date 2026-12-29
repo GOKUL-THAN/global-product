@@ -7,6 +7,7 @@ import { RequirePermissions, RequireProduct } from '../common/auth.types';
 import type { AuthUser } from '../common/auth.types';
 import { CurrentUser } from '../common/guards';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDate, orgDay } from '../common/time';
 import { LedgerService, Tx } from './ledger.service';
 import { ReportsService } from './reports.service';
 
@@ -170,7 +171,7 @@ export class BooksMoreService {
   async signOff(u: AuthUser, b: SignOffDto) {
     const org = u.organizationId, date = day(b.statementDate);
     await this.moneyAccount(org, b.accountId);
-    if (b.statementDate > iso(new Date())) throw new BadRequestException('The statement date is in the future');
+    if (b.statementDate > await orgDay(this.prisma, org)) throw new BadRequestException('The statement date is in the future');
     const last = await this.prisma.booksReconciliation.findFirst({ where: { organizationId: org, accountId: b.accountId }, orderBy: { statementDate: 'desc' } });
     if (last && date <= last.statementDate) throw new ConflictException(`Already signed off through ${iso(last.statementDate)}`);
     const p = await this.position(org, b.accountId, date);
@@ -195,7 +196,7 @@ export class BooksMoreService {
   // ───────── GSTR-3B working ─────────
   async gstr3b(u: AuthUser, from?: string, to?: string) {
     const org = u.organizationId;
-    const now = new Date();
+    const now = await orgDate(this.prisma, org);
     const start = from ? day(from) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const end = to ? day(to) : new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
     const range = { gte: start, lte: end };

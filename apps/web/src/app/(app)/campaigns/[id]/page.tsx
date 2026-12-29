@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, Kpi, useList, ErrorNote, Loading, Badge, card } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { formatDateTime } from '@/lib/format';
 
 export default function CampaignDetail() {
   const { id } = useParams<{ id: string }>(); const r = useRouter();
@@ -41,7 +42,7 @@ export default function CampaignDetail() {
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">Events by type</h3>
         <DataTable rows={data.events ?? []} pageSize={50} empty="No events yet"
-          columns={[{ header: 'Type', cell: (e: any) => e.type }, { header: 'Contact', cell: (e: any) => e.contactId ?? '—' }, { header: 'At', cell: (e: any) => new Date(e.createdAt).toLocaleString() }]} />
+          columns={[{ header: 'Type', cell: (e: any) => e.type }, { header: 'Contact', cell: (e: any) => e.contactId ?? '—' }, { header: 'At', cell: (e: any) => formatDateTime(e.createdAt) }]} />
       </div>
     </div>
   );

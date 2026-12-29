@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, DataTable, errMsg, FormModal, inputCls, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { fromLocalInput } from '@/lib/format';
 
 const STATUSES = ['DRAFT', 'SCHEDULED', 'SENDING', 'COMPLETED', 'PAUSED', 'CANCELLED'];
 export default function Campaigns() {
@@ -32,7 +33,7 @@ export default function Campaigns() {
           { header: '', cell: (r: any) => canWrite ? (<button className="text-danger" onClick={() => onDelete(r.id)}>Delete</button>) : null },
         ]} />
       {bouncing && <FormModal title="Record bounced addresses" onClose={() => setBouncing(false)} fields={[{ name: 'emails', label: 'Addresses, one per line or comma separated', type: 'textarea', required: true }]} onSubmit={async (v) => { const r = await post('/campaigns/bounces', { emails: v.emails.split(/[\s,;]+/).filter(Boolean) }); setMsg(`${r.marked} contact(s) will no longer be mailed`); reload(); }} />}
-      {creating && <FormModal title="New campaign" onClose={() => setCreating(false)} onSubmit={async (v) => { await post('/campaigns', { ...v, followUpDays: v.followUpDays ? Number(v.followUpDays) : undefined, scheduledAt: v.scheduledAt ? new Date(v.scheduledAt).toISOString() : undefined, ...(v.scheduledAt ? { status: 'SCHEDULED' } : {}) }); reload(); }}
+      {creating && <FormModal title="New campaign" onClose={() => setCreating(false)} onSubmit={async (v) => { await post('/campaigns', { ...v, followUpDays: v.followUpDays ? Number(v.followUpDays) : undefined, scheduledAt: v.scheduledAt ? fromLocalInput(v.scheduledAt) : undefined, ...(v.scheduledAt ? { status: 'SCHEDULED' } : {}) }); reload(); }}
         fields={[
           { name: 'name', label: 'Campaign name', required: true },
           { name: 'subject', label: 'Email subject', required: true },

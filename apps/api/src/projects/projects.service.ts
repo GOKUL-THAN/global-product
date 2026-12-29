@@ -2,6 +2,7 @@ import { NotificationService } from '../common/notification.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDate } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import type { AuthUser } from '../common/auth.types';
 import * as d from './projects.dto';
@@ -370,7 +371,7 @@ export class ProjectsService {
     };
   }
   async utilization(u: AuthUser, q: d.ListQ) {
-    const from = q.from ? dayOf(q.from) : new Date(Date.now() - 30 * 86400e3), to = q.to ? dayOf(q.to) : new Date();
+    const from = q.from ? dayOf(q.from) : new Date(Date.now() - 30 * 86400e3), to = q.to ? dayOf(q.to) : await orgDate(this.prisma, u.organizationId);
     const rows = await this.prisma.projTimeEntry.groupBy({ by: ['userId', 'billable'], where: { organizationId: u.organizationId, date: { gte: from, lte: to } }, _sum: { minutes: true } });
     const users = await this.names(rows.map((r) => r.userId));
     const per = new Map<string, { userId: string; name?: string; billableMinutes: number; nonBillableMinutes: number }>();
@@ -379,7 +380,7 @@ export class ProjectsService {
     return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10), capacityMinutesPerPerson: weekdays * 480, rows: [...per.values()].map((r) => ({ ...r, utilizationPct: Math.round(((r.billableMinutes + r.nonBillableMinutes) / (weekdays * 480)) * 1000) / 10 })).sort((a, b) => (b.billableMinutes + b.nonBillableMinutes) - (a.billableMinutes + a.nonBillableMinutes)) };
   }
   async dashboard(u: AuthUser) {
-    const o = u.organizationId; const now = new Date(); const dow = (now.getUTCDay() + 6) % 7; const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - dow));
+    const o = u.organizationId; const now = await orgDate(this.prisma, o); const dow = (now.getUTCDay() + 6) % 7; const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - dow));
     const visible: Prisma.ProjProjectWhereInput = { organizationId: o, status: 'ACTIVE', ...(this.canSeeAll(u) ? {} : { members: { some: { userId: u.id } } }) };
     const managed = this.isAdmin(u) ? {} : { projectId: { in: (await this.prisma.projMember.findMany({ where: { userId: u.id, role: 'MANAGER', project: { organizationId: o } }, select: { projectId: true } })).map((m) => m.projectId) } };
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));

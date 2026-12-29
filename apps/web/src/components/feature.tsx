@@ -1,9 +1,10 @@
 'use client';
 import { useState } from 'react';
 import { errMsg, ErrorNote } from '@/components/ui';
+import { todayISO } from '@/lib/format';
 
 export const paise = (rupees: string) => Math.round(Number(rupees || 0) * 100);
-export const today = () => new Date().toISOString().slice(0, 10);
+export { todayISO as today };
 export const csv = (v?: string) => (v ?? '').split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
 
 export function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {

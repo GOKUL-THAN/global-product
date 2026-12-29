@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { card, errMsg, ErrorNote, inputCls } from '@/components/ui';
+import { formatNumber } from '@/lib/format';
 
 /** Count, and optionally the total of a number field, for each value of one field. */
 export function TableReport({ table }: { table: { id: string; fields: any[] } }) {
@@ -25,7 +26,7 @@ export function TableReport({ table }: { table: { id: string; fields: any[] } })
       </div>
       <ErrorNote>{err}</ErrorNote>
       {res && <div className="overflow-x-auto"><table className="mt-2"><thead><tr className="text-left text-faint"><th className="pr-6">{res.groupBy}</th><th className="pr-6">Records</th>{res.sum && <th>Total {res.sum}</th>}</tr></thead>
-        <tbody>{res.rows.map((r: any) => <tr key={r.label}><td className="pr-6">{r.label}</td><td className="pr-6">{r.count}</td>{res.sum && <td>{r.total.toLocaleString('en-IN')}</td>}</tr>)}</tbody></table></div>}
+        <tbody>{res.rows.map((r: any) => <tr key={r.label}><td className="pr-6">{r.label}</td><td className="pr-6">{r.count}</td>{res.sum && <td>{formatNumber(r.total)}</td>}</tr>)}</tbody></table></div>}
     </details>
   );
 }

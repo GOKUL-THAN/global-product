@@ -8,6 +8,7 @@ import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { dateIn, orgZone } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import { AccessService } from '../common/access.service';
 import { NotificationService } from '../common/notification.service';
@@ -67,7 +68,8 @@ export class FlowDto {
 export class FlowActiveDto { @IsBoolean() isActive: boolean }
 
 const laneOf = (actions: unknown, lane: string) => (actions as ActionDto[]).filter((a) => (a.lane ?? '') === lane);
-const due = (days?: number) => (days === undefined ? undefined : new Date(new Date(Date.now() + days * 86400e3).toISOString().slice(0, 10)));
+/** A due date `days` after today in the organization's time zone. */
+const due = (zone: string, days?: number) => (days === undefined ? undefined : dateIn(zone, new Date(Date.now() + days * 86400e3)));
 
 /**
  * Workflow automation on top of the outbox. A flow acts as its owner: every run re-checks that the owner may still
@@ -394,7 +396,7 @@ export class FlowService {
       return 'Notification sent';
     }
     if (a.type === 'crm_task') {
-      await tx.crmActivity.create({ data: { organizationId: org, type: 'TASK', subject: title, notes: message || null, dueAt: due(a.dueInDays), entity: r.crm!.entity, entityId: r.crm!.id, assigneeId: a.userId ?? ownerId, createdById: ownerId } });
+      await tx.crmActivity.create({ data: { organizationId: org, type: 'TASK', subject: title, notes: message || null, dueAt: due(await orgZone(tx, org), a.dueInDays), entity: r.crm!.entity, entityId: r.crm!.id, assigneeId: a.userId ?? ownerId, createdById: ownerId } });
       return 'CRM task created';
     }
     if (a.type === 'desk_ticket') {
@@ -410,7 +412,7 @@ export class FlowService {
     }
     await tx.$queryRaw`SELECT id FROM proj_projects WHERE id = ${a.projectId}::uuid FOR UPDATE`; // serialises numbering
     const last = await tx.projTask.aggregate({ where: { projectId: a.projectId }, _max: { number: true } });
-    await tx.projTask.create({ data: { organizationId: org, projectId: a.projectId!, number: (last._max.number ?? 0) + 1, title, description: message || null, dueDate: due(a.dueInDays), createdById: ownerId } });
+    await tx.projTask.create({ data: { organizationId: org, projectId: a.projectId!, number: (last._max.number ?? 0) + 1, title, description: message || null, dueDate: due(await orgZone(tx, org), a.dueInDays), createdById: ownerId } });
     return 'Project task created';
   }
 }

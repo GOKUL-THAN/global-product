@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDate } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import type { AuthUser } from '../common/auth.types';
 import { LedgerService, Tx } from './ledger.service';
@@ -173,7 +174,7 @@ export class BooksExtraService {
   // ───────── payables aging ─────────
   async payablesAging(u: AuthUser) {
     const open = await this.prisma.booksBill.findMany({ where: { organizationId: u.organizationId, status: { in: ['OPEN', 'PARTIAL'] } }, include: { vendor: { select: { id: true, name: true } } } });
-    const today = Date.now(); const by = new Map<string, any>();
+    const today = (await orgDate(this.prisma, u.organizationId)).getTime(); const by = new Map<string, any>();
     for (const i of open) {
       const out = Number(i.totalPaise - i.paidPaise - i.creditedPaise); const late = Math.floor((today - i.dueDate.getTime()) / 86400000);
       const bk = late <= 0 ? 'current' : late <= 30 ? 'd1_30' : late <= 60 ? 'd31_60' : late <= 90 ? 'd61_90' : 'd90plus';

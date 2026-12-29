@@ -8,6 +8,7 @@ import { hm, STATUSES, statusLabel } from '@/lib/proj';
 import { useMe } from '@/lib/me';
 import { PlanTab, TaskLinks } from '@/components/project-planning';
 import { TaskFiles } from '@/components/task-files';
+import { formatDay, formatDate } from '@/lib/format';
 
 const TABS = ['Overview', 'Tasks', 'Plan', 'Time', 'Team', 'Billing'] as const;
 export default function ProjectDetail() {
@@ -58,7 +59,7 @@ function Tasks({ p }: { p: any }) {
       <div className="grid gap-3 md:grid-cols-4">{STATUSES.map((st) => <div key={st} className="rounded-lg bg-subtle p-2" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const t = data?.items.find((x: any) => x.id === e.dataTransfer.getData('text/task')); if (t && t.status !== st) move(t, st); }}><h3 className="mb-2 text-xs font-semibold uppercase text-faint">{statusLabel[st]} ({(data?.items ?? []).filter((t: any) => t.status === st).length})</h3>
         <div className="space-y-2">{(data?.items ?? []).filter((t: any) => t.status === st).map((t: any) => (
           <article key={t.id} draggable={p.canManage || t.assigneeId === me.user.id} onDragStart={(e) => e.dataTransfer.setData('text/task', t.id)} className="rounded-md bg-surface p-2 text-sm shadow-sm"><button className="text-left font-medium text-accent-text" onClick={() => setOpen(t.id)}>#{t.number} {t.title}</button>
-            <p className="text-xs text-faint">{t.priority}{t.dueDate ? ` · due ${t.dueDate.slice(0, 10)}` : ''}{t.assigneeId ? ` · ${members.find((m: any) => m.value === t.assigneeId)?.label ?? ''}` : ''}{t.loggedMinutes ? ` · ${hm(t.loggedMinutes)}` : ''}</p>
+            <p className="text-xs text-faint">{t.priority}{t.dueDate ? ` · due ${formatDay(t.dueDate)}` : ''}{t.assigneeId ? ` · ${members.find((m: any) => m.value === t.assigneeId)?.label ?? ''}` : ''}{t.loggedMinutes ? ` · ${hm(t.loggedMinutes)}` : ''}</p>
             {(p.canManage || t.assigneeId === me.user.id) && <select aria-label={`Status of task ${t.number}`} value={t.status} onChange={(e) => move(t, e.target.value)} className="mt-1 w-full rounded border border-line-strong text-xs">{STATUSES.map((x) => <option key={x} value={x}>{statusLabel[x]}</option>)}</select>}</article>))}</div></div>)}</div>
       {creating && <FormModal title="New task" onClose={() => setCreating(false)} onSubmit={async (v) => { await post(`/projects/${p.id}/tasks`, { title: v.title, description: v.description, priority: v.priority, assigneeId: v.assigneeId, dueDate: v.dueDate, startDate: v.startDate, parentId: v.parentId, milestoneId: v.milestoneId, repeatEvery: v.repeatEvery || undefined, estimateMinutes: v.hours ? Math.round(Number(v.hours) * 60) : undefined }); reload(); }}
         fields={[{ name: 'title', label: 'Title', required: true }, { name: 'assigneeId', label: 'Assignee', type: 'select', options: members }, { name: 'priority', label: 'Priority', type: 'select', options: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map((x) => ({ value: x, label: x })) }, { name: 'startDate', label: 'Start date', type: 'date' }, { name: 'dueDate', label: 'Due date', type: 'date' }, { name: 'repeatEvery', label: 'Repeats (needs a due date)', type: 'select', options: ['DAILY', 'WEEKLY', 'MONTHLY'].map((x) => ({ value: x, label: x.toLowerCase() })) }, { name: 'milestoneId', label: 'Milestone', type: 'select', options: (milestones.data?.items ?? []).map((m: any) => ({ value: m.id, label: m.name })) }, { name: 'parentId', label: 'Subtask of', type: 'select', options: (data?.items ?? []).filter((t: any) => !t.parentId && t.status !== 'DONE').map((t: any) => ({ value: t.id, label: `#${t.number} ${t.title}` })) }, { name: 'hours', label: 'Estimate (hours)', type: 'number' }, { name: 'description', label: 'Description', type: 'textarea' }]} />}
@@ -88,7 +89,7 @@ function TimeTab({ p }: { p: any }) {
   return (
     <div className="space-y-2"><p className="text-sm text-muted">{p.canManage ? 'All time on this project.' : 'Your time on this project (managers see everyone).'} Log time on the <Link className="text-accent-text" href="/projects/timesheet">timesheet</Link>.</p>
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={20} onPage={setPage} empty="No time logged"
-        columns={[{ header: 'Date', cell: (e: any) => e.date.slice(0, 10) }, { header: 'Person', cell: (e: any) => e.userName }, { header: 'Time', cell: (e: any) => hm(e.minutes) }, { header: 'Billable', cell: (e: any) => (e.billable ? 'Yes' : 'No') }, { header: 'Status', cell: (e: any) => e.status }, { header: 'Note', cell: (e: any) => e.note ?? '' }]} /></div>
+        columns={[{ header: 'Date', cell: (e: any) => formatDay(e.date) }, { header: 'Person', cell: (e: any) => e.userName }, { header: 'Time', cell: (e: any) => hm(e.minutes) }, { header: 'Billable', cell: (e: any) => (e.billable ? 'Yes' : 'No') }, { header: 'Status', cell: (e: any) => e.status }, { header: 'Note', cell: (e: any) => e.note ?? '' }]} /></div>
   );
 }
 
@@ -117,7 +118,7 @@ function Billing({ p }: { p: any }) {
       <p className="text-xs text-faint">Billing locks these entries and creates a draft invoice in Books for {b.clientName ?? 'the client'}.</p>
       <button className={btn + ' mt-2'} disabled={!b.readyEntries} onClick={async () => { setErr(''); setMsg(''); try { const r = await post(`/projects/${p.id}/bill`); setMsg(`Created ${r.number}. A draft invoice will appear in Books shortly.`); reload(); } catch (e) { setErr(errMsg(e)); } }}>Bill approved time</button></div>
       <ErrorNote>{err}</ErrorNote>{msg && <p role="status" className="text-sm text-success">{msg}</p>}
-      <DataTable rows={b.batches} empty="Nothing billed yet" columns={[{ header: 'Batch', cell: (x: any) => x.number }, { header: 'Date', cell: (x: any) => x.createdAt.slice(0, 10) }, { header: 'Time', cell: (x: any) => hm(x.totalMinutes) }, { header: 'Amount', cell: (x: any) => inr(x.amountPaise) },
+      <DataTable rows={b.batches} empty="Nothing billed yet" columns={[{ header: 'Batch', cell: (x: any) => x.number }, { header: 'Date', cell: (x: any) => formatDate(x.createdAt) }, { header: 'Time', cell: (x: any) => hm(x.totalMinutes) }, { header: 'Amount', cell: (x: any) => inr(x.amountPaise) },
         { header: 'Books invoice', cell: (x: any) => (x.invoice ? <Link className="text-accent-text" href={`/books/invoices/${x.invoice.id}`}>{x.invoice.number ?? 'draft'} ({x.invoice.status})</Link> : 'pending / not created') }]} /></div>
   );
 }

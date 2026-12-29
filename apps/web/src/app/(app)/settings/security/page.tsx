@@ -4,6 +4,8 @@ import QRCode from 'qrcode';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, inputCls, useList, Badge, ErrorNote, card } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { TimeZoneSetting } from '@/components/time-zone';
+import { formatDateTime } from '@/lib/format';
 
 const EVENTS: Record<string, string> = {
   'auth.login': 'Signed in', 'auth.login_failed': 'Wrong password at sign-in', 'auth.logout': 'Signed out', 'auth.password_changed': 'Password changed',
@@ -47,6 +49,7 @@ export default function Security() {
         {enabled && <div className="flex flex-wrap gap-2"><input aria-label="Authenticator code" placeholder="Code to disable" value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} className={inputCls + ' max-w-[10rem]'} />
           <button className={btn2} onClick={() => run(() => post('/auth/mfa/disable', { code }), 'Two-factor authentication disabled.', true)}>Disable</button></div>}
       </section>
+      <TimeZoneSetting scope="mine" />
       <form onSubmit={changePassword} className={`${card} space-y-3 p-4`}>
         <h2 className="font-medium">Change password</h2>
         <p className="text-sm text-muted">At least 10 characters with upper case, lower case and a digit. Your other sessions will be signed out.</p>
@@ -56,11 +59,11 @@ export default function Security() {
       </form>
       <section className="space-y-2"><h2 className="font-medium">Active sessions</h2>
         <DataTable rows={sessions.data ?? null} error={sessions.error}
-          columns={[{ header: 'Started', cell: (s: any) => new Date(s.createdAt).toLocaleString() }, { header: 'IP', cell: (s: any) => s.ip ?? '—' }, { header: 'Device', cell: (s: any) => (s.userAgent ?? '—').slice(0, 50) },
+          columns={[{ header: 'Started', cell: (s: any) => formatDateTime(s.createdAt) }, { header: 'IP', cell: (s: any) => s.ip ?? '—' }, { header: 'Device', cell: (s: any) => (s.userAgent ?? '—').slice(0, 50) },
             { header: '', cell: (s: any) => <button className="text-danger" onClick={() => run(async () => { await api(`/auth/sessions/${s.id}`, { method: 'DELETE' }); sessions.reload(); }, 'Session revoked')}>Revoke</button> }]} /></section>
       <section className="space-y-2"><h2 className="font-medium">Recent sign-in and security activity</h2>
         <DataTable rows={activity.data ?? null} error={activity.error} empty="Nothing recorded yet"
-          columns={[{ header: 'When', cell: (a: any) => new Date(a.createdAt).toLocaleString() }, { header: 'Event', cell: (a: any) => EVENTS[a.action] ?? a.action }, { header: 'IP', cell: (a: any) => a.ip ?? '—' }]} /></section>
+          columns={[{ header: 'When', cell: (a: any) => formatDateTime(a.createdAt) }, { header: 'Event', cell: (a: any) => EVENTS[a.action] ?? a.action }, { header: 'IP', cell: (a: any) => a.ip ?? '—' }]} /></section>
     </div>
   );
 }
