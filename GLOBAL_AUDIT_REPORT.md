@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-29.** The only current status file is [PROGRESS.md](PROGRESS.md). This page is kept as history and may be wrong.
+
 # Audit report
 
 Written 2026-12-24. Method: searches of the schema, API and web code, plus the test suites.

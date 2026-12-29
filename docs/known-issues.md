@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-29.** The only current status file is [PROGRESS.md](../PROGRESS.md). This page is kept as history and may be wrong.
+
 # Known issues and gaps
 _Last reviewed 2026-12-23. Per-product gaps are listed in ../TASK_TRACKER.md and ../DEVELOPMENT_STATUS.md._
 

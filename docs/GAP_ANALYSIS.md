@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-29.** The only current status file is [PROGRESS.md](../PROGRESS.md). This page is kept as history and may be wrong.
+
 # Gap analysis against the enterprise directive
 
 Written 2026-12-23 from the source code, the test run and an unauthenticated look at the deployed demo. Per-feature status of what already exists is in [MASTER_IMPLEMENTATION_TRACKER.md](MASTER_IMPLEMENTATION_TRACKER.md). The signed-in pages of the deployed demo have **not** been inspected.

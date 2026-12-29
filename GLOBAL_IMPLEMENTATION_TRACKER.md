@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-29.** The only current status file is [PROGRESS.md](PROGRESS.md). This page is kept as history and may be wrong.
+
 # Implementation tracker
 
 Updated 2026-12-24. No product covers the whole brief, so each is PARTIALLY COMPLETED. API tests: 340 of 340 passing in 54 suites; 55 browser tests passing. Permissions follow the pattern `<product>.read / write / admin`; endpoints are in docs/API_DOCUMENTATION.md and tables in apps/api/prisma/schema.prisma.

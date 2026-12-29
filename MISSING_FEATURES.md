@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-29.** The only current status file is [PROGRESS.md](PROGRESS.md). This page is kept as history and may be wrong.
+
 # What is missing (audit of 2026-12-24)
 
 Method: searched the schema, API routes and web code for each feature. "Missing" means no
