@@ -273,6 +273,44 @@ test('GMT AI: propose a lead → confirm → it exists (Claude replaced by a loc
   }
 });
 
+// In this file because it needs the same stand-in port as the test above, and tests in one file never overlap.
+test('AI instructions: versions are kept, an old one can be restored, and the model receives the current one', async ({ page }) => {
+  const systems: string[] = [];
+  const fake = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (d) => (raw += d));
+    req.on('end', () => {
+      systems.push(JSON.stringify(JSON.parse(raw).system));
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-6', usage: { input_tokens: 1, output_tokens: 1 }, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Good morning.' }] }));
+    });
+  });
+  await new Promise<void>((ok) => fake.listen(4199, '127.0.0.1', ok));
+  try {
+    await register(page);
+    await page.goto('/ai/instructions');
+    const box = page.getByLabel('Instructions'), save = page.getByRole('button', { name: 'Save new version' });
+    await expect(save).toBeDisabled();
+    for (const [i, text] of ['Always answer in short sentences', 'Mention our Pune office'].entries()) {
+      await box.fill(text);
+      await save.click();
+      await expect(page.getByRole('row').nth(1)).toContainText(text);
+      await expect(page.getByRole('cell', { name: String(i + 1), exact: true })).toBeVisible();
+    }
+    await page.getByRole('row').filter({ hasText: 'short sentences' }).getByRole('button', { name: 'Use again' }).click();
+    await expect(page.getByRole('cell', { name: '3', exact: true })).toBeVisible();
+    await expect(box).toHaveValue('Always answer in short sentences');
+    await page.goto('/ai');
+    await page.getByLabel('Message').fill('Hello');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByText('Good morning.')).toBeVisible();
+    expect(systems[0]).toContain('Always answer in short sentences');
+    expect(systems[0]).not.toContain('Pune office');
+  } finally {
+    fake.close();
+  }
+});
+
 test('Mail: draft → send to yourself → read, reply, trash; outside addresses refused without a mail server', async ({ page }) => {
   await register(page);
   const dlg = page.getByRole('dialog');

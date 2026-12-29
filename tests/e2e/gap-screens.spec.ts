@@ -1,17 +1,7 @@
 import { readFileSync } from 'fs';
 import { expect, Page, test } from '@playwright/test';
-import { alert, API, mailbox, PW, register, status, uniq } from './helpers';
+import { alert, API, client, mailbox, PW, register, row, status, uniq } from './helpers';
 
-/** Sets up records through the API as the signed-in person; the screens under test are then clicked. */
-async function client(page: Page) {
-  const token = await page.evaluate(() => sessionStorage.getItem('gm_access'));
-  return async (method: 'post' | 'get' | 'patch' | 'put', url: string, data?: object) => {
-    const r = await page.request[method](`${API}${url}`, { headers: { Authorization: `Bearer ${token}` }, data });
-    expect(r.ok(), `${method} ${url} → ${r.status()} ${await r.text()}`).toBeTruthy();
-    return r.json();
-  };
-}
-const row = (page: Page, text: string | RegExp) => page.getByRole('row').filter({ hasText: text });
 const save = (page: Page, label = 'Save') => page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
 
 test('CRM: find and merge duplicates, competitor on a deal', async ({ page }) => {
