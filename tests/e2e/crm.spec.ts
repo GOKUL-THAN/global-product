@@ -73,6 +73,37 @@ test('CRM: custom field → lead → edit → activity → convert → win deal 
   await expect(page.getByText('Lead conversion')).toBeVisible();
 });
 
+test('CRM: a dropdown custom field reveals a dependent field and both are saved', async ({ page }) => {
+  await register(page);
+  const dlg = page.getByRole('dialog');
+  const addField = async (label: string, key: string, type: string, extra: () => Promise<unknown>) => {
+    await page.getByRole('button', { name: 'New field' }).click();
+    await dlg.getByLabel('Applies to *').selectOption('lead');
+    await dlg.getByLabel('Label *').fill(label);
+    await dlg.getByLabel(/^Key/).fill(key);
+    await dlg.getByLabel('Type *').selectOption(type);
+    await dlg.getByLabel('Required? *').selectOption('false');
+    await extra();
+    await dlg.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('cell', { name: label, exact: true })).toBeVisible();
+  };
+  await page.goto('/crm/settings/fields');
+  await addField('Tier', 'tier', 'SELECT', () => dlg.getByLabel(/^Options/).fill('Gold\nSilver'));
+  await addField('Account manager', 'manager', 'TEXT', async () => { await dlg.getByLabel(/^Show only when/).fill('tier'); await dlg.getByLabel(/has this value/).fill('Gold'); });
+
+  await page.goto('/crm/leads');
+  await page.getByRole('button', { name: /New lead/ }).click();
+  await dlg.getByLabel(/^First name/).fill('Meera');
+  await dlg.getByLabel(/^Last name/).fill('Iyer');
+  await expect(dlg.getByLabel('Account manager')).toHaveCount(0);
+  await dlg.getByLabel('Tier').selectOption('Gold');
+  await dlg.getByLabel('Account manager').fill('Dev Shah');
+  await dlg.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('link', { name: /Meera/ }).click();
+  await expect(page.getByText('Dev Shah')).toBeVisible();
+  await expect(page.getByText('Gold', { exact: true })).toBeVisible();
+});
+
 test('CRM: account page shows related contacts and deals; deals board moves a card', async ({ page }) => {
   await register(page);
   await page.goto('/crm/accounts');

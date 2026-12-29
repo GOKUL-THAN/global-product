@@ -25,7 +25,7 @@ test('WorkDrive: folder → real upload → new version → share → download',
   expect(readFileSync(await (await download).path(), 'utf8')).toBe('%PDF-1.4 second');
 
   await page.getByRole('button', { name: 'Share' }).click();
-  await page.getByLabel('Person').selectOption({ index: 0 });
+  await page.getByLabel('Share with').selectOption({ index: 0 });
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(status(page)).toContainText('Share saved');
 });
