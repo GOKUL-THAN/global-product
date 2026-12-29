@@ -20,6 +20,15 @@ model Organization {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
+  brandColor String?
+  requireMfa Boolean   @default(false)
+  appName   String?
+  menu      Json?
+
+  compliancePolicies CompliancePolicy[]
+  complianceRisks    ComplianceRisk[]
+  complianceIncidents ComplianceIncident[]
+  compliancePrivacyRequests CompliancePrivacyRequest[]
 
   members       OrganizationUser[]
   roles         Role[]
@@ -70,6 +79,7 @@ model OrganizationUser {
   organizationId String       @db.Uuid
   userId         String       @db.Uuid
   status         String       @default("ACTIVE") // ACTIVE | SUSPENDED
+  mutedModules   String[]     @default([]) // in-app notices from these modules are not created
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   organization   Organization @relation(fields: [organizationId], references: [id])
@@ -360,6 +370,7 @@ model CrmAccount {
 }
 
 model CrmContact {
+  emailBouncedAt DateTime?
   id              String                  @id @default(uuid()) @db.Uuid
   organizationId  String                  @db.Uuid
   accountId       String?                 @db.Uuid
@@ -382,6 +393,11 @@ model CrmContact {
 
   @@index([organizationId, lastName])
   @@index([organizationId, email])
+  @@index([organizationId, createdAt])
+  @@index([firstName(ops: raw("gin_trgm_ops"))], type: Gin, map: "crm_contacts_firstName_trgm")
+  @@index([lastName(ops: raw("gin_trgm_ops"))], type: Gin, map: "crm_contacts_lastName_trgm")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "crm_contacts_email_trgm")
+  @@index([phone(ops: raw("gin_trgm_ops"))], type: Gin, map: "crm_contacts_phone_trgm")
   @@map("crm_contacts")
 }
 
@@ -403,9 +419,14 @@ model CrmLead {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   deletedAt       DateTime?
+  stateCode       String?
 
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
+  @@index([firstName(ops: raw("gin_trgm_ops"))], type: Gin, map: "crm_leads_firstName_trgm")
+  @@index([lastName(ops: raw("gin_trgm_ops"))], type: Gin, map: "crm_leads_lastName_trgm")
+  @@index([company(ops: raw("gin_trgm_ops"))], type: Gin, map: "crm_leads_company_trgm")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "crm_leads_email_trgm")
   @@map("crm_leads")
 }
 
@@ -419,10 +440,12 @@ model CrmDeal {
   expectedClose  DateTime?
   closedAt       DateTime?
   lostReason     String?
+  competitor     String?
   accountId      String?     @db.Uuid
   contactId      String?     @db.Uuid
   ownerId        String?     @db.Uuid
   custom         Json?
+  pipelineId     String?     @db.Uuid // null = the built-in pipeline
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
   deletedAt      DateTime?
@@ -462,6 +485,9 @@ model CrmCustomField {
   label          String
   type           String // TEXT | NUMBER | DATE | BOOLEAN
   required       Boolean  @default(false)
+  options        Json?
+  defaultValue   Json?
+  showWhen       Json?
   createdAt      DateTime @default(now())
 
   @@unique([organizationId, entity, key])
@@ -530,10 +556,16 @@ model BooksInvoice {
   customer       BooksParty         @relation(fields: [customerId], references: [id])
   lines          BooksInvoiceLine[]
   payments       BooksPayment[]
+  currency       String             @default("INR")
+  fxRate         Decimal            @default(1) @db.Decimal(18, 6)
+  foreignTotal   BigInt?
+  foreignPaid    BigInt             @default(0)
+  cessPaise      BigInt             @default(0)
 
   @@unique([organizationId, number])
   @@index([organizationId, status])
   @@index([organizationId, customerId])
+  @@index([organizationId, createdAt])
   @@map("books_invoices")
 }
 
@@ -548,6 +580,8 @@ model BooksInvoiceLine {
   taxablePaise BigInt
   taxPaise     BigInt
   invoice      BooksInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  cessRate Decimal @default(0) @db.Decimal(6, 2)
+  cessPaise BigInt @default(0)
 
   @@index([invoiceId])
   @@map("books_invoice_lines")
@@ -579,6 +613,12 @@ model BooksBill {
   vendor           BooksParty      @relation(fields: [vendorId], references: [id])
   lines            BooksBillLine[]
   payments         BooksPayment[]
+  currency       String             @default("INR")
+  fxRate         Decimal            @default(1) @db.Decimal(18, 6)
+  foreignTotal   BigInt?
+  foreignPaid    BigInt             @default(0)
+  cessPaise      BigInt             @default(0)
+  reverseCharge  Boolean            @default(false)
 
   @@unique([organizationId, number])
   @@index([organizationId, status])
@@ -597,6 +637,8 @@ model BooksBillLine {
   taxablePaise BigInt
   taxPaise     BigInt
   bill         BooksBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+  cessRate Decimal @default(0) @db.Decimal(6, 2)
+  cessPaise BigInt @default(0)
 
   @@index([billId])
   @@map("books_bill_lines")
@@ -617,6 +659,9 @@ model BooksPayment {
   createdAt      DateTime      @default(now())
   invoice        BooksInvoice? @relation(fields: [invoiceId], references: [id])
   bill           BooksBill?    @relation(fields: [billId], references: [id])
+  tdsPaise       BigInt        @default(0)
+  foreignAmount  BigInt?
+  fxRate         Decimal?      @db.Decimal(18, 6)
 
   @@index([organizationId, date])
   @@map("books_payments")
@@ -714,6 +759,11 @@ model InvProduct {
   updatedAt      DateTime     @updatedAt
   deletedAt      DateTime?
   category       InvCategory? @relation(fields: [categoryId], references: [id])
+  costingMethod  String       @default("AVERAGE") // AVERAGE | FIFO | LIFO
+  parentId       String?      @db.Uuid
+  variantLabel   String?
+  imageKey       String?
+  imageType      String?
 
   @@unique([organizationId, sku])
   @@unique([organizationId, barcode])
@@ -729,6 +779,8 @@ model InvWarehouse {
   address        String?
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())
+  branchId       String?  @db.Uuid
+  autoReorderById String? @db.Uuid // set: low stock raises a purchase request on this person's behalf
 
   @@unique([organizationId, code])
   @@map("inv_warehouses")
@@ -744,6 +796,7 @@ model InvPartner {
   address        String?
   createdAt      DateTime  @default(now())
   deletedAt      DateTime?
+  priceListId    String?   @db.Uuid
 
   @@index([organizationId, kind, name])
   @@map("inv_partners")
@@ -837,6 +890,7 @@ model InvPurchaseOrder {
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
   lines          InvPurchaseLine[]
+  salesOrderId   String?           @db.Uuid // set for drop shipments
 
   @@unique([organizationId, number])
   @@index([organizationId, status])
@@ -853,6 +907,7 @@ model InvPurchaseLine {
   returnedQty   Int              @default(0)
   billedQty     Int              @default(0)
   order         InvPurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  salesLineId String? @db.Uuid
 
   @@index([orderId])
   @@map("inv_purchase_lines")
@@ -885,6 +940,7 @@ model InvSalesLine {
   returnedQty     Int           @default(0)
   issuedCostPaise BigInt        @default(0)
   order           InvSalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  reservedQty     Int           @default(0)
 
   @@index([orderId])
   @@map("inv_sales_lines")
@@ -933,6 +989,7 @@ model ProjProject {
   updatedAt        DateTime     @updatedAt
   members          ProjMember[]
   tasks            ProjTask[]
+  portalTokenHash  String?      @unique
 
   @@unique([organizationId, code])
   @@index([organizationId, status])
@@ -945,6 +1002,7 @@ model ProjMember {
   userId    String      @db.Uuid
   role      String      @default("MEMBER") // MANAGER | MEMBER
   ratePaise BigInt? // overrides the project default for this person
+  costPaise BigInt? // what an hour of this person costs; visible to managers only
   createdAt DateTime    @default(now())
   project   ProjProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
@@ -968,6 +1026,7 @@ model ProjTask {
   startDate       DateTime?         @db.Date
   parentId        String?           @db.Uuid
   milestoneId     String?           @db.Uuid
+  repeatEvery     String? // DAILY | WEEKLY | MONTHLY
   parent          ProjTask?         @relation("Subtasks", fields: [parentId], references: [id])
   subtasks        ProjTask[]        @relation("Subtasks")
   milestone       ProjMilestone?    @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
@@ -1080,6 +1139,11 @@ model HrEmployee {
   monthlyGrossPaise BigInt    @default(0)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
+  monthlyTdsPaise   BigInt    @default(0)
+  bankAccount       String?
+  bankIfsc          String?
+  shiftId           String?   @db.Uuid
+  branchId          String?   @db.Uuid
 
   @@unique([organizationId, code])
   @@unique([organizationId, email])
@@ -1095,6 +1159,8 @@ model HrLeaveType {
   name           String
   paid           Boolean @default(true)
   annualHalfDays Int     @default(0) // yearly entitlement, in half-days (2 = one day); ignored for unpaid types
+  carryForwardHalfDays Int @default(0) // most unused half-days that move into the next year
+  accrual        String  @default("YEARLY") // YEARLY: all at allocation; MONTHLY: earned month by month
   isActive       Boolean @default(true)
 
   @@unique([organizationId, code])
@@ -1160,8 +1226,9 @@ model HrHoliday {
   organizationId String   @db.Uuid
   date           DateTime @db.Date
   name           String
+  location       String   @default("") // "" applies everywhere, else matches an employee's work location (lower case)
 
-  @@unique([organizationId, date])
+  @@unique([organizationId, date, location])
   @@map("hr_holidays")
 }
 
@@ -1175,6 +1242,9 @@ model HrAttendance {
   source         String    @default("SELF") // SELF | HR
   note           String?
   updatedAt      DateTime  @updatedAt
+  inIp String?
+  inLatitude Float?
+  inLongitude Float?
 
   @@unique([employeeId, date])
   @@index([organizationId, date])
@@ -1194,6 +1264,7 @@ model HrPayrollRun {
   createdAt            DateTime    @default(now())
   payslips             HrPayslip[]
   totalDeductionsPaise BigInt      @default(0) // component deductions across all payslips
+  totalEmployerPaise   BigInt      @default(0)
 
   @@unique([organizationId, month])
   @@map("hr_payroll_runs")
@@ -1212,6 +1283,8 @@ model HrPayslip {
   run             HrPayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
   componentPaise  BigInt       @default(0) // deductions from pay components, excluding loss of pay
   lines           Json? // [{ code, name, kind, amountPaise }] as calculated
+  employerPaise   BigInt       @default(0)
+  extraPaise      BigInt       @default(0) // one-off items (encashment, rewards) on top of salary
 
   @@unique([runId, employeeId])
   @@map("hr_payslips")
@@ -1250,13 +1323,24 @@ model DeskTicket {
   reopenCount        Int       @default(0)
   slaNotifiedAt      DateTime?
   mergedIntoId       String?   @db.Uuid
+  pausedAt           DateTime? // waiting on the customer since
+  pausedSeconds      Int       @default(0)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
+  teamId             String?   @db.Uuid
+  formData           Json?
+  escalatedRuleIds   String[]  @default([])
 
   @@unique([organizationId, code])
   @@index([organizationId, status, priority])
   @@index([organizationId, assigneeId])
   @@index([organizationId, requesterEmail])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, resolvedAt])
+  @@index([code(ops: raw("gin_trgm_ops"))], type: Gin, map: "desk_tickets_code_trgm")
+  @@index([subject(ops: raw("gin_trgm_ops"))], type: Gin, map: "desk_tickets_subject_trgm")
+  @@index([requesterName(ops: raw("gin_trgm_ops"))], type: Gin, map: "desk_tickets_requesterName_trgm")
+  @@index([requesterEmail(ops: raw("gin_trgm_ops"))], type: Gin, map: "desk_tickets_requesterEmail_trgm")
   @@map("desk_tickets")
 }
 
@@ -1343,6 +1427,7 @@ model BooksNote {
   createdById    String?         @db.Uuid
   createdAt      DateTime        @default(now())
   lines          BooksNoteLine[]
+  cessPaise      BigInt             @default(0)
 
   @@unique([organizationId, number])
   @@index([organizationId, kind, status])
@@ -1362,6 +1447,8 @@ model BooksNoteLine {
   taxablePaise BigInt
   taxPaise     BigInt
   note         BooksNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  cessRate Decimal @default(0) @db.Decimal(6, 2)
+  cessPaise BigInt @default(0)
 
   @@index([noteId])
   @@map("books_note_lines")
@@ -1407,6 +1494,10 @@ model AnalyticsDashboard {
 
 // Email marketing campaigns. Contacts come from CRM contacts and from dynamic segments.
 model CampaignCampaign {
+  subjectB String?
+  followUpOfId String? @db.Uuid
+  followUpDays Int?
+  followUpAudience String?
   id               String    @id @default(uuid()) @db.Uuid
   organizationId   String    @db.Uuid
   name             String
@@ -1494,6 +1585,9 @@ model CampaignSegmentMember {
 
 // One row per recipient of a campaign send.
 model CampaignSend {
+  variant String?
+  openedAt DateTime?
+  clickedAt DateTime?
   id             String    @id @default(uuid()) @db.Uuid
   organizationId String    @db.Uuid
   campaignId     String    @db.Uuid
@@ -1600,6 +1694,7 @@ model WorkDriveFileVersion {
   checksum       String? // SHA-256
   uploadedById   String?  @db.Uuid
   createdAt      DateTime @default(now())
+  searchText     String? // text files only, for content search
 
   file WorkDriveFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
 
@@ -1614,7 +1709,9 @@ model WorkDriveShare {
   organizationId String   @db.Uuid
   fileId         String?  @db.Uuid
   folderId       String?  @db.Uuid
-  sharedWithId   String   @db.Uuid // user
+  sharedWithId   String?  @db.Uuid // one of: a user, everyone holding a role, or a department
+  roleId         String?  @db.Uuid
+  departmentId   String?  @db.Uuid
   sharedById     String?  @db.Uuid
   role           String   @default("VIEWER") // VIEWER | EDITOR | OWNER
   createdAt      DateTime @default(now())
@@ -1734,6 +1831,7 @@ model SignSignatureRequest {
   documentVersionId String?   @db.Uuid // the exact version being signed
   documentSha256    String?
   expiresAt         DateTime?
+  parallel          Boolean   @default(false)
 
   document   SignDocument         @relation(fields: [documentId], references: [id], onDelete: Cascade)
   signatures SignSignature[]
@@ -1856,11 +1954,28 @@ model CrmQuote {
   updatedAt      DateTime       @updatedAt
   deal           CrmDeal        @relation(fields: [dealId], references: [id])
   lines          CrmQuoteLine[]
+  currency       String         @default("INR")
+  fxRate         Decimal        @default(1) @db.Decimal(18, 6)
+  version        Int            @default(1)
+  rootId         String?        @db.Uuid // the first version; null on the first version itself
 
   @@unique([organizationId, number])
+  @@unique([rootId, version])
   @@index([organizationId, dealId])
   @@index([organizationId, status])
   @@map("crm_quotes")
+}
+
+model CrmPipeline {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  stages         Json // open stages only: [{ key, name, probability }]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, name])
+  @@map("crm_pipelines")
 }
 
 model CrmQuoteLine {
@@ -1900,6 +2015,8 @@ model HrPayComponent {
   wageCeilingPaise BigInt? // percentage is applied to at most this much wage
   isActive         Boolean  @default(true)
   createdAt        DateTime @default(now())
+  eligibilityMaxPaise BigInt? // applies only when the month's wage is at most this
+  slabs            Json? // SLAB: [{ uptoPaise | null, amountPaise }]
 
   @@unique([organizationId, code])
   @@map("hr_pay_components")
@@ -1924,6 +2041,7 @@ model ExpClaim {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   lines            ExpLine[]
+  advancePaise     BigInt    @default(0) // settled from advances at reimbursement
 
   @@unique([organizationId, code])
   @@index([organizationId, userId])
@@ -1943,10 +2061,16 @@ model ExpLine {
   receiptKey     String?
   receiptName    String?
   receiptMime    String?
+  receiptHash    String?
   createdAt      DateTime @default(now())
   claim          ExpClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  distanceKm     Decimal? @db.Decimal(9, 1)
+  currency       String   @default("INR")
+  foreignAmount  BigInt?
+  fxRate         Decimal? @db.Decimal(18, 6)
 
   @@index([claimId])
+  @@index([organizationId, receiptHash])
   @@map("exp_lines")
 }
 
@@ -1970,6 +2094,7 @@ model RecJob {
   openings       Int              @default(1)
   status         String           @default("OPEN") // OPEN | ON_HOLD | CLOSED
   description    String?
+  scorecard      String[]         @default([])
   createdById    String?          @db.Uuid
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
@@ -1986,6 +2111,8 @@ model RecCandidate {
   email          String
   phone          String?
   source         String?
+  referredBy     String?
+  tags           String[]         @default([])
   resumeKey      String?
   resumeName     String?
   resumeMime     String?
@@ -2027,6 +2154,7 @@ model RecInterview {
   rating         Int?
   recommendation String? // HIRE | HOLD | NO_HIRE
   feedback       String?
+  scores         Json?
   createdAt      DateTime       @default(now())
   application    RecApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
@@ -2035,6 +2163,7 @@ model RecInterview {
 }
 
 model FormDef {
+  captcha Boolean @default(false)
   id             String           @id @default(uuid()) @db.Uuid
   organizationId String           @db.Uuid
   name           String
@@ -2087,6 +2216,8 @@ model FlowDef {
 }
 
 model FlowRun {
+  step Int @default(0)
+  approverId     String?   @db.Uuid // set while WAITING
   id             String    @id @default(uuid()) @db.Uuid
   organizationId String    @db.Uuid
   flowId         String    @db.Uuid
@@ -2099,8 +2230,9 @@ model FlowRun {
   createdAt      DateTime  @default(now())
   finishedAt     DateTime?
   flow           FlowDef   @relation(fields: [flowId], references: [id], onDelete: Cascade)
+  lane           String    @default("")
 
-  @@unique([flowId, eventId])
+  @@unique([flowId, eventId, lane])
   @@index([status, nextAttemptAt])
   @@index([organizationId, createdAt])
   @@map("flow_runs")
@@ -2119,6 +2251,8 @@ model BillPlan {
   isActive       Boolean            @default(true)
   createdAt      DateTime           @default(now())
   subscriptions  BillSubscription[]
+  usageUnit      String?
+  usagePricePaise BigInt     @default(0)
 
   @@unique([organizationId, code])
   @@map("bill_plans")
@@ -2143,6 +2277,11 @@ model BillSubscription {
   createdAt      DateTime     @default(now())
   plan           BillPlan     @relation(fields: [planId], references: [id])
   charges        BillCharge[]
+  couponId       String?      @db.Uuid
+  couponCyclesLeft Int?
+  adjustmentPaise BigInt     @default(0)
+  portalTokenHash String?     @unique
+  cancelRequestedAt DateTime?
 
   @@unique([organizationId, code])
   @@index([status, nextBillingDate])
@@ -2175,6 +2314,9 @@ model ComStore {
   createdAt      DateTime     @default(now())
   listings       ComListing[]
   orders         ComOrder[]
+  shippingPaise  BigInt       @default(0)
+  freeShippingAbovePaise BigInt?
+  requireStock   Boolean      @default(false)
 
   @@map("com_stores")
 }
@@ -2190,6 +2332,8 @@ model ComListing {
   isPublished    Boolean  @default(true)
   createdAt      DateTime @default(now())
   store          ComStore @relation(fields: [storeId], references: [id])
+  imageKey       String?
+  imageType      String?
 
   @@unique([storeId, productId])
   @@map("com_listings")
@@ -2218,6 +2362,12 @@ model ComOrder {
   rejectReason   String?
   createdAt      DateTime  @default(now())
   store          ComStore  @relation(fields: [storeId], references: [id])
+  shippingPaise  BigInt    @default(0)
+  discountPaise  BigInt    @default(0)
+  couponCode     String?
+  returnStatus   String? // REQUESTED | APPROVED | REJECTED
+  returnReason   String?
+  shopperId     String?   @db.Uuid
 
   @@unique([organizationId, code])
   @@unique([storeId, requestId])
@@ -2259,6 +2409,8 @@ model CreatorTable {
   createdAt      DateTime        @default(now())
   app            CreatorApp      @relation(fields: [appId], references: [id], onDelete: Cascade)
   records        CreatorRecord[]
+  rules          Json?
+  publicToken    String?  @unique
 
   @@unique([appId, name])
   @@map("creator_tables")
@@ -2313,6 +2465,7 @@ model MailMessage {
   updatedAt      DateTime       @updatedAt
   entries        MailEntry[]
   deliveries     MailDelivery[]
+  attachments    MailAttachment[]
 
   @@index([organizationId, senderId])
   @@map("mail_messages")
@@ -2329,6 +2482,7 @@ model MailEntry {
   isStarred      Boolean     @default(false)
   createdAt      DateTime    @default(now())
   message        MailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  labels         String[]    @default([])
 
   @@unique([messageId, userId, inbound])
   @@index([organizationId, userId, folder, createdAt])
@@ -2424,6 +2578,8 @@ model ProjMilestone {
   status         String     @default("OPEN") // OPEN | COMPLETED
   createdAt      DateTime   @default(now())
   tasks          ProjTask[]
+  amountPaise    BigInt     @default(0)
+  batchId        String?    @db.Uuid // set once invoiced
 
   @@index([projectId])
   @@map("proj_milestones")
@@ -2443,6 +2599,9 @@ model ProjTimer {
 }
 
 model DeskSettings {
+  inboundKeyHash String? @unique
+  widgetKey String? @unique
+  widgetEnabled Boolean @default(false)
   organizationId    String  @id @db.Uuid
   autoAssign        Boolean @default(false)
   csatEnabled       Boolean @default(false)
@@ -2532,4 +2691,1062 @@ model ShareLink {
 
   @@index([organizationId, kind, targetId])
   @@map("share_links")
+}
+
+model BooksRecurring {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  kind           String // invoice | bill
+  name           String
+  template       Json
+  interval       String // WEEKLY | MONTHLY | QUARTERLY | YEARLY
+  startDate      DateTime @db.Date
+  endDate        DateTime? @db.Date
+  cycle          Int      @default(0)
+  nextDate       DateTime @db.Date
+  autoIssue      Boolean  @default(false)
+  status         String   @default("ACTIVE") // ACTIVE | PAUSED | ENDED
+  lastError      String?
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, status, nextDate])
+  @@map("books_recurring")
+}
+
+model BooksAsset {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationId   String    @db.Uuid
+  code             String
+  name             String
+  costPaise        BigInt
+  salvagePaise     BigInt    @default(0)
+  method           String // STRAIGHT_LINE | WRITTEN_DOWN
+  usefulLifeMonths Int
+  annualRatePct    Int?
+  acquiredOn       DateTime  @db.Date
+  accumulatedPaise BigInt    @default(0)
+  lastMonth        String? // YYYY-MM last depreciated
+  status           String    @default("ACTIVE") // ACTIVE | DISPOSED
+  disposedOn       DateTime? @db.Date
+  disposalPaise    BigInt?
+  createdAt        DateTime  @default(now())
+
+  @@unique([organizationId, code])
+  @@map("books_assets")
+}
+
+model BillCoupon {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  code           String
+  percent        Int?
+  amountPaise    BigInt?
+  cycles         Int? // null = every period
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, code])
+  @@map("bill_coupons")
+}
+
+model BillUsage {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  subscriptionId String   @db.Uuid
+  quantity       Int
+  note           String?
+  invoiceId      String?  @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([subscriptionId, invoiceId])
+  @@map("bill_usage")
+}
+
+model ComCoupon {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  code           String
+  percent        Int?
+  amountPaise    BigInt?
+  minOrderPaise  BigInt   @default(0)
+  maxUses        Int?
+  uses           Int      @default(0)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, code])
+  @@map("com_coupons")
+}
+
+model CrmTerritory {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  stateCodes     String[]
+  ownerId        String   @db.Uuid
+  createdAt      DateTime @default(now())
+  parentId       String?  @db.Uuid
+
+  @@unique([organizationId, name])
+  @@map("crm_territories")
+}
+
+model CrmSettings {
+  organizationId String  @id @db.Uuid
+  privateRecords Boolean @default(false)
+
+  @@map("crm_settings")
+}
+
+model InvCostLayer {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  productId String @db.Uuid
+  warehouseId String @db.Uuid
+  qtyLeft Int
+  costLeftPaise BigInt
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, productId, warehouseId, createdAt])
+
+  @@map("inv_cost_layers")
+}
+
+model InvKitComponent {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  kitId String @db.Uuid
+  componentId String @db.Uuid
+  qty Int
+  createdAt      DateTime @default(now())
+
+  @@unique([kitId, componentId])
+
+  @@map("inv_kit_components")
+}
+
+model InvBin {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  warehouseId String @db.Uuid
+  code String
+  createdAt      DateTime @default(now())
+
+  @@unique([warehouseId, code])
+
+  @@map("inv_bins")
+}
+
+model InvProductBin {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  productId String @db.Uuid
+  warehouseId String @db.Uuid
+  binId String @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([productId, warehouseId])
+
+  @@map("inv_product_bins")
+}
+
+model InvUom {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  productId String @db.Uuid
+  name String
+  factor Int
+  createdAt      DateTime @default(now())
+
+  @@unique([productId, name])
+
+  @@map("inv_uoms")
+}
+
+model InvPriceList {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name String
+  isActive Boolean @default(true)
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, name])
+
+  @@map("inv_price_lists")
+}
+
+model InvPriceItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  listId String @db.Uuid
+  productId String @db.Uuid
+  pricePaise BigInt
+  createdAt      DateTime @default(now())
+
+  @@unique([listId, productId])
+
+  @@map("inv_price_items")
+}
+
+model HrShift {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name String
+  startTime String
+  endTime String
+  graceMinutes Int @default(10)
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, name])
+
+  @@map("hr_shifts")
+}
+
+model HrReview {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  cycle String
+  employeeId String @db.Uuid
+  reviewerId String? @db.Uuid
+  goals String
+  selfComment String?
+  selfRating Int?
+  managerComment String?
+  managerRating Int?
+  status String @default("SELF") // SELF | MANAGER | DONE
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, cycle, employeeId])
+
+  @@map("hr_reviews")
+}
+
+model HrChecklistTask {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  employeeId String @db.Uuid
+  kind String
+  title String
+  dueDate DateTime? @db.Date
+  doneAt DateTime?
+  doneById String? @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, employeeId])
+
+  @@map("hr_checklist_tasks")
+}
+
+model HrDocument {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  employeeId String @db.Uuid
+  title String
+  storageKey String
+  fileName String
+  mimeType String
+  sizeBytes Int
+  uploadedById String @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, employeeId])
+
+  @@map("hr_documents")
+}
+
+model ExpPolicy {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  category String
+  maxPaise BigInt? // per line
+  ratePaisePerKm BigInt?
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, category])
+
+  @@map("exp_policies")
+}
+
+model ExpAdvance {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId String @db.Uuid
+  amountPaise BigInt
+  outstandingPaise BigInt
+  date DateTime @db.Date
+  paidFromId String @db.Uuid
+  note String?
+  journalEntryId String? @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, userId])
+
+  @@map("exp_advances")
+}
+
+model DeskChatSession {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  ticketId       String   @db.Uuid
+  tokenHash      String   @unique
+  createdAt      DateTime @default(now())
+
+  @@map("desk_chat_sessions")
+}
+
+model RecOffer {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  applicationId  String    @unique @db.Uuid
+  designation    String
+  monthlyPaise   BigInt
+  joinDate       DateTime  @db.Date
+  expiresOn      DateTime  @db.Date
+  message        String?
+  tokenHash      String    @unique
+  status         String    @default("SENT") // SENT | ACCEPTED | DECLINED
+  respondedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId])
+  @@map("rec_offers")
+}
+
+model MailAttachment {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid
+  messageId      String      @db.Uuid
+  name           String
+  mimeType       String
+  sizeBytes      Int
+  storageKey     String
+  createdAt      DateTime    @default(now())
+  message        MailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@map("mail_attachments")
+}
+
+model MailSignature {
+  organizationId String @db.Uuid
+  userId         String @db.Uuid
+  text           String
+
+  @@id([organizationId, userId])
+  @@map("mail_signatures")
+}
+
+model AnalyticsMetric {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  ownerId        String   @db.Uuid
+  name           String
+  expression     String
+  inputs         Json // { alias: metric key }
+  unit           String
+  shared         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, ownerId, name])
+  @@map("analytics_metrics")
+}
+
+model AnalyticsSchedule {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  ownerId        String   @db.Uuid
+  dashboardId    String   @db.Uuid
+  frequency      String // DAILY | WEEKLY | MONTHLY
+  nextRunAt      DateTime
+  createdAt      DateTime @default(now())
+
+  @@unique([ownerId, dashboardId])
+  @@index([nextRunAt])
+  @@map("analytics_schedules")
+}
+
+model AiSettings {
+  organizationId String  @id @db.Uuid
+  enabled        Boolean @default(true)
+
+  @@map("ai_settings")
+}
+
+model Branch {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  code           String
+  name           String
+  address        String?
+  stateCode      String?
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, code])
+  @@map("branches")
+}
+
+model ComShopper {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  storeId        String    @db.Uuid
+  email          String
+  name           String
+  passwordHash   String
+  sessionHash    String?   @unique
+  sessionExpires DateTime?
+  resetHash      String?
+  resetExpires   DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([storeId, email])
+  @@map("com_shoppers")
+}
+
+model SsoConfig {
+  organizationId String   @id @db.Uuid
+  issuer         String
+  clientId       String
+  clientSecret   String // encrypted
+  enabled        Boolean  @default(false)
+  updatedAt      DateTime @updatedAt
+
+  @@map("sso_configs")
+}
+
+// ───────── Compliance and governance ─────────
+
+model CompliancePolicy {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  title          String
+  category       String
+  body           String
+  version        Int          @default(0) // 0 until first published
+  status         String       @default("DRAFT") // DRAFT | PUBLISHED | RETIRED
+  publishedAt    DateTime?
+  createdById    String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  versions CompliancePolicyVersion[]
+  acks     CompliancePolicyAck[]
+
+  @@unique([organizationId, title])
+  @@map("compliance_policies")
+}
+
+// The exact text of every published version, so an acknowledgement can be shown against what was read.
+model CompliancePolicyVersion {
+  policyId      String           @db.Uuid
+  version       Int
+  title         String
+  body          String
+  publishedById String           @db.Uuid
+  publishedAt   DateTime         @default(now())
+  policy        CompliancePolicy @relation(fields: [policyId], references: [id])
+
+  @@id([policyId, version])
+  @@map("compliance_policy_versions")
+}
+
+model CompliancePolicyAck {
+  policyId       String           @db.Uuid
+  version        Int
+  userId         String           @db.Uuid
+  acknowledgedAt DateTime         @default(now())
+  policy         CompliancePolicy @relation(fields: [policyId], references: [id])
+
+  @@id([policyId, version, userId])
+  @@map("compliance_policy_acks")
+}
+
+model ComplianceRisk {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  title          String
+  description    String       @default("")
+  category       String
+  likelihood     Int // 1-5
+  impact         Int // 1-5
+  treatment      String       @default("MITIGATE") // MITIGATE | ACCEPT | TRANSFER | AVOID
+  mitigation     String       @default("")
+  ownerId        String?      @db.Uuid
+  status         String       @default("OPEN") // OPEN | MITIGATING | CLOSED
+  reviewDate     DateTime?    @db.Date
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, status])
+  @@map("compliance_risks")
+}
+
+model ComplianceIncident {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  title          String
+  description    String
+  category       String // SECURITY | PRIVACY | OPERATIONAL | COMPLIANCE
+  severity       String // LOW | MEDIUM | HIGH | CRITICAL
+  status         String       @default("OPEN") // OPEN | INVESTIGATING | CONTAINED | RESOLVED
+  personalData   Boolean      @default(false)
+  occurredAt     DateTime
+  reportedById   String       @db.Uuid
+  resolvedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  updates ComplianceIncidentUpdate[]
+
+  @@index([organizationId, status])
+  @@map("compliance_incidents")
+}
+
+// Append-only timeline.
+model ComplianceIncidentUpdate {
+  id         String             @id @default(uuid()) @db.Uuid
+  incidentId String             @db.Uuid
+  authorId   String             @db.Uuid
+  note       String
+  createdAt  DateTime           @default(now())
+  incident   ComplianceIncident @relation(fields: [incidentId], references: [id])
+
+  @@index([incidentId])
+  @@map("compliance_incident_updates")
+}
+
+model CompliancePrivacyRequest {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  type           String // ACCESS | CORRECTION | ERASURE | CONSENT_WITHDRAWAL | GRIEVANCE
+  requesterName  String
+  requesterEmail String
+  details        String       @default("")
+  status         String       @default("OPEN") // OPEN | IN_PROGRESS | COMPLETED | REJECTED
+  receivedOn     DateTime     @db.Date
+  dueDate        DateTime     @db.Date
+  resolution     String?
+  closedAt       DateTime?
+  createdById    String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, status])
+  @@map("compliance_privacy_requests")
+}
+
+/// A request to buy, approved before it can become a purchase order.
+model InvPurchaseRequest {
+  id              String               @id @default(uuid()) @db.Uuid
+  organizationId  String               @db.Uuid
+  number          String
+  requestedById   String               @db.Uuid
+  warehouseId     String               @db.Uuid
+  status          String               @default("SUBMITTED") // SUBMITTED | APPROVED | REJECTED | ORDERED | CANCELLED
+  reason          String?
+  decidedById     String?              @db.Uuid
+  decidedAt       DateTime?
+  decisionNote    String?
+  purchaseOrderId String?              @db.Uuid
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  lines           InvPurchaseReqLine[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@map("inv_purchase_requests")
+}
+
+model InvPurchaseReqLine {
+  id            String             @id @default(uuid()) @db.Uuid
+  requestId     String             @db.Uuid
+  productId     String             @db.Uuid
+  qty           Int
+  unitCostPaise BigInt
+  request       InvPurchaseRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+  @@map("inv_purchase_request_lines")
+}
+
+/// A review by someone who received the item. Shown in the shop once staff approve it.
+model ComReview {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  storeId        String   @db.Uuid
+  listingId      String   @db.Uuid
+  orderId        String   @db.Uuid
+  rating         Int
+  comment        String   @default("")
+  author         String
+  status         String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  createdAt      DateTime @default(now())
+
+  @@unique([orderId, listingId])
+  @@index([organizationId, status])
+  @@map("com_reviews")
+}
+
+/// Values of custom fields on records outside CRM.
+model CustomValue {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  entity         String // invoice | product | ticket | employee
+  recordId       String   @db.Uuid
+  values         Json
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, entity, recordId])
+  @@map("custom_values")
+}
+
+model InvTransfer {
+  id              String    @id @default(uuid()) @db.Uuid
+  organizationId  String    @db.Uuid
+  number          String
+  fromWarehouseId String    @db.Uuid
+  toWarehouseId   String    @db.Uuid
+  status          String    @default("IN_TRANSIT") // IN_TRANSIT | RECEIVED | CANCELLED
+  note            String?
+  lines           Json
+  valuePaise      BigInt    @default(0)
+  createdById     String    @db.Uuid
+  createdAt       DateTime  @default(now())
+  receivedAt      DateTime?
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@map("inv_transfers")
+}
+
+model InvLandedCost {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @db.Uuid
+  purchaseOrderId String   @db.Uuid
+  amountPaise     BigInt
+  basis           String
+  note            String?
+  allocations     Json
+  createdById     String   @db.Uuid
+  createdAt       DateTime @default(now())
+
+  @@index([organizationId, purchaseOrderId])
+  @@map("inv_landed_costs")
+}
+
+model BooksCredit {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  partyId        String   @db.Uuid
+  kind           String // ADVANCE | NOTE
+  noteId         String?  @db.Uuid
+  amountPaise    BigInt
+  usedPaise      BigInt   @default(0)
+  refundedPaise  BigInt   @default(0)
+  voided         Boolean  @default(false)
+  date           DateTime @db.Date
+  reference      String?
+  journalEntryId String   @db.Uuid
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, partyId])
+  @@map("books_credits")
+}
+
+model BooksBankSplit {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  bankLineId     String @db.Uuid
+  journalLineId  String @unique @db.Uuid
+
+  @@index([bankLineId])
+  @@map("books_bank_splits")
+}
+
+model BooksReconciliation {
+  id                    String   @id @default(uuid()) @db.Uuid
+  organizationId        String   @db.Uuid
+  accountId             String   @db.Uuid
+  statementDate         DateTime @db.Date
+  statementBalancePaise BigInt
+  bookBalancePaise      BigInt
+  unclearedPaise        BigInt
+  note                  String?
+  signedOffById         String   @db.Uuid
+  signedOffAt           DateTime @default(now())
+
+  @@unique([organizationId, accountId, statementDate])
+  @@map("books_reconciliations")
+}
+
+model HrPayExtra {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  employeeId     String   @db.Uuid
+  code           String
+  name           String
+  amountPaise    BigInt
+  source         String // ENCASHMENT | REFERRAL
+  detail         Json
+  runId          String?  @db.Uuid // set when a finalized payroll has paid it
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, runId])
+  @@map("hr_pay_extras")
+}
+
+model HrCompOff {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  employeeId     String   @db.Uuid
+  date           DateTime @db.Date
+  halfDays       Int
+  reason         String
+  status         String   @default("PENDING")
+  decidedById    String?  @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([employeeId, date])
+  @@index([organizationId, status])
+  @@map("hr_comp_offs")
+}
+
+model HrAttendanceRule {
+  organizationId String   @id @db.Uuid
+  enforce        Boolean  @default(false)
+  allowedIps     String[]
+  latitude       Float?
+  longitude      Float?
+  radiusM        Int      @default(200)
+
+  @@map("hr_attendance_rules")
+}
+
+model HrCourse {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  title          String
+  description    String?
+  startsOn       DateTime?     @db.Date
+  seats          Int?
+  createdAt      DateTime @default(now())
+  enrolments     HrEnrolment[]
+
+  @@index([organizationId])
+  @@map("hr_courses")
+}
+
+model HrEnrolment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  courseId       String    @db.Uuid
+  employeeId     String    @db.Uuid
+  completedAt    DateTime?
+  score          Float?
+  createdAt      DateTime @default(now())
+  course         HrCourse  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, employeeId])
+  @@map("hr_enrolments")
+}
+
+model RecReferral {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  applicationId      String   @unique @db.Uuid
+  referrerEmployeeId String   @db.Uuid
+  amountPaise        BigInt
+  status             String   @default("PENDING") // PENDING | APPROVED | CANCELLED
+  extraId            String?  @db.Uuid
+  createdById        String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+  @@map("rec_referrals")
+}
+
+model ProjAttachment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  taskId         String   @db.Uuid
+  storageKey     String
+  name           String
+  mimeType       String
+  sizeBytes      Int
+  uploadedById   String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@index([taskId])
+  @@map("proj_attachments")
+}
+
+model DeskTeam {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  memberIds      String[]
+  categories     String[]
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, name])
+  @@map("desk_teams")
+}
+
+model DeskEscalationRule {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  trigger        String
+  hours          Int?
+  whenPriority   String?
+  setPriority    String?
+  teamId         String?  @db.Uuid
+  notifyUserId   String?  @db.Uuid
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+  @@map("desk_escalation_rules")
+}
+
+model DeskForm {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  fields         Json
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+  @@map("desk_forms")
+}
+
+model CrmStageRule {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  pipelineKey    String // '' = the built-in pipeline
+  stage          String
+  requiredFields String[]
+
+  @@unique([organizationId, pipelineKey, stage])
+  @@map("crm_stage_rules")
+}
+
+model CampaignJourney {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  segmentId      String   @db.Uuid
+  steps          Json
+  status         String   @default("PAUSED")
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+  @@map("campaign_journeys")
+}
+
+model CampaignJourneyMember {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  journeyId      String   @db.Uuid
+  contactId      String   @db.Uuid
+  nextStep       Int      @default(0)
+  nextAt         DateTime
+  status         String   @default("ACTIVE")
+
+  @@unique([journeyId, contactId])
+  @@index([status, nextAt])
+  @@map("campaign_journey_members")
+}
+
+model MarketingPage {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  slug           String   @unique
+  title          String
+  headline       String
+  body           String
+  buttonLabel    String?
+  formId         String?  @db.Uuid
+  published      Boolean  @default(false)
+  views          Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+  @@map("marketing_pages")
+}
+
+model AnalyticsSettings {
+  organizationId String @id @db.Uuid
+  timeZone       String @default("UTC")
+
+  @@map("analytics_settings")
+}
+
+model WorkDriveRetention {
+  organizationId String @id @db.Uuid
+  keepVersions   Int?
+  keepDays       Int?
+
+  @@map("wd_retention")
+}
+
+model CreatorFile {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  tableId        String @db.Uuid
+  fieldKey       String
+  name           String
+  mimeType       String
+  sizeBytes      Int
+  storageKey     String
+
+  @@index([organizationId, storageKey])
+  @@map("creator_files")
+}
+
+model CreatorPage {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  appId          String   @db.Uuid
+  name           String
+  blocks         Json
+  createdAt      DateTime @default(now())
+
+  @@index([appId])
+  @@map("creator_pages")
+}
+
+model MailRule {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  field          String
+  contains       String
+  action         String
+  label          String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, userId])
+  @@map("mail_rules")
+}
+
+model MailGroup {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  address        String
+  name           String
+  memberIds      String[]
+
+  @@unique([organizationId, address])
+  @@map("mail_groups")
+}
+
+model AiPromptVersion {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  version        Int
+  text           String
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, version])
+  @@map("ai_prompt_versions")
+}
+
+model BookingService {
+  id               String  @id @default(uuid()) @db.Uuid
+  organizationId   String  @db.Uuid
+  name             String
+  durationMinutes  Int
+  staffIds         String[]
+  weekdays         Int[]
+  startMinute      Int
+  endMinute        Int
+  utcOffsetMinutes Int
+  active           Boolean @default(true)
+  publicToken      String  @unique
+
+  @@index([organizationId])
+  @@map("booking_services")
+}
+
+model Booking {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  serviceId      String   @db.Uuid
+  staffId        String   @db.Uuid
+  name           String
+  email          String
+  notes          String?
+  startAt        DateTime
+  endAt          DateTime
+  status         String   @default("BOOKED")
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, startAt])
+  @@map("bookings")
+}
+
+model ChatChannel {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  isPrivate      Boolean  @default(false)
+  isDirect       Boolean  @default(false)
+  memberIds      String[]
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, name])
+  @@map("chat_channels")
+}
+
+model ChatMessage {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  channelId      String   @db.Uuid
+  senderId       String   @db.Uuid
+  body           String
+  createdAt      DateTime @default(now())
+
+  @@index([channelId, createdAt])
+  @@map("chat_messages")
+}
+
+model ChatRead {
+  channelId String   @db.Uuid
+  userId    String   @db.Uuid
+  readAt    DateTime
+
+  @@id([channelId, userId])
+  @@map("chat_reads")
+}
+
+model Survey {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  title          String
+  questions      Json
+  status         String   @default("DRAFT")
+  publicToken    String   @unique
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+  @@map("surveys")
+}
+
+model SurveyResponse {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  surveyId       String   @db.Uuid
+  answers        Json
+  createdAt      DateTime @default(now())
+
+  @@index([surveyId, createdAt])
+  @@map("survey_responses")
 }

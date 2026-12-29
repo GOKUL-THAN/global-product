@@ -1,6 +1,7 @@
-// Local demo data. Credentials are LOCAL DEV ONLY (override via SEED_DEMO_PASSWORD).
+// Demo data. No password is kept in the source: set SEED_DEMO_PASSWORD, or a random one is generated and printed once.
 import 'reflect-metadata';
 import 'dotenv/config';
+import { randomBytes } from 'crypto';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -20,7 +21,9 @@ async function main() {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error'] });
   const prisma = app.get(PrismaService);
   const catalog = app.get(CatalogService);
-  const password = process.env.SEED_DEMO_PASSWORD ?? 'DemoPass#2026x';
+  const given = process.env.SEED_DEMO_PASSWORD;
+  if (given && given.length < 10) throw new Error('SEED_DEMO_PASSWORD must be at least 10 characters');
+  const password = given || `Aa1-${randomBytes(12).toString('base64url')}`;
   const passwordHash = await hashPassword(password);
 
   if (await prisma.organization.findUnique({ where: { slug: 'acme-demo' } })) { console.log('Seed already applied.'); await app.close(); return; }
@@ -35,7 +38,8 @@ async function main() {
       await tx.productAccess.createMany({ data: products.map((p) => ({ organizationId: org.id, userId: user.id, productId: p.id })) });
     }
   }, { timeout: 60000 });
-  console.log(`Seeded org "Acme Demo Pvt Ltd" with ${DEMO.length} users (local-dev password from SEED_DEMO_PASSWORD or default in prisma/seed.ts).`);
+  console.log(`Seeded org "Acme Demo Pvt Ltd" with ${DEMO.length} users.`);
+  console.log(given ? 'Password: the value of SEED_DEMO_PASSWORD.' : `Generated password for all demo users (shown only now): ${password}`);
   await app.close();
 }
 main().catch((e) => { console.error(e); process.exit(1); });
