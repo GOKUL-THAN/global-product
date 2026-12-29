@@ -4,7 +4,8 @@ export const API = `http://localhost:${process.env.E2E_API_PORT || '4100'}`;
 export const WEB = `http://localhost:${process.env.E2E_WEB_PORT || '3100'}`;
 export const PW = 'Str0ngPassw0rd!';
 let n = 0;
-export const uniq = (p: string) => `${p}${Date.now().toString(36)}${n++}`;
+// The worker number keeps names unique when files run side by side.
+export const uniq = (p: string) => `${p}${Date.now().toString(36)}w${process.env.TEST_PARALLEL_INDEX ?? 0}n${n++}`;
 
 export async function mailbox(to: string, subject: string) {
   const api = await request.newContext({ baseURL: API });

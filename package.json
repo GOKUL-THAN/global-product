@@ -11,6 +11,7 @@
     "dev:web": "npm run dev --workspace @gm/web",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspace @gm/api",
+    "test:parallel": "node scripts/test-api.mjs",
     "lint": "npm run lint --workspaces --if-present",
     "backup": "node scripts/backup.mjs",
     "db:start": "node scripts/dev-postgres.mjs",

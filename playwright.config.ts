@@ -11,7 +11,8 @@ const apiEnv = {
   ENABLE_TEST_MAILBOX: 'true', OUTBOX_POLL_MS: '300', THROTTLE_LIMIT: '100000', AUTH_THROTTLE_LIMIT: '100000', WEB_ORIGIN: WEB, API_PORT,
 };
 export default defineConfig({
-  testDir: 'tests/e2e', timeout: 60_000, workers: 1, retries: 0, reporter: [['list']],
+  testDir: 'tests/e2e', timeout: 60_000, workers: Number(process.env.E2E_WORKERS || 3), // files run side by side; each test makes its own organization
+  retries: 0, reporter: [['list']],
   globalSetup: './tests/e2e/global-setup.ts',
   use: { baseURL: WEB, channel: 'msedge', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   webServer: [
