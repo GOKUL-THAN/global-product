@@ -4,7 +4,7 @@ The only status file for this project. Rules and order of work: [MASTER_PROMPT.m
 
 ## Where things stand (2026-12-29)
 
-**Step 0 is done. Next: Step 1, item 1 (design system).** No product is finished against section 5 of the prompt.
+**Step 0 is done. Step 1 item 1 (design system) is built and passes its automated checks; a screen-reader check is still open.** Items 2–11 are planned in [docs/plans](docs/plans/), not built. No product is finished against section 5 of the prompt.
 
 Status words: NOT STARTED, IN PROGRESS (partly there), BUILT (tests not yet passing), VERIFIED (the item's tests passed in the last full run; it has not been reviewed against section 5), BLOCKED (needs the owner).
 "Nothing found" means today's code search found no implementation; search again before building.
@@ -16,9 +16,9 @@ Status words: NOT STARTED, IN PROGRESS (partly there), BUILT (tests not yet pass
 | Check | Result |
 |---|---|
 | `npm ci`, `npm run lint` | pass |
-| `npm run test:parallel` | 366 API tests passed, 0 failed, 62 files |
+| `npm run test:parallel` | 367 API tests passed, 0 failed, 62 files |
 | `npm run build` | pass |
-| `npm run test:e2e` | 66 browser tests passed, 0 failed |
+| `npm run test:e2e` | 71 browser tests passed, 0 failed |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 | `npm audit` (with development tools) | 3 moderate, not fixed |
 
@@ -34,7 +34,24 @@ The load test was not run again; the latest figures are from 2026-12-24 in [GLOB
 - The four changed screens were looked at 390 px and 1440 px wide, light and dark.
 - Decision: the prompt's one-database rule was replaced for API tests by one database per parallel part. Browser test files share one database and each makes its own organization.
 
+## Step 1 item 1 record (2026-12-29)
+
+- Fixed on the way: credit and debit notes with compensation cess were rejected by the database (migration `20270111100000_books_note_cess_check`); public pages now follow the saved or device theme.
+- Test changes: the brand-colour test checks the colour applied rather than an old variable name; the ticket test now waits for a note to finish sending.
+- Ran by parallel agents: 10 planned items 2–11, 8 edited separate screen folders.
+
 ## Noticed, not yet fixed
+
+Reported by agents from reading code; not reproduced unless said.
+
+- Ticket page: text typed or inserted while a note is still sending is erased (seen in a test run).
+- Invalid segment JSON closes the form and loses the input; campaign analytics shows "Loading…" forever when loading fails.
+- No error handling on: campaign delete, canned-reply delete, webhook "Send again". Territory delete asks for no confirmation.
+- Chat: a slow reply for the previous channel can overwrite the newly chosen one.
+- Inventory dashboard says nothing is low while the report is still loading or has failed.
+- Dates that default from UTC show yesterday before 05:30 IST (document forms; public booking page allows yesterday).
+- "Schedule interview" takes no time of day. Clearing a field on Edit job or Pay details may not clear it.
+- Journal page has no empty-state message.
 
 - Vercel runs `/cron/tick` once a day (see OWNER_ACTIONS.md).
 - Bookings stores a fixed UTC offset, so daylight saving is ignored.
@@ -47,7 +64,7 @@ The load test was not run again; the latest figures are from 2026-12-24 in [GLOB
 
 | Item | Status | Evidence | Next action |
 |---|---|---|---|
-| 1 Design system | IN PROGRESS | `components/ui.tsx` has table, form, dialog; dark mode is CSS overrides; no tokens, toast, tabs or drawer | Tokens and real dark theme first |
+| 1 Design system | IN PROGRESS | Colour tokens, real dark theme, shared table, form, dialog, drawer, tabs, toast, badge, empty, error and no-access components; screens moved to them. `tests/e2e/design-system.spec.ts` passes: every screen without an id at 390 px in both themes (sideways scroll, unnamed controls, text contrast), dialog focus, tab arrow keys | Screen-reader check by a person; include record pages (with ids) in the sweep; toast is not used by any screen yet; some link-style buttons and plain-text statuses are not shared components |
 | 2 Localization | NOT STARTED | `en-IN` and ₹ are written into many screens and API messages | Message files and shared formatters |
 | 3 Shared customer identity | NOT STARTED | Desk has customer history only; each product keeps its own customer record | Link table and match rules |
 | 4 Row-level security | NOT STARTED | No policy in any migration | Design the per-request connection setting |

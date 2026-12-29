@@ -5,9 +5,9 @@ import { useRouter, usePathname } from 'next/navigation';
 import { api, ApiError, post, session } from '@/lib/api';
 import { MeCtx, type Me } from '@/lib/me';
 import { PRODUCT_HOME } from '@/lib/products';
-import { Toasts } from '@/components/ui';
+import { btn2, ErrorNote, Loading, Toasts } from '@/components/ui';
 import { NotificationBell } from '@/components/notification-bell';
-import { GlobalSearch } from '@/components/global-search';
+import { GlobalSearch, useOverlayFocus } from '@/components/global-search';
 import { applyBrand } from '@/lib/brand';
 import { applyMenu, navGroups, type MenuConfig } from '@/lib/nav';
 
@@ -20,6 +20,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [slow, setSlow] = useState(false);
   const [custom, setCustom] = useState<{ appName?: string | null; menu?: MenuConfig | null }>({});
   useEffect(() => { const t = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(t); }, []);
+  const drawer = useOverlayFocus(navOpen, () => setNavOpen(false));
+  // The drawer only exists on narrow screens; widening the window closes it so focus is not held by a hidden panel.
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 768px)');
+    const shut = () => wide.matches && setNavOpen(false);
+    wide.addEventListener('change', shut);
+    return () => wide.removeEventListener('change', shut);
+  }, []);
   useEffect(() => {
     // Until someone picks a theme here, follow the device's.
     const choice = localStorage.getItem('gm_theme');
@@ -51,14 +59,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [r, tries]);
   // The API refuses everything else until two-factor is set up, so take the person there.
   useEffect(() => { if (me?.mfaRequired && path !== '/settings/security') r.replace('/settings/security'); }, [me, path, r]);
-  if (!me && loadErr) return <div className="p-8"><p role="alert" className="text-danger">{loadErr}</p><button className="mt-2 text-accent-text" onClick={() => { setLoadErr(''); setTries(tries + 1); }}>Retry</button></div>;
+  if (!me && loadErr) return <div className="p-8"><ErrorNote>{loadErr}</ErrorNote><button className="mt-2 text-accent-text" onClick={() => { setLoadErr(''); setTries(tries + 1); }}>Retry</button></div>;
   if (!me) return <div className="p-8 text-faint" role="status"><p>Loading…</p>{slow && <p className="mt-2 text-sm">The server is taking longer than usual. The first request after a quiet period can take up to half a minute. <button className="underline" onClick={() => location.reload()}>Reload</button></p>}</div>;
   async function logout() { try { await post('/auth/logout'); } finally { session.clear(); r.replace('/login'); } }
   async function switchOrg(id: string) { session.set(await post('/auth/switch-org', { organizationId: id })); location.reload(); }
   const link = (href: string, label: string) => <Link href={href} onClick={() => setNavOpen(false)} className={`block rounded-md px-3 py-2 text-sm ${path === href ? 'bg-accent-soft text-accent-text font-medium' : 'text-fg hover:bg-subtle'}`}>{label}</Link>;
-  const navContent = (
+  const navContent = (inDrawer: boolean) => (
     <>
-      <div className="flex items-center justify-between px-3 py-2 font-semibold"><span>{custom.appName || 'GMT Business Suite'}</span><button type="button" onClick={() => setNavOpen(false)} className="md:hidden text-faint">✕</button></div>
+      <div className="flex items-center justify-between px-3 py-2 font-semibold"><span>{custom.appName || 'GMT Business Suite'}</span>{inDrawer && <button type="button" aria-label="Close navigation" onClick={() => setNavOpen(false)} className="text-faint">✕</button>}</div>
       <nav className="mt-2 space-y-1">{applyMenu(navGroups(me), custom.menu).map((g) => <Fragment key={g.key}>
         {g.title && <p className="px-3 pt-4 text-xs uppercase text-faint">{g.title}</p>}
         {g.items.map((i) => <Fragment key={i.href}>{link(i.href, i.label)}</Fragment>)}
@@ -68,15 +76,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <MeCtx.Provider value={me}>
       <Toasts />
+      <a href="#main" className="sr-only rounded-md bg-surface text-sm text-accent-text shadow-lg focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:px-3 focus:py-2">Skip to content</a>
       <div className="flex min-h-screen">
         <aside className="no-print hidden md:block w-56 shrink-0 border-r border-line bg-surface p-3">
-          {navContent}
+          {navContent(false)}
         </aside>
         {navOpen && (
-          <div className="fixed inset-0 z-30 flex md:hidden bg-black/40" onClick={() => setNavOpen(false)}>
-            <aside className="w-64 max-w-[80vw] overflow-y-auto border-r border-line bg-surface p-3" onClick={(e) => e.stopPropagation()}>
-              {navContent}
-            </aside>
+          <div className="fixed inset-0 z-30 flex md:hidden bg-overlay" onClick={() => setNavOpen(false)}>
+            <div ref={drawer} role="dialog" aria-modal="true" aria-label="Navigation" className="w-64 max-w-[80vw] overflow-y-auto border-r border-line bg-surface p-3" onClick={(e) => e.stopPropagation()}>
+              {navContent(true)}
+            </div>
           </div>
         )}
         <div className="min-w-0 flex-1">
@@ -84,23 +93,23 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-2">
               <button type="button" aria-label="Open navigation" onClick={() => setNavOpen(true)} className="md:hidden rounded-md border border-line-strong px-2.5 py-1.5 text-sm">☰</button>
               <div className="relative">
-                <button onClick={() => setOpen(!open)} aria-haspopup="menu" className="rounded-md border border-line-strong px-3 py-1.5 text-sm">Products ({me.products.length}) ▾</button>
+                <button onClick={() => setOpen(!open)} aria-haspopup="menu" className={btn2}>Products ({me.products.length}) ▾</button>
                 {open && <ul role="menu" className="absolute z-10 mt-1 w-56 rounded-md border bg-surface p-1 shadow-lg">
                   {me.products.map((p) => <li key={p.key}><Link role="menuitem" onClick={() => setOpen(false)} className="block rounded px-3 py-1.5 text-sm hover:bg-subtle" href={PRODUCT_HOME[p.key] ?? `/dashboard?product=${p.key}`}>{p.name}</Link></li>)}</ul>}
               </div>
               <GlobalSearch />
             </div>
-            <div className="flex items-center gap-3 text-sm">
+            <div className="flex min-w-0 flex-wrap items-center gap-3 text-sm">
               <button type="button" onClick={toggleDark} aria-label="Dark mode" aria-pressed={dark} className="rounded-md border border-line-strong px-2.5 py-1 text-xs">{dark ? '☀ Light' : '🌙 Dark'}</button>
               <NotificationBell key={me.organizationId} />
-              <select aria-label="Organization" value={me.organizationId} onChange={(e) => switchOrg(e.target.value)} className="rounded-md border border-line-strong px-2 py-1">
+              <select aria-label="Organization" value={me.organizationId} onChange={(e) => switchOrg(e.target.value)} className="max-w-40 rounded-md border border-line-strong px-2 py-1 sm:max-w-56">
                 {me.organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
               <span className="text-muted">{me.user.fullName}</span>
               <button onClick={logout} className="text-accent-text">Sign out</button>
             </div>
           </header>
-          {!me.user.emailVerified && <div role="region" aria-label="Verification banner" className="flex items-center justify-between bg-warn-soft px-6 py-2 text-sm text-warn"><span>Please verify your email address.</span><button className="underline" onClick={async () => { try { const r = await post('/auth/resend-verification'); alert(r.message); } catch (e) { alert((e as Error).message); } }}>Resend verification email</button></div>}
-          <div className="p-6">{children}</div>
+          {!me.user.emailVerified && <div role="region" aria-label="Verification banner" className="flex flex-wrap items-center justify-between gap-2 bg-warn-soft px-4 py-2 text-sm text-warn md:px-6"><span>Please verify your email address.</span><button className="underline" onClick={async () => { try { const r = await post('/auth/resend-verification'); alert(r.message); } catch (e) { alert((e as Error).message); } }}>Resend verification email</button></div>}
+          <main id="main" tabIndex={-1} className="p-4 md:p-6">{children}</main>
         </div>
       </div>
     </MeCtx.Provider>

@@ -2,7 +2,7 @@
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, errMsg, inputCls } from '@/components/ui';
+import { btn, btn2, errMsg, inputCls, ErrorNote } from '@/components/ui';
 
 export default function BookAppointment() {
   const { token } = useParams<{ token: string }>();
@@ -25,7 +25,7 @@ export default function BookAppointment() {
       {date && !slots.length && <p className="text-sm text-faint">No free times that day.</p>}
       <div className="flex flex-wrap gap-2">{slots.map((s) => <button key={s} type="button" aria-pressed={slot === s} className={slot === s ? btn : btn2} onClick={() => setSlot(s)}>{new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</button>)}</div>
       {slot && <form onSubmit={book} className="space-y-3"><label className="block text-sm">Your name<input required minLength={2} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></label><label className="block text-sm">Email<input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} /></label><button className={btn}>Confirm booking</button></form>}
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <ErrorNote>{err}</ErrorNote>
     </main>
   );
 }

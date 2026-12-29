@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { api, post, upload } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, FormModal, inr, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, FormModal, inr, useList, card, ErrorNote } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function Store() {
@@ -14,16 +14,16 @@ export default function Store() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Online store</h1>
-        <div className="flex items-center gap-2"><Link className="text-sm text-accent-text" href="/commerce/orders">Orders</Link>
+        <div className="flex flex-wrap items-center gap-2"><Link className="text-sm text-accent-text" href="/commerce/orders">Orders</Link>
           {admin && <button className={btn2} onClick={() => setModal('store')}>{store ? 'Store settings' : 'Set up store'}</button>}
           {canWrite && store && <button className={btn} onClick={() => setModal('listing')}>List a product</button>}</div></div>
-      {settings.error && <p role="alert" className="text-sm text-danger">{settings.error}</p>}{err && <p role="alert" className="text-sm text-danger">{err}</p>}
-      {settings.data && (store ? <p className="rounded bg-surface p-3 text-sm ring-1 ring-line">{store.name} is <strong>{store.isOpen ? 'open' : 'closed'}</strong>. {store.isOpen && <>Public address: <a className="text-accent-text" target="_blank" rel="noreferrer" href={`/shop/${store.slug}`}>/shop/{store.slug}</a></>}</p>
+      <ErrorNote>{settings.error}</ErrorNote><ErrorNote>{err}</ErrorNote>
+      {settings.data && (store ? <p className={`${card} break-words p-3 text-sm`}>{store.name} is <strong>{store.isOpen ? 'open' : 'closed'}</strong>. {store.isOpen && <>Public address: <a className="text-accent-text" target="_blank" rel="noreferrer" href={`/shop/${store.slug}`}>/shop/{store.slug}</a></>}</p>
         : <p className="text-sm text-muted">No store yet. You need an Inventory warehouse and products first.</p>)}
       <DataTable rows={listings.data} error={listings.error} loading empty="Nothing listed yet" columns={[
         { header: 'Title', cell: (l: any) => l.title }, { header: 'Price before GST', cell: (l: any) => inr(l.pricePaise) },
         { header: 'Visible', cell: (l: any) => <input type="checkbox" aria-label={`${l.title} visible`} disabled={!canWrite} checked={l.isPublished} onChange={(e) => change(() => api(`/commerce/listings/${l.id}`, { method: 'PATCH', body: JSON.stringify({ isPublished: e.target.checked }) }))} /> },
-        { header: 'Image', cell: (l: any) => canWrite && <label className="cursor-pointer text-accent-text">{l.imageKey ? 'Replace' : 'Add'}<input type="file" accept="image/png,image/jpeg" aria-label={`Image for ${l.title}`} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const fd = new FormData(); fd.append('file', f); change(() => upload(`/commerce/listings/${l.id}/image`, fd)); }} /></label> },
+        { header: 'Image', cell: (l: any) => canWrite && <label className="cursor-pointer text-accent-text focus-within:outline-2 focus-within:outline-accent">{l.imageKey ? 'Replace' : 'Add'}<input type="file" accept="image/png,image/jpeg" aria-label={`Image for ${l.title}`} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const fd = new FormData(); fd.append('file', f); change(() => upload(`/commerce/listings/${l.id}/image`, fd)); }} /></label> },
         { header: '', cell: (l: any) => canWrite && <button className="text-danger" onClick={() => change(() => api(`/commerce/listings/${l.id}`, { method: 'DELETE' }))}>Remove</button> }]} />
       {store && <Coupons admin={admin} />}
       {modal === 'store' && <FormModal title="Store settings" onClose={() => setModal(null)} initial={store ? { slug: store.slug, name: store.name, warehouseId: store.warehouseId, isOpen: String(store.isOpen), requireStock: String(store.requireStock), shipping: String(store.shippingPaise / 100), freeAbove: store.freeShippingAbovePaise ? String(store.freeShippingAbovePaise / 100) : '' } : { isOpen: 'false', requireStock: 'true' }}
@@ -42,7 +42,7 @@ function Coupons({ admin }: { admin: boolean }) {
   const list = useList(() => api('/commerce/coupons'), []); const [adding, setAdding] = useState(false);
   return (
     <section className="space-y-2">
-      <div className="flex items-center justify-between"><h2 className="font-medium">Discount codes</h2>{admin && <button className={btn2} onClick={() => setAdding(true)}>New code</button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Discount codes</h2>{admin && <button className={btn2} onClick={() => setAdding(true)}>New code</button>}</div>
       <DataTable rows={list.data} error={list.error} loading empty="No discount codes" columns={[{ header: 'Code', cell: (c: any) => c.code }, { header: 'Discount', cell: (c: any) => (c.percent ? `${c.percent}%` : inr(c.amountPaise)) }, { header: 'Used', cell: (c: any) => `${c.uses}${c.maxUses ? ` of ${c.maxUses}` : ''}` },
         { header: 'Status', cell: (c: any) => (c.isActive ? (admin ? <button className="text-danger" onClick={async () => { await api(`/commerce/coupons/${c.id}`, { method: 'DELETE' }); list.reload(); }}>Deactivate</button> : 'Active') : 'Off') }]} />
       {adding && <FormModal title="New discount code" submitLabel="Create" onClose={() => setAdding(false)}

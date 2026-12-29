@@ -3,7 +3,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, errMsg, Field, FormModal, inr, useList } from '@/components/ui';
+import { btn, btn2, errMsg, Field, FormModal, inr, useList, Badge, btnDanger, card, Empty, ErrorNote, inputCls, Loading } from '@/components/ui';
 import { customInitial, ENTITY_OF, splitCustom, useCustomFields, type Entity } from '@/lib/crm-meta';
 import { useMe } from '@/lib/me';
 import { SupportHistory } from '@/components/support-history';
@@ -29,9 +29,9 @@ export default function Detail() {
   const pipelines = useList<any>(() => (entity === 'deal' ? api('/crm/pipelines') : Promise.resolve(null)), [entity]);
   const [editing, setEditing] = useState(false); const [adding, setAdding] = useState(false); const [msg, setMsg] = useState('');
   const related = useList(() => (entity === 'account' ? Promise.all([api(`/crm/contacts?accountId=${id}&pageSize=50`), api(`/crm/deals?accountId=${id}&pageSize=50`)]) : Promise.resolve(null)), [id]);
-  if (!entity) return <p role="alert" className="text-danger">Unknown record type</p>;
-  if (error) return <p role="alert" className="text-danger">{error}</p>;
-  if (!data) return <p className="text-faint">Loading…</p>;
+  if (!entity) return <ErrorNote>Unknown record type</ErrorNote>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!data) return <Loading />;
   const spec = SPEC[entity]; const locked = data.status === 'CONVERTED' || ['WON', 'LOST'].includes(data.stage);
   const act = async (fn: () => Promise<unknown>, after?: () => void) => { setMsg(''); try { await fn(); after ? after() : reload(); } catch (e) { setMsg(errMsg(e)); } };
   const initial: Record<string, string> = { ...Object.fromEntries(Object.entries(data).filter(([, v]) => typeof v === 'string' || typeof v === 'number').map(([k, v]) => [k, String(v)])), ...customInitial(data.custom) };
@@ -40,24 +40,24 @@ export default function Detail() {
   return (
     <div className="space-y-6">
       <Link href={`/crm/${seg}`} className="text-sm text-accent-text">← {seg}</Link>
-      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">{spec.title(data)}</h1>
-        {canWrite && <div className="flex gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="min-w-0 break-words text-2xl font-semibold">{spec.title(data)}</h1>
+        {canWrite && <div className="flex flex-wrap gap-2">
           {entity === 'lead' && data.status !== 'CONVERTED' && <button className={btn} onClick={() => act(async () => { const c = await post(`/crm/leads/${id}/convert`, {}); r.push(`/crm/deals/${c.dealId}`); }, () => {})}>Convert</button>}
-          {entity === 'deal' && <select aria-label="Stage" value={data.stage} className="rounded-md border px-2 text-sm" onChange={(e) => { let lostReason: string | undefined; if (e.target.value === 'LOST') { lostReason = prompt('Reason for losing this deal?') ?? ''; if (!lostReason) return; } act(() => post(`/crm/deals/${id}/stage`, { stage: e.target.value, lostReason })); }}>{(pipelines.data?.find((p: any) => p.id === (data.pipelineId ?? null))?.stages ?? STAGES.map((key) => ({ key, name: key }))).map((s: any) => <option key={s.key} value={s.key}>{data.pipelineId ? s.name : s.key}</option>)}</select>}
+          {entity === 'deal' && <select aria-label="Stage" value={data.stage} className={inputCls + ' !w-auto max-w-full'} onChange={(e) => { let lostReason: string | undefined; if (e.target.value === 'LOST') { lostReason = prompt('Reason for losing this deal?') ?? ''; if (!lostReason) return; } act(() => post(`/crm/deals/${id}/stage`, { stage: e.target.value, lostReason })); }}>{(pipelines.data?.find((p: any) => p.id === (data.pipelineId ?? null))?.stages ?? STAGES.map((key) => ({ key, name: key }))).map((s: any) => <option key={s.key} value={s.key}>{data.pipelineId ? s.name : s.key}</option>)}</select>}
           {!locked && <button className={btn2} onClick={() => setEditing(true)}>Edit</button>}
-          <button className="rounded-md border border-danger px-3 py-1.5 text-sm text-danger hover:bg-danger-soft" onClick={() => confirm('Delete this record?') && act(() => api(`/crm/${seg}/${id}`, { method: 'DELETE' }), () => r.push(`/crm/${seg}`))}>Delete</button></div>}</div>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+          <button className={btnDanger} onClick={() => confirm('Delete this record?') && act(() => api(`/crm/${seg}/${id}`, { method: 'DELETE' }), () => r.push(`/crm/${seg}`))}>Delete</button></div>}</div>
+      <ErrorNote>{msg}</ErrorNote>
       {locked && <p className="rounded bg-subtle p-2 text-sm text-muted">This record is closed and read-only.</p>}
-      <dl className="grid gap-x-8 gap-y-3 rounded-lg bg-surface p-4 text-sm ring-1 ring-line md:grid-cols-3">
+      <dl className={`${card} grid gap-x-8 gap-y-3 break-words p-4 text-sm md:grid-cols-3`}>
         {spec.show.map(([k, f]) => <div key={k}><dt className="text-xs text-faint">{k}</dt><dd>{f(data) || '—'}</dd></div>)}
         {cf.defs.map((d) => <div key={d.id}><dt className="text-xs text-faint">{d.label}</dt><dd>{[data.custom?.[d.key] ?? '—'].flat().map((x) => (x === true ? 'Yes' : x === false ? 'No' : String(x))).join(', ')}</dd></div>)}</dl>
       {entity === 'account' && related.data && <div className="grid gap-4 md:grid-cols-2">
-        <section className="rounded-lg bg-surface p-4 ring-1 ring-line"><h2 className="mb-2 font-medium">Contacts ({related.data[0].total})</h2>{related.data[0].items.map((c: any) => <Link key={c.id} href={`/crm/contacts/${c.id}`} className="block py-1 text-sm text-accent-text">{c.firstName} {c.lastName}</Link>)}</section>
-        <section className="rounded-lg bg-surface p-4 ring-1 ring-line"><h2 className="mb-2 font-medium">Deals ({related.data[1].total})</h2>{related.data[1].items.map((d: any) => <Link key={d.id} href={`/crm/deals/${d.id}`} className="block py-1 text-sm text-accent-text">{d.name} · {inr(d.amountPaise)}</Link>)}</section></div>}
+        <section className={`${card} min-w-0 p-4`}><h2 className="mb-2 font-medium">Contacts ({related.data[0].total})</h2>{related.data[0].items.map((c: any) => <Link key={c.id} href={`/crm/contacts/${c.id}`} className="block py-1 text-sm text-accent-text">{c.firstName} {c.lastName}</Link>)}</section>
+        <section className={`${card} min-w-0 p-4`}><h2 className="mb-2 font-medium">Deals ({related.data[1].total})</h2>{related.data[1].items.map((d: any) => <Link key={d.id} href={`/crm/deals/${d.id}`} className="block py-1 text-sm text-accent-text">{d.name} · {inr(d.amountPaise)}</Link>)}</section></div>}
       {(entity === 'contact' || entity === 'account') && me.permissions.includes('desk.read') && me.products.some((p) => p.key === 'desk') && <SupportHistory query={`${entity}Id=${id}`} />}
-      <section><div className="mb-2 flex items-center justify-between"><h2 className="font-medium">Activity timeline</h2>{canWrite && <button className={btn2} onClick={() => setAdding(true)}>Add activity</button>}</div>
-        <ul className="rounded-lg bg-surface ring-1 ring-line">{data.activities.length === 0 && <li className="p-4 text-sm text-faint">No activity yet</li>}
-          {data.activities.map((a: any) => <li key={a.id} className="flex items-start justify-between border-b p-3 text-sm last:border-0"><div><span className="mr-2 rounded bg-subtle px-1.5 text-xs">{a.type}</span>{a.subject}{a.notes && <p className="text-faint">{a.notes}</p>}
+      <section><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Activity timeline</h2>{canWrite && <button className={btn2} onClick={() => setAdding(true)}>Add activity</button>}</div>
+        <ul className={card}>{data.activities.length === 0 && <li><Empty>No activity yet</Empty></li>}
+          {data.activities.map((a: any) => <li key={a.id} className="flex items-start justify-between gap-2 border-b p-3 text-sm last:border-0"><div className="min-w-0 break-words"><span className="mr-2"><Badge>{a.type}</Badge></span>{a.subject}{a.notes && <p className="text-faint">{a.notes}</p>}
             <p className="text-xs text-faint">{a.dueAt ? `Due ${new Date(a.dueAt).toLocaleString()} · ` : ''}{a.completedAt ? 'Done' : 'Open'}</p></div>
             {canWrite && !a.completedAt && <button className="text-accent-text" onClick={() => act(() => post(`/crm/activities/${a.id}/complete`))}>Mark done</button>}</li>)}</ul></section>
       {editing && <FormModal title={`Edit ${entity}`} initial={initial} fields={[...spec.form, ...cf.fields]} onClose={() => setEditing(false)}

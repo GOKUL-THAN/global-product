@@ -3,20 +3,19 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
 import { useMe } from '@/lib/me';
-import { btn, btn2, DataTable, errMsg, FormModal, Kpi, Modal, useList, type Field } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, FormModal, Kpi, Modal, useList, type Field, Badge, Empty, ErrorNote, Loading, Tabs, card } from '@/components/ui';
 
 const patch = (url: string, body: object) => api(url, { method: 'PATCH', body: JSON.stringify(body) });
 const opts = (...values: string[]) => values.map((v) => ({ value: v, label: v.charAt(0) + v.slice(1).toLowerCase().replace(/_/g, ' ') }));
 const nice = (v: string) => opts(v)[0].label;
 const date = (s?: string | null) => (s ? new Date(s).toLocaleDateString('en-IN', { timeZone: 'UTC' }) : '—');
-const card = 'rounded-lg bg-surface p-4 ring-1 ring-line';
 type Run = (fn: () => Promise<unknown>) => Promise<void>;
 
 function Overview() {
   const s = useList<any>(() => api('/compliance/dashboard'), []);
-  if (s.error) return <p role="alert" className="text-sm text-danger">{s.error}</p>;
+  if (s.error) return <ErrorNote>{s.error}</ErrorNote>;
   const d = s.data;
-  if (!d) return <p className="text-sm text-faint">Loading…</p>;
+  if (!d) return <Loading />;
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -47,15 +46,15 @@ function Policies({ manage, run }: { manage: boolean; run: Run }) {
   return (
     <div className="space-y-3">
       {manage && <button className={btn} onClick={() => setEdit({})}>New policy</button>}
-      {s.error && <p role="alert" className="text-sm text-danger">{s.error}</p>}
-      {s.data?.length === 0 && <p className="text-sm text-faint">{manage ? 'No policies yet.' : 'No policies have been published.'}</p>}
+      <ErrorNote>{s.error}</ErrorNote>
+      {s.data?.length === 0 && <Empty>{manage ? 'No policies yet.' : 'No policies have been published.'}</Empty>}
       {s.data?.map((p) => (
-        <article key={p.id} className={`${card} space-y-2`} aria-label={p.title}>
+        <article key={p.id} className={`${card} space-y-2 p-4`} aria-label={p.title}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div><h3 className="font-medium">{p.title}</h3>
-              <p className="text-xs text-faint">{p.category} · {nice(p.status)}{p.version > 0 && ` · version ${p.version}`}{manage && p.status === 'PUBLISHED' && ` · acknowledged by ${p.acknowledgedCount} of ${p.memberCount}`}</p></div>
+              <p className="text-xs text-faint">{p.category} · <Badge tone={p.status === 'PUBLISHED' ? 'success' : p.status === 'DRAFT' ? 'warn' : 'neutral'}>{nice(p.status)}</Badge>{p.version > 0 && ` · version ${p.version}`}{manage && p.status === 'PUBLISHED' && ` · acknowledged by ${p.acknowledgedCount} of ${p.memberCount}`}</p></div>
             <div className="flex flex-wrap gap-2">
-              {p.status === 'PUBLISHED' && (p.acknowledged ? <span className="text-sm text-success">✓ You acknowledged this</span>
+              {p.status === 'PUBLISHED' && (p.acknowledged ? <Badge tone="success">✓ You acknowledged this</Badge>
                 : <button className={btn} onClick={() => act(() => post(`/compliance/policies/${p.id}/acknowledge`, { version: p.version }))}>I have read this</button>)}
               {manage && p.status !== 'RETIRED' && <>
                 {p.status === 'DRAFT' && <button className={btn} onClick={() => act(() => post(`/compliance/policies/${p.id}/publish`))}>Publish</button>}
@@ -97,8 +96,8 @@ function Incidents({ manage }: { manage: boolean }) {
       <DataTable rows={s.data ?? null} error={s.error} empty="No incidents recorded" columns={[
         { header: 'Incident', cell: (i: any) => <><div className="font-medium">{i.title}</div><div className="text-xs text-faint">{i.description}</div>
           {i.updates.length > 0 && <details className="text-xs"><summary className="cursor-pointer text-accent-text">{i.updates.length} update(s)</summary><ul>{i.updates.map((u: any) => <li key={u.id}>{new Date(u.createdAt).toLocaleString()}, {u.author ?? '—'}: {u.note}</li>)}</ul></details>}</> },
-        { header: 'Severity', cell: (i: any) => nice(i.severity) },
-        { header: 'Status', cell: (i: any) => nice(i.status) },
+        { header: 'Severity', cell: (i: any) => <Badge tone={i.severity === 'CRITICAL' || i.severity === 'HIGH' ? 'danger' : i.severity === 'MEDIUM' ? 'warn' : 'neutral'}>{nice(i.severity)}</Badge> },
+        { header: 'Status', cell: (i: any) => <Badge tone={i.status === 'RESOLVED' ? 'success' : 'warn'}>{nice(i.status)}</Badge> },
         { header: 'Personal data', cell: (i: any) => (i.personalData ? 'Yes' : 'No') },
         { header: 'Happened', cell: (i: any) => date(i.occurredAt) },
         { header: 'Reported by', cell: (i: any) => i.reportedBy ?? '—' },
@@ -135,14 +134,14 @@ function Risks({ run }: { run: Run }) {
     : Object.fromEntries(fields.map((f) => [f.name, f.name === 'reviewDate' ? edit.reviewDate?.slice(0, 10) ?? '' : String(edit[f.name] ?? '')]));
   return (
     <div className="space-y-3">
-      <div className="flex gap-2"><button className={btn} onClick={() => setEdit({})}>Add risk</button>
+      <div className="flex flex-wrap gap-2"><button className={btn} onClick={() => setEdit({})}>Add risk</button>
         <button className={btn2} onClick={() => run(() => downloadFile('/compliance/risks.csv', 'risk-register.csv'))}>Export CSV</button></div>
       <DataTable rows={s.data ?? null} error={s.error} empty="No risks recorded" columns={[
         { header: 'Risk', cell: (r: any) => <><div className="font-medium">{r.title}</div><div className="text-xs text-faint">{r.category}</div></> },
         { header: 'Likelihood × impact', cell: (r: any) => `${r.likelihood} × ${r.impact}` },
         { header: 'Score', cell: (r: any) => <span className={r.score >= 15 ? 'font-semibold text-danger' : ''}>{r.score}{r.score >= 15 ? ' (high)' : ''}</span> },
         { header: 'Treatment', cell: (r: any) => nice(r.treatment) },
-        { header: 'Status', cell: (r: any) => nice(r.status) },
+        { header: 'Status', cell: (r: any) => <Badge tone={r.status === 'CLOSED' ? 'success' : 'warn'}>{nice(r.status)}</Badge> },
         { header: 'Review', cell: (r: any) => date(r.reviewDate) },
         { header: '', cell: (r: any) => <button className={btn2} onClick={() => setEdit(r)}>Edit</button> },
       ]} />
@@ -167,7 +166,7 @@ function Privacy() {
         { header: 'Type', cell: (r: any) => nice(r.type) },
         { header: 'Received', cell: (r: any) => date(r.receivedOn) },
         { header: 'Due', cell: (r: any) => <span className={!r.closedAt && r.dueDate.slice(0, 10) < today ? 'font-semibold text-danger' : ''}>{date(r.dueDate)}{!r.closedAt && r.dueDate.slice(0, 10) < today && ' (overdue)'}</span> },
-        { header: 'Status', cell: (r: any) => <>{nice(r.status)}{r.resolution && <div className="text-xs text-faint">{r.resolution}</div>}</> },
+        { header: 'Status', cell: (r: any) => <><Badge tone={r.status === 'COMPLETED' ? 'success' : r.status === 'REJECTED' ? 'danger' : 'warn'}>{nice(r.status)}</Badge>{r.resolution && <div className="text-xs text-faint">{r.resolution}</div>}</> },
         { header: '', cell: (r: any) => !r.closedAt && <button className={btn2} onClick={() => setEdit(r)}>Update</button> },
       ]} />
       {adding && <FormModal title="Record a privacy request" onClose={() => setAdding(false)} fields={[
@@ -194,10 +193,8 @@ export default function Compliance() {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Compliance</h1>
-      <div role="tablist" aria-label="Compliance sections" className="flex flex-wrap gap-1 border-b border-line">
-        {tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setErr(''); }} className={`px-3 py-2 text-sm ${tab === t ? 'border-b-2 border-accent font-medium text-accent-text' : 'text-muted'}`}>{t}</button>)}
-      </div>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <Tabs label="Compliance sections" tabs={tabs.map((t) => ({ key: t, label: t }))} value={tab} onChange={(t) => { setTab(t); setErr(''); }} />
+      <ErrorNote>{err}</ErrorNote>
       {tab === 'Overview' && <Overview />}
       {tab === 'Policies' && <Policies manage={manage} run={run} />}
       {tab === 'Incidents' && <Incidents manage={manage} />}

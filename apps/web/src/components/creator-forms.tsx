@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { btn, btn2, errMsg, inputCls, Modal } from '@/components/ui';
+import { btn, btn2, errMsg, inputCls, Modal, ErrorNote } from '@/components/ui';
 import { upload } from '@/lib/api';
 
 const TYPES = [['text', 'Text'], ['longtext', 'Long text'], ['number', 'Number'], ['date', 'Date'], ['checkbox', 'Checkbox'], ['select', 'Choice'], ['email', 'Email'], ['link', 'Link to a table'], ['formula', 'Formula'], ['file', 'File']];
@@ -11,7 +11,7 @@ function useSubmit(run: () => Promise<unknown>, close: () => void) {
   return { err, busy, submit: async (e: React.FormEvent) => { e.preventDefault(); setErr(''); setBusy(true); try { await run(); close(); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); } } };
 }
 const Footer = ({ err, busy, onClose }: { err: string; busy: boolean; onClose: () => void }) => <>
-  {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+  <ErrorNote>{err}</ErrorNote>
   <div className="flex justify-end gap-2"><button type="button" className={btn2} onClick={onClose}>Cancel</button><button className={btn} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div></>;
 
 export function TableForm({ table, tables, onSave, onClose }: { table?: any; tables: any[]; onSave: (body: unknown) => Promise<unknown>; onClose: () => void }) {
@@ -29,7 +29,7 @@ export function TableForm({ table, tables, onSave, onClose }: { table?: any; tab
         <label className="block text-sm">Table name<input required className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></label>
         {fields.map((f, i) => <fieldset key={i} className="space-y-2 rounded border border-line p-2">
           <legend className="px-1 text-xs text-faint">Field {i + 1}{f.key ? ` · ${f.key}` : f.label ? ` · ${keyOf(f.label)}` : ''}</legend>
-          <div className="flex gap-2"><input required aria-label={`Field ${i + 1} name`} className={inputCls} value={f.label} onChange={(e) => set(i, { label: e.target.value })} />
+          <div className="flex flex-col gap-2 sm:flex-row"><input required aria-label={`Field ${i + 1} name`} className={inputCls} value={f.label} onChange={(e) => set(i, { label: e.target.value })} />
             <select aria-label={`Field ${i + 1} type`} className={inputCls} disabled={!!f.key} value={f.type} onChange={(e) => set(i, { type: e.target.value })}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
           {f.type === 'select' && <input required aria-label={`Field ${i + 1} choices`} placeholder="Choices, separated by commas" className={inputCls} value={String(f.options ?? '')} onChange={(e) => set(i, { options: e.target.value })} />}
           {f.type === 'link' && <select required aria-label={`Field ${i + 1} linked table`} className={inputCls} disabled={!!f.key} value={f.tableId ?? ''} onChange={(e) => set(i, { tableId: e.target.value })}><option value="">Choose a table</option>{tables.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
@@ -79,8 +79,8 @@ export function SharingForm({ app, onSave, onClose }: { app: any; onSave: (body:
     <Modal title="Share app" onClose={onClose}>
       <form onSubmit={s.submit} className="space-y-3">
         <label className="block text-sm">Everyone with Creator<select aria-label="Everyone with Creator" className={inputCls} value={orgAccess} onChange={(e) => setOrg(e.target.value)}><option value="NONE">No access</option><option value="VIEW">Can view</option><option value="EDIT">Can add and edit records</option></select></label>
-        <ul className="max-h-60 space-y-1 overflow-y-auto">{app.users.filter((u: any) => u.id !== app.ownerId).map((u: any) => <li key={u.id} className="flex items-center justify-between gap-2 text-sm"><span>{u.fullName}</span>
-          <select aria-label={`Access for ${u.fullName}`} className="rounded border border-line-strong px-2 py-1" value={levels[u.id] ?? ''} onChange={(e) => setLevels({ ...levels, [u.id]: e.target.value })}><option value="">—</option><option value="VIEW">View</option><option value="EDIT">Edit</option><option value="MANAGE">Manage</option></select></li>)}</ul>
+        <ul className="max-h-60 space-y-1 overflow-y-auto">{app.users.filter((u: any) => u.id !== app.ownerId).map((u: any) => <li key={u.id} className="flex items-center justify-between gap-2 text-sm"><span className="min-w-0 break-words">{u.fullName}</span>
+          <select aria-label={`Access for ${u.fullName}`} className={`${inputCls} !w-auto shrink-0`} value={levels[u.id] ?? ''} onChange={(e) => setLevels({ ...levels, [u.id]: e.target.value })}><option value="">—</option><option value="VIEW">View</option><option value="EDIT">Edit</option><option value="MANAGE">Manage</option></select></li>)}</ul>
         <p className="text-xs text-faint">People also need the Creator product assigned by an administrator.</p>
         <Footer err={s.err} busy={s.busy} onClose={onClose} />
       </form>

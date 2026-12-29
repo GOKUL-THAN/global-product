@@ -6,6 +6,7 @@ import { PRODUCT_HOME } from '@/lib/products';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/me';
 import { Executive } from '@/components/executive';
+import { btn, card, inputCls } from '@/components/ui';
 
 const QUICK_ACTIONS = [
   { href: '/crm/leads', label: '+ New Lead', perm: 'crm.write', product: 'crm' },
@@ -62,7 +63,7 @@ function Inner() {
         {quick.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {quick.map((q) => (
-              <Link key={q.href} href={q.href} className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover">{q.label}</Link>
+              <Link key={q.href} href={q.href} className={`${btn} text-xs`}>{q.label}</Link>
             ))}
           </div>
         )}
@@ -75,7 +76,7 @@ function Inner() {
       {usage && (
         <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
           {Object.entries(usage).map(([k, v]) => (
-            <div key={k} className="rounded-lg bg-surface p-4 ring-1 ring-line">
+            <div key={k} className={`${card} p-4`}>
               <div className="text-2xl font-semibold">{v}</div>
               <div className="text-xs text-faint">{k.replace(/([A-Z])/g, ' $1').toLowerCase()}</div>
             </div>
@@ -86,7 +87,7 @@ function Inner() {
       {(favProducts.length > 0 || recentProducts.length > 0) && (
         <div className="grid gap-4 md:grid-cols-2">
           {favProducts.length > 0 && (
-            <section className="rounded-lg bg-surface p-4 ring-1 ring-line">
+            <section className={`${card} p-4`}>
               <h2 className="mb-2 text-sm font-semibold text-fg">★ Favorite Applications</h2>
               <div className="flex flex-wrap gap-2">
                 {favProducts.map((p) => (
@@ -96,7 +97,7 @@ function Inner() {
             </section>
           )}
           {recentProducts.length > 0 && (
-            <section className="rounded-lg bg-surface p-4 ring-1 ring-line">
+            <section className={`${card} p-4`}>
               <h2 className="mb-2 text-sm font-semibold text-fg">Recently Used</h2>
               <div className="flex flex-wrap gap-2">
                 {recentProducts.map((p) => (
@@ -116,14 +117,15 @@ function Inner() {
             value={appQuery}
             onChange={(e) => setAppQuery(e.target.value)}
             placeholder="Filter applications…"
-            className="w-56 rounded-md border border-line-strong px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+            aria-label="Filter applications…"
+            className={`${inputCls} sm:w-56`}
           />
         </div>
         <div className="grid gap-3 md:grid-cols-3">
           {filtered.map((p) => PRODUCT_HOME[p.key] ? (
             <div key={p.key} className="flex items-center justify-between rounded-lg bg-surface p-4 ring-1 ring-line hover:ring-accent">
               <Link href={PRODUCT_HOME[p.key]} onClick={() => recordRecent(p.key)} className="flex-1 font-medium">{p.name}</Link>
-              <button type="button" aria-label={`Pin ${p.name}`} onClick={() => toggleFav(p.key)} className={`ml-2 text-sm ${favs.includes(p.key) ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'}`}>★</button>
+              <button type="button" aria-label={`Pin ${p.name}`} onClick={() => toggleFav(p.key)} className={`ml-2 text-sm ${favs.includes(p.key) ? 'text-warn' : 'text-faint hover:text-warn'}`}>★</button>
             </div>
           ) : (
             <div key={p.key} className="rounded-lg bg-subtle p-4 text-faint ring-1 ring-line">{p.name}<span className="ml-2 text-xs">not built yet</span></div>

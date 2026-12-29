@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, errMsg, inputCls } from '@/components/ui';
+import { btn, btn2, errMsg, inputCls, ErrorNote, Loading } from '@/components/ui';
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
@@ -50,8 +50,8 @@ export default function SignPublicDocument() {
   return (
     <main className="mx-auto max-w-3xl space-y-4 p-6">
       <p className="font-semibold">Global Minds Sign</p>
-      {error && <p role="alert" className="text-danger">{error}</p>}
-      {!info && !error && <p className="text-faint">Loading…</p>}
+      <ErrorNote>{error}</ErrorNote>
+      {!info && !error && <Loading />}
       {info && <>
         <h1 className="text-2xl font-semibold">{info.title}</h1>
         <p className="text-sm text-muted">{info.from} asks {info.email} to sign “{info.document}”.</p>
@@ -69,14 +69,14 @@ export default function SignPublicDocument() {
               <label><input type="radio" checked={type === 'TYPED'} onChange={() => setType('TYPED')} /> Type</label>
               <label><input type="radio" checked={type === 'DRAWN'} onChange={() => { setType('DRAWN'); setDrawn(false); }} /> Draw</label></fieldset>
             {type === 'TYPED' ? <p className="min-h-12 border-b font-serif text-3xl italic">{name}</p> : <div>
-              <canvas ref={canvas} width={500} height={150} aria-label="Signature pad" className="w-full max-w-lg touch-none rounded-md border border-line-strong"
+              <canvas ref={canvas} width={500} height={150} aria-label="Signature pad" className="w-full max-w-lg touch-none rounded-md border border-line-strong bg-white"
                 onPointerDown={(e) => { drawing.current = true; e.currentTarget.setPointerCapture(e.pointerId); const c = e.currentTarget.getContext('2d')!; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(...point(e)); }}
                 onPointerMove={(e) => { if (!drawing.current) return; const c = e.currentTarget.getContext('2d')!; c.lineTo(...point(e)); c.stroke(); setDrawn(true); }}
                 onPointerUp={() => { drawing.current = false; }} />
               <button type="button" className="block text-sm text-accent-text" onClick={clear}>Clear</button></div>}
             <label className="flex gap-2 text-sm"><input type="checkbox" required checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I have reviewed the document and agree to sign it electronically.</label>
             <button className={btn} disabled={busy}>Sign document</button>
-            <div className="flex gap-2 border-t pt-3"><input aria-label="Reason for declining" placeholder="Reason for declining (optional)" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /><button type="button" className={btn2} disabled={busy} onClick={decline}>Decline</button></div>
+            <div className="flex flex-col gap-2 border-t pt-3 sm:flex-row"><input aria-label="Reason for declining" placeholder="Reason for declining (optional)" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /><button type="button" className={btn2} disabled={busy} onClick={decline}>Decline</button></div>
           </form>}
       </>}
     </main>

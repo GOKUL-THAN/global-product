@@ -14,7 +14,7 @@ export default function Contacts() {
   const accounts = useList(() => api('/crm/accounts?pageSize=100'), []);
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Contacts</h1><div className="flex gap-2"><Duplicates entity="contacts" />{canWrite && <button className={btn} onClick={() => setCreating(true)}>New contact</button>}</div></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Contacts</h1><div className="flex flex-wrap gap-2"><Duplicates entity="contacts" />{canWrite && <button className={btn} onClick={() => setCreating(true)}>New contact</button>}</div></div>
       <input aria-label="Search contacts" placeholder="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage}
         columns={[{ header: 'Name', cell: (r: any) => <Link className="text-accent-text" href={`/crm/contacts/${r.id}`}>{r.firstName} {r.lastName}</Link> }, { header: 'Email', cell: (r: any) => r.email ?? '—' }, { header: 'Phone', cell: (r: any) => r.phone ?? '—' }, { header: 'Account', cell: (r: any) => r.account?.name ?? '—' }, { header: 'Title', cell: (r: any) => r.title ?? '—' }]} />

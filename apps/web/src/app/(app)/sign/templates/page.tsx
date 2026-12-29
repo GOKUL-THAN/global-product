@@ -11,7 +11,7 @@ export default function SignTemplates() {
   const remove = async (id: string) => { setMsg(''); try { await api(`/sign/templates/${id}`, { method: 'DELETE' }); setMsg('Template deleted'); reload(); } catch (e) { setMsg(errMsg(e)); } };
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Sign templates</h1>{canWrite && <button className={btn} onClick={() => setAdding(true)}>New template</button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Sign templates</h1>{canWrite && <button className={btn} onClick={() => setAdding(true)}>New template</button>}</div>
       {msg && <p role="status" className="text-sm">{msg}</p>}
       <DataTable rows={data?.items ?? null} loading={!data} error={error} empty="No templates yet"
         columns={[{ header: 'Name', cell: (t: any) => t.name }, { header: 'Size', cell: (t: any) => `${(t.sizeBytes / 1024).toFixed(1)} KB` }, { header: '', cell: (t: any) => canWrite && <span className="space-x-3"><button className="text-accent-text" onClick={() => setBulk(t)}>Send to many</button><button className="text-danger" onClick={() => confirm('Delete this template?') && remove(t.id)}>Delete</button></span> }]} />

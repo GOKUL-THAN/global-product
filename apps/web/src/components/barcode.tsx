@@ -19,8 +19,8 @@ export function Barcode({ value }: { value: string }) {
   let x = 10; const bars: { x: number; w: number }[] = [];
   for (const c of chars) { c!.forEach((w, i) => { if (i % 2 === 0) bars.push({ x, w }); x += w; }); x += 1; }
   return (
-    <figure className="inline-block bg-surface p-2 text-center">
-      <svg width={(x + 10) * 1.5} height={60} viewBox={`0 0 ${x + 10} 40`} preserveAspectRatio="none" role="img" aria-label={`Barcode ${value}`}>{bars.map((b) => <rect key={b.x} x={b.x} y={0} width={b.w} height={40} fill="black" />)}</svg>
+    <figure className="inline-block max-w-full bg-white p-2 text-center text-black">
+      <svg width={(x + 10) * 1.5} height={60} viewBox={`0 0 ${x + 10} 40`} preserveAspectRatio="none" className="max-w-full" role="img" aria-label={`Barcode ${value}`}>{bars.map((b) => <rect key={b.x} x={b.x} y={0} width={b.w} height={40} fill="black" />)}</svg>
       <figcaption className="font-mono text-xs">{value}</figcaption>
     </figure>
   );

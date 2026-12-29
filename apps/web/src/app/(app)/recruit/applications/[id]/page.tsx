@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, FormModal, inr, Kpi, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, FormModal, inr, Kpi, useList, ErrorNote, Loading } from '@/components/ui';
+import { StatusBadge } from '@/components/breakdown';
 import { useMe } from '@/lib/me';
 
 const NEXT: Record<string, string[]> = { APPLIED: ['SCREENING', 'INTERVIEW', 'REJECTED'], SCREENING: ['INTERVIEW', 'REJECTED'], INTERVIEW: ['OFFER', 'REJECTED'], OFFER: ['REJECTED'] };
@@ -14,18 +15,18 @@ export default function Application() {
   const people = useList(() => (can('recruit.write') ? api('/recruit/interviewers') : Promise.resolve([])), [id]);
   const [modal, setModal] = useState<{ kind: 'stage' | 'interview' | 'feedback' | 'hire'; arg?: string } | null>(null); const [err, setErr] = useState('');
   const offer = useList(() => (can('recruit.admin') ? api(`/recruit/applications/${id}/offer`) : Promise.resolve(null)), [id]); const [writing, setWriting] = useState<'offer' | 'email' | null>(null); const [note, setNote] = useState('');
-  if (error) return <p role="alert" className="text-danger">{error}</p>;
-  if (!a) return <p className="text-faint">Loading…</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!a) return <Loading />;
   const close = () => setModal(null);
   const move = async (stage: string) => { setErr(''); if (stage === 'REJECTED' || (stage === 'OFFER' && can('recruit.admin'))) return setModal({ kind: 'stage', arg: stage }); try { await post(`/recruit/applications/${id}/stage`, { stage }); reload(); } catch (e) { setErr(errMsg(e)); } };
   return (
     <div className="space-y-4">
       <Link href="/recruit/candidates" className="text-sm text-accent-text">← Candidates</Link>
-      <h1 className="text-2xl font-semibold">{a.candidate.fullName} <span className="text-base font-normal text-faint">{a.job.title} · {a.stage}</span></h1>
-      <section className="grid grid-cols-2 gap-4 md:grid-cols-3"><Kpi label="Email" value={<span className="text-base">{a.candidate.email}</span>} /><Kpi label="Stage" value={a.stage} />{can('recruit.admin') && <Kpi label="Offered monthly salary" value={a.offeredMonthlyPaise === null ? '—' : inr(a.offeredMonthlyPaise)} />}</section>
+      <h1 className="break-words text-2xl font-semibold">{a.candidate.fullName} <span className="text-base font-normal text-faint">{a.job.title} · {a.stage}</span></h1>
+      <section className="grid grid-cols-2 gap-4 md:grid-cols-3"><Kpi label="Email" value={<span className="break-all text-base">{a.candidate.email}</span>} /><Kpi label="Stage" value={a.stage} />{can('recruit.admin') && <Kpi label="Offered monthly salary" value={a.offeredMonthlyPaise === null ? '—' : inr(a.offeredMonthlyPaise)} />}</section>
       {a.rejectReason && <p className="rounded bg-subtle p-2 text-sm">Rejected: {a.rejectReason}</p>}
       {a.employeeId && <p className="text-sm">Hired. <Link className="text-accent-text" href="/people/employees">See the employee record in People</Link>.</p>}
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <ErrorNote>{err}</ErrorNote>
       {can('recruit.write') && NEXT[a.stage] && <div className="flex flex-wrap gap-2">
         {NEXT[a.stage].map((s) => <button key={s} className={btn2} onClick={() => move(s)}>{s === 'REJECTED' ? 'Reject' : `Move to ${s.toLowerCase()}`}</button>)}
         <button className={btn2} onClick={() => setModal({ kind: 'interview' })}>Schedule interview</button>
@@ -36,7 +37,7 @@ export default function Application() {
       {writing === 'offer' && <FormModal title="Send offer" submitLabel="Send" onClose={() => setWriting(null)} initial={{ designation: a.job.title, expiresOn: new Date(Date.now() + 7 * 86400e3).toISOString().slice(0, 10) }} fields={[{ name: 'designation', label: 'Designation', required: true }, { name: 'salary', label: 'Monthly gross salary (₹)', type: 'number', required: true }, { name: 'joinDate', label: 'Joining date', type: 'date', required: true }, { name: 'expiresOn', label: 'Reply by', type: 'date', required: true }, { name: 'message', label: 'Message', type: 'textarea' }]}
         onSubmit={async (v) => { await post(`/recruit/applications/${id}/offer`, { designation: v.designation, monthlyPaise: Math.round(Number(v.salary) * 100), joinDate: v.joinDate, expiresOn: v.expiresOn, message: v.message }); offer.reload(); reload(); }} />}
       <section><h2 className="mb-2 font-medium">Interviews</h2><DataTable rows={a.interviews} empty="No interviews scheduled" columns={[
-        { header: 'When', cell: (i: any) => new Date(i.at).toLocaleString() }, { header: 'Interviewer', cell: (i: any) => i.interviewer }, { header: 'Mode', cell: (i: any) => i.mode }, { header: 'Status', cell: (i: any) => i.status }, { header: 'Rating', cell: (i: any) => i.rating ?? '—' }, { header: 'Recommendation', cell: (i: any) => i.recommendation ?? '—' }, { header: 'Scores', cell: (i: any) => i.scores?.map((x: any) => `${x.criterion}: ${x.score}`).join(', ') || '—' }, { header: 'Feedback', cell: (i: any) => i.feedback ?? '—' },
+        { header: 'When', cell: (i: any) => new Date(i.at).toLocaleString() }, { header: 'Interviewer', cell: (i: any) => i.interviewer }, { header: 'Mode', cell: (i: any) => i.mode }, { header: 'Status', cell: (i: any) => <StatusBadge status={i.status} /> }, { header: 'Rating', cell: (i: any) => i.rating ?? '—' }, { header: 'Recommendation', cell: (i: any) => i.recommendation ?? '—' }, { header: 'Scores', cell: (i: any) => i.scores?.map((x: any) => `${x.criterion}: ${x.score}`).join(', ') || '—' }, { header: 'Feedback', cell: (i: any) => i.feedback ?? '—' },
         { header: '', cell: (i: any) => i.status === 'SCHEDULED' && (i.interviewerId === me.user.id || can('recruit.admin')) && <button className="text-accent-text" onClick={() => setModal({ kind: 'feedback', arg: i.id })}>Record feedback</button> }]} /></section>
       {modal?.kind === 'stage' && <FormModal title={modal.arg === 'OFFER' ? 'Make an offer' : 'Reject application'} onClose={close}
         onSubmit={async (v) => { await post(`/recruit/applications/${id}/stage`, { stage: modal.arg, reason: v.reason, offeredMonthlyPaise: v.salary ? Math.round(Number(v.salary) * 100) : undefined }); reload(); }}

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api, post, upload } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, inputCls, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, inputCls, useList, Empty, ErrorNote, Loading, btnDanger } from '@/components/ui';
 import { downloadCsv } from '@/lib/download';
 import { TableReport } from '@/components/table-report';
 import { RecordForm, SharingForm, TableForm } from '@/components/creator-forms';
@@ -19,7 +19,7 @@ export default function AppPage() {
   const current = app.data?.tables.find((t: any) => t.id === tableId) ?? app.data?.tables[0];
   const recs = useList<any>(() => (current ? api(`/creator/tables/${current.id}/records?page=${page}&q=${encodeURIComponent(q)}`) : Promise.resolve(null)), [current?.id, page, q, app.data]);
   const [modal, setModal] = useState<{ kind: 'table' | 'record' | 'share'; edit?: any } | null>(null);
-  if (!app.data) return <p role={app.error ? 'alert' : undefined} className={app.error ? 'text-danger' : 'text-faint'}>{app.error || 'Loading…'}</p>;
+  if (!app.data) return app.error ? <ErrorNote>{app.error}</ErrorNote> : <Loading />;
   const manage = app.data.level === 'MANAGE' && me.permissions.includes('creator.write');
   const edit = app.data.level !== 'VIEW';
   const data = recs.data?.table.id === current?.id ? recs.data : null;
@@ -29,19 +29,19 @@ export default function AppPage() {
     <div className="space-y-4">
       <Link href="/creator" className="text-sm text-accent-text">← Apps</Link>
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">{app.data.name}</h1>
-        {manage && <div className="flex gap-2"><button className={btn2} onClick={() => setModal({ kind: 'share' })}>Share</button><button className={btn2} onClick={() => setModal({ kind: 'table' })}>New table</button>
-          <button className="text-sm text-danger" onClick={() => confirm(`Delete "${app.data.name}" with all its tables and records? This cannot be undone.`) && run(async () => { await send(`/creator/apps/${id}`, 'DELETE'); router.push('/creator'); })}>Delete app</button></div>}</div>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
-      {!app.data.tables.length && <p className="text-sm text-faint">No tables yet.</p>}
-      <div className="flex flex-wrap gap-2">{app.data.tables.map((t: any) => <button key={t.id} className={t.id === current?.id ? btn : btn2} onClick={() => { setTableId(t.id); setPage(1); setQ(''); }}>{t.name}</button>)}</div>
+        {manage && <div className="flex flex-wrap gap-2"><button className={btn2} onClick={() => setModal({ kind: 'share' })}>Share</button><button className={btn2} onClick={() => setModal({ kind: 'table' })}>New table</button>
+          <button className={btnDanger} onClick={() => confirm(`Delete "${app.data.name}" with all its tables and records? This cannot be undone.`) && run(async () => { await send(`/creator/apps/${id}`, 'DELETE'); router.push('/creator'); })}>Delete app</button></div>}</div>
+      <ErrorNote>{err}</ErrorNote>
+      {!app.data.tables.length && <Empty>No tables yet.</Empty>}
+      <div className="flex flex-wrap gap-2">{app.data.tables.map((t: any) => <button key={t.id} aria-pressed={t.id === current?.id} className={t.id === current?.id ? btn : btn2} onClick={() => { setTableId(t.id); setPage(1); setQ(''); }}>{t.name}</button>)}</div>
       {current && <>
         <div className="flex flex-wrap items-center gap-2">
           <input aria-label="Search records" placeholder="Search" className={inputCls + ' max-w-xs'} value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
           {edit && <button className={btn} disabled={!data} onClick={() => setModal({ kind: 'record' })}>New record</button>}
           <button className={btn2} onClick={() => downloadCsv(`/creator/tables/${current.id}/export`, `${current.name}.csv`).catch((e) => setErr(errMsg(e)))}>Export CSV</button>
-          {edit && <label className={btn2 + ' cursor-pointer'}>Import CSV<input type="file" accept=".csv" className="sr-only" onChange={(e) => { const input = e.currentTarget; const file = input.files?.[0]; if (!file) return; const fd = new FormData(); fd.set('file', file); run(() => upload(`/creator/tables/${current.id}/import`, fd)); input.value = ''; }} /></label>}
+          {edit && <label className={btn2 + ' cursor-pointer focus-within:ring-2 focus-within:ring-accent'}>Import CSV<input type="file" accept=".csv" className="sr-only" onChange={(e) => { const input = e.currentTarget; const file = input.files?.[0]; if (!file) return; const fd = new FormData(); fd.set('file', file); run(() => upload(`/creator/tables/${current.id}/import`, fd)); input.value = ''; }} /></label>}
           {manage && <><button className={btn2} onClick={() => setModal({ kind: 'table', edit: current })}>Edit table</button>
-            <button className="text-sm text-danger" onClick={() => confirm(`Delete table "${current.name}" and its records? This cannot be undone.`) && run(() => send(`/creator/tables/${current.id}`, 'DELETE'))}>Delete table</button></>}
+            <button className={btnDanger} onClick={() => confirm(`Delete table "${current.name}" and its records? This cannot be undone.`) && run(() => send(`/creator/tables/${current.id}`, 'DELETE'))}>Delete table</button></>}
         </div>
         {manage && <CreatorExtras table={current} reload={app.reload} />}
         <TableReport table={current} />

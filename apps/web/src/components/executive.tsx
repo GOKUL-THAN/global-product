@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { btn2, inr, useList } from '@/components/ui';
+import { btn, btn2, card, inr, Loading, useList } from '@/components/ui';
 
 interface Pair { current: number; previous: number; changePct: number | null }
 interface Summary {
@@ -24,7 +24,7 @@ const monthName = (s: string) => new Date(`${s}-01T00:00:00Z`).toLocaleDateStrin
 function Card({ label, value, href, change, goodWhen = 'up', note }: { label: string; value: React.ReactNode; href: string; change?: Pair; goodWhen?: 'up' | 'down'; note?: string }) {
   const c = change?.changePct;
   return (
-    <Link href={href} className="block rounded-lg bg-surface p-4 ring-1 ring-line hover:ring-accent">
+    <Link href={href} className={`${card} block p-4 hover:ring-accent`}>
       <div className="text-xs text-faint">{label}</div>
       <div className="text-2xl font-semibold">{value}</div>
       {change && <div className={`text-xs ${c === null || c === undefined || c === 0 ? 'text-faint' : (c > 0) === (goodWhen === 'up') ? 'text-success' : 'text-danger'}`}>
@@ -42,7 +42,7 @@ function Trend({ rows }: { rows: NonNullable<Summary['money']>['trend'] }) {
   const max = Math.max(1, ...rows.flatMap((r) => [r.revenuePaise, r.expensesPaise]));
   const series = [{ key: 'revenuePaise', name: 'Revenue', fill: 'bg-[#2a78d6] dark:bg-[#3987e5]' }, { key: 'expensesPaise', name: 'Expenses', fill: 'bg-[#eb6834] dark:bg-[#d95926]' }] as const;
   return (
-    <section aria-label="Revenue and expenses, last 12 months" className="rounded-lg bg-surface p-4 ring-1 ring-line">
+    <section aria-label="Revenue and expenses, last 12 months" className={`${card} p-4`}>
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Revenue and expenses, last 12 months</h2>
         <ul className="flex gap-3 text-xs text-muted">{series.map((s) => <li key={s.key} className="flex items-center gap-1"><span className={`inline-block h-2.5 w-2.5 rounded-sm ${s.fill}`} />{s.name}</li>)}</ul></div>
       <p className="mt-1 text-xs text-faint">Tallest bar: {inr(max)}</p>
@@ -67,14 +67,14 @@ export function Executive() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Period" className="flex gap-1">
+        <div role="group" aria-label="Period" className="flex flex-wrap gap-1">
           {([['month', 'This month'], ['quarter', 'This quarter'], ['year', 'Financial year']] as const).map(([k, label]) =>
-            <button key={k} type="button" aria-pressed={period === k} onClick={() => setPeriod(k)} className={period === k ? 'rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white' : btn2}>{label}</button>)}
+            <button key={k} type="button" aria-pressed={period === k} onClick={() => setPeriod(k)} className={period === k ? btn : btn2}>{label}</button>)}
         </div>
         {d && <p className="text-xs text-faint">{day(d.from)} – {day(d.to)}, compared with {day(d.previousFrom)} – {day(d.previousTo)}</p>}
       </div>
       {s.error && <p role="alert" className="text-sm text-danger">{s.error} <button className="underline" onClick={s.reload}>Try again</button></p>}
-      {!d && !s.error && <p className="text-sm text-faint">Loading figures…</p>}
+      {!d && !s.error && <Loading>Loading figures…</Loading>}
       {d && <>
         {d.attention.length > 0 && <section aria-label="Needs attention" className="rounded-lg bg-warn-soft p-4 text-sm text-warn">
           <h2 className="font-medium">Needs attention</h2>

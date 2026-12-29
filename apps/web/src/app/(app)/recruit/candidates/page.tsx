@@ -4,7 +4,8 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { api, post, upload } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
-import { btn, btn2, DataTable, errMsg, FormModal, UploadModal, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, FormModal, UploadModal, useList, ErrorNote, inputCls } from '@/components/ui';
+import { StatusBadge } from '@/components/breakdown';
 import { useMe } from '@/lib/me';
 
 const STAGES = ['APPLIED', 'SCREENING', 'INTERVIEW', 'OFFER', 'HIRED', 'REJECTED'];
@@ -19,15 +20,15 @@ function Inner() {
   return (
     <div className="space-y-6">
       <Link href="/recruit" className="text-sm text-accent-text">← Job openings</Link>
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Candidates</h1>{canWrite && <button className={btn} onClick={() => setAdding(true)}>Add candidate</button>}</div>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
-      <section className="space-y-2"><div className="flex items-center gap-3"><h2 className="font-medium">Pipeline</h2><select aria-label="Stage" className="rounded border px-2 py-1 text-sm" value={stage} onChange={(e) => setStage(e.target.value)}><option value="">All stages</option>{STAGES.map((s) => <option key={s}>{s}</option>)}</select></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Candidates</h1>{canWrite && <button className={btn} onClick={() => setAdding(true)}>Add candidate</button>}</div>
+      <ErrorNote>{err}</ErrorNote>
+      <section className="space-y-2"><div className="flex flex-wrap items-center gap-3"><h2 className="font-medium">Pipeline</h2><select aria-label="Stage" className={inputCls + ' max-w-[12rem]'} value={stage} onChange={(e) => setStage(e.target.value)}><option value="">All stages</option>{STAGES.map((s) => <option key={s}>{s}</option>)}</select></div>
         <DataTable rows={apps.data} error={apps.error} loading empty="No applications" columns={[
-          { header: 'Candidate', cell: (a: any) => <Link className="text-accent-text" href={`/recruit/applications/${a.id}`}>{a.candidate.fullName}</Link> }, { header: 'Job', cell: (a: any) => a.job.title }, { header: 'Stage', cell: (a: any) => a.stage }, { header: 'Applied', cell: (a: any) => a.createdAt.slice(0, 10) }]} /></section>
-      <section className="space-y-2"><div className="flex items-center gap-3"><h2 className="font-medium">All candidates</h2><input aria-label="Filter by tag" placeholder="Filter by tag" value={tag} maxLength={30} onChange={(e) => setTag(e.target.value)} className="rounded border px-2 py-1 text-sm" /></div>
+          { header: 'Candidate', cell: (a: any) => <Link className="text-accent-text" href={`/recruit/applications/${a.id}`}>{a.candidate.fullName}</Link> }, { header: 'Job', cell: (a: any) => a.job.title }, { header: 'Stage', cell: (a: any) => <StatusBadge status={a.stage} /> }, { header: 'Applied', cell: (a: any) => a.createdAt.slice(0, 10) }]} /></section>
+      <section className="space-y-2"><div className="flex flex-wrap items-center gap-3"><h2 className="font-medium">All candidates</h2><input aria-label="Filter by tag" placeholder="Filter by tag" value={tag} maxLength={30} onChange={(e) => setTag(e.target.value)} className={inputCls + ' max-w-[12rem]'} /></div>
         <DataTable rows={cands.data} error={cands.error} loading empty="No candidates yet" columns={[
           { header: 'Name', cell: (c: any) => c.fullName }, { header: 'Email', cell: (c: any) => c.email }, { header: 'Tags', cell: (c: any) => <span>{c.tags.join(', ')}{c.referredBy && <span className="text-faint"> · referred by {c.referredBy}</span>} {canWrite && <button className="text-accent-text" onClick={() => setEditing(c)}>Edit</button>}</span> },
-          { header: 'Resume', cell: (c: any) => <span className="space-x-2">{c.hasResume ? <button className="text-accent-text" onClick={() => downloadFile(`/recruit/candidates/${c.id}/resume`, c.resumeName).catch((e) => setErr(errMsg(e)))}>{c.resumeName}</button> : '—'}{canWrite && <button className="text-accent-text" onClick={() => setResumeFor(c.id)}>Upload</button>}</span> },
+          { header: 'Resume', cell: (c: any) => <span className="flex flex-wrap gap-2">{c.hasResume ? <button className="text-accent-text" onClick={() => downloadFile(`/recruit/candidates/${c.id}/resume`, c.resumeName).catch((e) => setErr(errMsg(e)))}>{c.resumeName}</button> : '—'}{canWrite && <button className="text-accent-text" onClick={() => setResumeFor(c.id)}>Upload</button>}</span> },
           { header: '', cell: (c: any) => canWrite && <button className={btn2} onClick={() => setApplyFor(c.id)}>Add to job</button> }]} /></section>
       {adding && <FormModal title="Add candidate" submitLabel="Add" onClose={() => setAdding(false)} onSubmit={async (v) => { await post('/recruit/candidates', v); }}
         fields={[{ name: 'fullName', label: 'Full name', required: true }, { name: 'email', label: 'Email', type: 'email', required: true }, { name: 'phone', label: 'Phone' }, { name: 'source', label: 'Source' }]} />}

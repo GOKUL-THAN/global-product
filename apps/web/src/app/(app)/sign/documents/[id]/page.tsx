@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api, post, upload } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, inputCls, Modal, UploadModal, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, inputCls, Modal, UploadModal, useList, ErrorNote, Loading, Badge } from '@/components/ui';
 import { useMe } from '@/lib/me';
 import { downloadFile } from '@/lib/download';
 
@@ -13,8 +13,8 @@ export default function SignDocument() {
   const { data: doc, error, reload } = useList<any>(() => api(`/sign/documents/${id}`), [id]);
   const [msg, setMsg] = useState(''); const [modal, setModal] = useState<'' | 'send' | 'version' | 'verify'>('');
   const [signers, setSigners] = useState([{ name: '', email: '' }]); const [sendErr, setSendErr] = useState(''); const [busy, setBusy] = useState(false); const [verdict, setVerdict] = useState('');
-  if (error) return <p role="alert" className="text-danger">{error}</p>;
-  if (!doc) return <p className="text-faint">Loading…</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!doc) return <Loading />;
   const open = doc.requests.some((x: any) => x.status === 'SENT');
   const act = async (fn: () => Promise<unknown>, ok: string) => { setMsg(''); try { await fn(); setMsg(ok); reload(); } catch (e) { setMsg(errMsg(e)); } };
   const setSigner = (i: number, k: 'name' | 'email', v: string) => setSigners(signers.map((s, j) => (j === i ? { ...s, [k]: v } : s)));
@@ -30,7 +30,7 @@ export default function SignDocument() {
     <div className="space-y-4">
       <Link href="/sign" className="text-sm text-accent-text">← Sign documents</Link>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">{doc.title} <span className="rounded bg-subtle px-2 py-0.5 align-middle text-xs">{doc.status}</span></h1>
+        <h1 className="text-2xl font-semibold">{doc.title} <span className="align-middle"><Badge>{doc.status}</Badge></span></h1>
         <div className="flex flex-wrap gap-2">
           {canWrite && !open && doc.status !== 'SIGNED' && <button className={btn} onClick={() => setModal('send')}>Send for signature</button>}
           <button className={btn2} onClick={() => act(() => downloadFile(`/sign/documents/${id}/file`, doc.title), 'Download started')}>Download</button>
@@ -54,12 +54,12 @@ export default function SignDocument() {
           <label className="flex items-center gap-2"><input type="checkbox" name="parallel" />Everyone can sign at once (otherwise in the order below)</label>
           {signers.map((s, i) => (
             <div key={i} className="flex gap-2">
-              <input aria-label={`Signer ${i + 1} name`} placeholder="Name" value={s.name} onChange={(e) => setSigner(i, 'name', e.target.value)} className={inputCls} />
-              <input aria-label={`Signer ${i + 1} email`} placeholder="Email" type="email" required value={s.email} onChange={(e) => setSigner(i, 'email', e.target.value)} className={inputCls} />
+              <input aria-label={`Signer ${i + 1} name`} placeholder="Name" value={s.name} onChange={(e) => setSigner(i, 'name', e.target.value)} className={`${inputCls} min-w-0`} />
+              <input aria-label={`Signer ${i + 1} email`} placeholder="Email" type="email" required value={s.email} onChange={(e) => setSigner(i, 'email', e.target.value)} className={`${inputCls} min-w-0`} />
               {signers.length > 1 && <button type="button" aria-label={`Remove signer ${i + 1}`} onClick={() => setSigners(signers.filter((_, j) => j !== i))}>✕</button>}
             </div>))}
           {signers.length < 20 && <button type="button" className="text-accent-text" onClick={() => setSigners([...signers, { name: '', email: '' }])}>+ Add signer</button>}
-          {sendErr && <p role="alert" className="text-danger">{sendErr}</p>}
+          <ErrorNote>{sendErr}</ErrorNote>
           <div className="flex justify-end gap-2"><button type="button" className={btn2} onClick={() => setModal('')}>Cancel</button><button className={btn} disabled={busy}>{busy ? 'Sending…' : 'Send'}</button></div>
         </form>
       </Modal>}

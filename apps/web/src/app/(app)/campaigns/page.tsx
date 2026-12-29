@@ -17,8 +17,8 @@ export default function Campaigns() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Campaigns</h1>
-        <div className="flex gap-2">{canWrite && <button className={btn} onClick={() => setBouncing(true)}>Record bounces</button>}{canWrite && <button className={btn} onClick={() => setCreating(true)}>New campaign</button>}</div></div>
-      <div className="flex gap-2"><input aria-label="Search campaigns" placeholder="Search name, subject" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
+        <div className="flex flex-wrap gap-2">{canWrite && <button className={btn} onClick={() => setBouncing(true)}>Record bounces</button>}{canWrite && <button className={btn} onClick={() => setCreating(true)}>New campaign</button>}</div></div>
+      <div className="flex flex-wrap gap-2"><input aria-label="Search campaigns" placeholder="Search name, subject" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
         <select aria-label="Status filter" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={inputCls + ' max-w-[10rem]'}><option value="">All statuses</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></div>
       {msg && <p role="status" className="text-sm text-fg">{msg}</p>}
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage} empty="No campaigns yet"

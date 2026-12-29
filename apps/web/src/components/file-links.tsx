@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn2, errMsg, useList } from '@/components/ui';
+import { btn2, errMsg, useList, ErrorNote } from '@/components/ui';
 
 export function FileLinks({ fileId }: { fileId: string }) {
   const { data, reload } = useList<any>(() => api(`/workdrive/files/${fileId}/links`), [fileId]); const [url, setUrl] = useState(''); const [err, setErr] = useState('');
@@ -11,8 +11,8 @@ export function FileLinks({ fileId }: { fileId: string }) {
       <p className="text-faint">Anyone with a link can download this file until it expires.</p>
       <button className={btn2} onClick={() => run(async () => setUrl((await post(`/workdrive/files/${fileId}/links`, { days: 7 })).url))}>Create a 7-day link</button>
       {url && <p className="rounded bg-warn-soft p-2">Copy it now — it is shown once: <code className="select-all break-all">{url}</code></p>}
-      <ul>{(data?.items ?? []).map((l: any) => <li key={l.id} className="flex justify-between"><span>Expires {new Date(l.expiresAt).toLocaleDateString()}</span><button className="text-danger" onClick={() => run(async () => { await api(`/workdrive/links/${l.id}`, { method: 'DELETE' }); setUrl(''); })}>Remove</button></li>)}</ul>
-      {err && <p role="alert" className="text-danger">{err}</p>}
+      <ul>{(data?.items ?? []).map((l: any) => <li key={l.id} className="flex justify-between gap-2"><span>Expires {new Date(l.expiresAt).toLocaleDateString()}</span><button className="text-danger" onClick={() => run(async () => { await api(`/workdrive/links/${l.id}`, { method: 'DELETE' }); setUrl(''); })}>Remove</button></li>)}</ul>
+      <ErrorNote>{err}</ErrorNote>
     </div>
   );
 }

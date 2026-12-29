@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, DataTable, errMsg, FormModal, inputCls, useList } from '@/components/ui';
+import { btn, DataTable, errMsg, FormModal, inputCls, useList, Badge } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function Templates() {
@@ -19,7 +19,7 @@ export default function Templates() {
         columns={[
           { header: 'Name', cell: (r: any) => <span className="font-medium">{r.name}</span> },
           { header: 'Subject', cell: (r: any) => r.subject },
-          { header: 'Default', cell: (r: any) => r.isDefault ? <span className="text-xs bg-success-soft text-success rounded px-2 py-0.5">Yes</span> : <span className="text-xs text-faint">No</span> },
+          { header: 'Default', cell: (r: any) => r.isDefault ? <Badge tone="success">Yes</Badge> : <span className="text-xs text-faint">No</span> },
         ]} />
       {creating && <FormModal title="New email template" onClose={() => setCreating(false)} onSubmit={async (v) => { await post('/campaigns/templates', v); reload(); }}
         fields={[

@@ -2,7 +2,7 @@
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, errMsg, inr, inputCls, Modal, useList } from '@/components/ui';
+import { btn, btn2, errMsg, inr, inputCls, Modal, useList, card, ErrorNote, Loading, btnDanger } from '@/components/ui';
 import { kindInfo } from '@/lib/inv-orders';
 import { useMe } from '@/lib/me';
 
@@ -13,8 +13,8 @@ export default function OrderDetail() {
   const { data: o, error, reload } = useList(() => api(`/inventory/${k.api}/${id}`), [id]);
   const prods = useList(() => api('/inventory/products?pageSize=100'), []);
   const [mode, setMode] = useState<Mode | null>(null); const [err, setErr] = useState('');
-  if (error) return <p role="alert" className="text-danger">{error}</p>;
-  if (!o) return <p className="text-faint">Loading…</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!o) return <Loading />;
   const prod = (pid: string) => prods.data?.items.find((p: any) => p.id === pid);
   const act = async (path: string) => { setErr(''); try { await post(`/inventory/${k.api}/${id}/${path}`); reload(); } catch (e) { setErr(errMsg(e)); } };
   const draft = o.status === 'DRAFT';
@@ -26,16 +26,16 @@ export default function OrderDetail() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">{o.number ?? `${purchase ? 'Purchase' : 'Sales'} order`} <span className="text-base font-normal text-faint">({o.status})</span></h1>
-        {canWrite && <div className="flex gap-2">
+        {canWrite && <div className="flex flex-wrap gap-2">
           {draft && <button className={btn} onClick={() => act(purchase ? 'place' : 'confirm')}>{purchase ? 'Place order' : 'Confirm order'}</button>}
           {open && <button className={btn} onClick={() => setMode('receive')}>{purchase ? 'Receive goods' : 'Ship goods'}</button>}
           {hasMoved && <button className={btn2} onClick={() => setMode('return')}>{purchase ? 'Return to supplier' : 'Customer return'}</button>}
-          {['DRAFT', 'ORDERED', 'CONFIRMED'].includes(o.status) && !hasMoved && <button className="rounded-md border border-danger px-3 py-1.5 text-sm text-danger" onClick={() => { if (confirm('Cancel this order?')) act('cancel'); }}>Cancel order</button>}
+          {['DRAFT', 'ORDERED', 'CONFIRMED'].includes(o.status) && !hasMoved && <button className={btnDanger} onClick={() => { if (confirm('Cancel this order?')) act('cancel'); }}>Cancel order</button>}
         </div>}</div>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
-      <table className="w-full max-w-3xl rounded-lg bg-surface text-sm ring-1 ring-line"><thead className="text-left text-faint"><tr><th className="p-2">Product</th><th>Ordered</th><th>{purchase ? 'Received' : 'Shipped'}</th><th>Returned</th><th className="text-right">{purchase ? 'Unit cost' : 'Unit price'}</th><th className="pr-2 text-right">Line total</th></tr></thead>
+      <ErrorNote>{err}</ErrorNote>
+      <div className={`${card} max-w-3xl overflow-x-auto`}><table className="w-full text-sm [&_td:not(:last-child)]:pr-3 [&_th:not(:last-child)]:pr-3"><thead className="text-left text-faint"><tr><th className="p-2">Product</th><th>Ordered</th><th>{purchase ? 'Received' : 'Shipped'}</th><th>Returned</th><th className="text-right">{purchase ? 'Unit cost' : 'Unit price'}</th><th className="pr-2 text-right">Line total</th></tr></thead>
         <tbody>{o.lines.map((l: any) => <tr key={l.id} className="border-t"><td className="p-2">{prod(l.productId)?.sku ?? '…'} {prod(l.productId)?.name}</td><td>{l.qty}</td><td>{done(l)}</td><td>{ret(l)}</td><td className="text-right">{inr(price(l))}</td><td className="pr-2 text-right">{inr(price(l) * l.qty)}</td></tr>)}
-          <tr className="border-t font-semibold"><td className="p-2" colSpan={5}>Total</td><td className="pr-2 text-right">{inr(o.lines.reduce((s: number, l: any) => s + price(l) * l.qty, 0))}</td></tr></tbody></table>
+          <tr className="border-t font-semibold"><td className="p-2" colSpan={5}>Total</td><td className="pr-2 text-right">{inr(o.lines.reduce((s: number, l: any) => s + price(l) * l.qty, 0))}</td></tr></tbody></table></div>
       {mode && <MoveModal order={o} purchase={purchase} mode={mode} prod={prod} onClose={() => setMode(null)} onDone={reload} api_={`/inventory/${k.api}/${id}/${mode === 'receive' ? (purchase ? 'receive' : 'fulfil') : 'return'}`} />}
     </div>
   );

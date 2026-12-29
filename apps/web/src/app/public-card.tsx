@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { post } from '@/lib/api';
-import { btn, errMsg, inputCls } from '@/components/ui';
+import { btn, errMsg, inputCls, ErrorNote } from '@/components/ui';
 
 export function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return <main className="grid min-h-screen place-items-center p-4"><div className="w-full max-w-sm space-y-4 rounded-xl bg-surface p-8 shadow-sm ring-1 ring-line"><h1 className="text-xl font-semibold">{title}</h1>{children}</div></main>;
@@ -25,13 +25,13 @@ function Inner({ title, endpoint, needsToken, submit, done, intro, fields }: Par
     setBusy(true);
     try { const r = await post(endpoint, needsToken ? { ...f, token } : f, false); setMsg(r?.message ?? done); setOk(true); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
   }
-  if (needsToken && !token) return <Card title={title}><p role="alert" className="text-sm text-danger">This link is missing its token. Please use the link from your email.</p><BackToLogin /></Card>;
+  if (needsToken && !token) return <Card title={title}><ErrorNote>This link is missing its token. Please use the link from your email.</ErrorNote><BackToLogin /></Card>;
   return (
     <Card title={title}>
       {ok ? <p role="status" className="text-sm text-success">{msg}</p> : <form onSubmit={onSubmit} className="space-y-3">
         {intro && <p className="text-sm text-muted">{intro}</p>}
         {fields.map((f) => <label key={f.name} className="block text-sm">{f.label}<input name={f.name} type={f.type ?? 'text'} required={f.required ?? true} minLength={f.min} className={inputCls} /></label>)}
-        {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+        <ErrorNote>{err}</ErrorNote>
         <button disabled={busy} className={btn + ' w-full py-2'}>{busy ? 'Please wait…' : submit}</button></form>}
       <BackToLogin />
     </Card>

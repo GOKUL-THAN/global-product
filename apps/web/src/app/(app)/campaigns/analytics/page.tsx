@@ -1,14 +1,14 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { DataTable, errMsg, Kpi, useList } from '@/components/ui';
+import { DataTable, errMsg, Kpi, useList, ErrorNote, Loading, card } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function Analytics() {
   const me = useMe(); const [msg, setMsg] = useState('');
   const { data, error, reload } = useList(() => api('/campaigns/analytics').catch((e) => { setMsg(errMsg(e)); return null; }), []);
-  if (error) return <p role="alert" className="text-danger">{error}</p>;
-  if (!data) return <p className="text-faint">Loading…</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!data) return <Loading />;
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Campaign analytics</h1>
@@ -22,7 +22,7 @@ export default function Analytics() {
         <Kpi label="Click rate" value={data.clickRate + '%'} />
       </div>
       {msg && <p role="status" className="text-sm text-fg">{msg}</p>}
-      <div className="rounded-lg bg-surface p-4 ring-1 ring-line">
+      <div className={`${card} overflow-x-auto p-4`}>
         <table className="w-full text-left text-sm">
           <thead className="text-faint"><tr><th className="p-3">Campaign</th><th className="p-3">Status</th><th className="p-3">Sent</th><th className="p-3">Opened</th><th className="p-3">Clicked</th></tr></thead>
           <tbody>

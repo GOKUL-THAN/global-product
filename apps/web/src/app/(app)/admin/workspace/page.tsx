@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
-import { btn, btn2, errMsg, inputCls, useList } from '@/components/ui';
+import { btn, btn2, errMsg, inputCls, useList, ErrorNote, card } from '@/components/ui';
 import { applyBrand } from '@/lib/brand';
 import { MenuSettings } from '@/components/menu-settings';
 
@@ -21,19 +21,19 @@ export default function Workspace() {
   return (
     <div className="max-w-3xl space-y-6">
       <h1 className="text-2xl font-semibold">Workspace</h1>
-      {(err || brand.error || branches.error) && <p role="alert" className="text-danger">{err || brand.error || branches.error}</p>}
+      <ErrorNote>{err || brand.error || branches.error}</ErrorNote>
       {msg && <p role="status" className="text-success">{msg}</p>}
-      <section className="space-y-2 rounded-lg bg-surface p-4 ring-1 ring-line">
+      <section className={`${card} space-y-2 p-4`}>
         <h2 className="font-medium">Brand colour</h2>
         <p className="text-sm text-faint">Used for buttons and links for everyone in this organization.</p>
-        <div className="flex items-center gap-2"><input type="color" aria-label="Brand colour" value={colour || brand.data?.brandColor || '#4f46e5'} onChange={(e) => setColour(e.target.value)} />
+        <div className="flex flex-wrap items-center gap-2"><input type="color" aria-label="Brand colour" value={colour || brand.data?.brandColor || '#4f46e5'} onChange={(e) => setColour(e.target.value)} />
           <button className={btn} onClick={() => saveColour(colour || brand.data?.brandColor || '#4f46e5')}>Save colour</button>
           <button className={btn2} onClick={() => { setColour(''); saveColour(null); }}>Use default</button></div>
       </section>
       {brand.data && <MenuSettings appName={brand.data.appName} menu={brand.data.menu} />}
-      <section className="space-y-3 rounded-lg bg-surface p-4 ring-1 ring-line">
+      <section className={`${card} space-y-3 p-4`}>
         <h2 className="font-medium">Branches</h2>
-        <ul className="space-y-1 text-sm">{branches.data?.map((b) => <li key={b.id} className="flex items-center gap-2"><button className="text-accent-text" onClick={() => setPicked(b.id)}>{b.code} · {b.name}</button>
+        <ul className="space-y-1 text-sm">{branches.data?.map((b) => <li key={b.id} className="flex flex-wrap items-center gap-2"><button className="text-accent-text" onClick={() => setPicked(b.id)}>{b.code} · {b.name}</button>
           <button className="text-xs text-danger" onClick={() => { if (confirm(`Delete branch ${b.name}?`)) run(async () => { await api(`/workspace/branches/${b.id}`, { method: 'DELETE' }); setPicked(''); branches.reload(); }); }}>Delete</button></li>)}
           {branches.data && !branches.data.length && <li className="text-faint">No branches yet</li>}</ul>
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const v = Object.fromEntries(new FormData(form)) as Record<string, string>; run(async () => { await post('/workspace/branches', { code: v.code, name: v.name, address: v.address || undefined, stateCode: v.stateCode || undefined }); form.reset(); branches.reload(); }, 'Branch added'); }}>
@@ -47,11 +47,11 @@ export default function Workspace() {
           <p>Employees: {d.employees.map((e: any) => e.fullName).join(', ') || 'none'}</p>
           <p>Warehouses: {d.warehouses.map((w: any) => w.name).join(', ') || 'none'}</p>
           <div className="flex flex-wrap gap-2">
-            <select aria-label="Add employee to branch" className={`${inputCls} !w-auto`} value="" onChange={(e) => assign('employee', e.target.value)}><option value="">Add employee…</option>{d.options.employees.map((e: any) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</select>
-            <select aria-label="Add warehouse to branch" className={`${inputCls} !w-auto`} value="" onChange={(e) => assign('warehouse', e.target.value)}><option value="">Add warehouse…</option>{d.options.warehouses.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+            <select aria-label="Add employee to branch" className={`${inputCls} !w-auto max-w-full`} value="" onChange={(e) => assign('employee', e.target.value)}><option value="">Add employee…</option>{d.options.employees.map((e: any) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</select>
+            <select aria-label="Add warehouse to branch" className={`${inputCls} !w-auto max-w-full`} value="" onChange={(e) => assign('warehouse', e.target.value)}><option value="">Add warehouse…</option>{d.options.warehouses.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
           </div></div>}
       </section>
-      {sso.data && <section className="space-y-2 rounded-lg bg-surface p-4 text-sm ring-1 ring-line">
+      {sso.data && <section className={`${card} space-y-2 p-4 text-sm`}>
         <h2 className="text-base font-medium">Single sign-on (OpenID Connect)</h2>
         <p className="text-faint">Signs in people who already have an account only in this organization. Accounts with two-step codes keep using their password.</p>
         <p>Redirect URI to register with your provider: <code className="break-all">{sso.data.redirectUri}</code></p>
@@ -63,7 +63,7 @@ export default function Workspace() {
           <button className={btn}>Save single sign-on</button></form>
         {sso.data.enabled && <p>Sign-in link: <code className="break-all">{sso.data.signInUrl}</code></p>}
       </section>}
-      <section className="space-y-2 rounded-lg bg-surface p-4 ring-1 ring-line">
+      <section className={`${card} space-y-2 p-4`}>
         <h2 className="font-medium">Export your data</h2>
         <p className="text-sm text-faint">All business records as one JSON file. Passwords, keys, uploaded files, mail and AI chats are not included.</p>
         <button className={btn2} onClick={() => run(() => downloadFile('/workspace/export', 'organization-export.json'))}>Download export</button>

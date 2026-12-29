@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, FormModal, inr, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, FormModal, inr, useList, ErrorNote } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function Recurring() {
@@ -18,9 +18,9 @@ export default function Recurring() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Recurring invoices and bills</h1>
-        {canWrite && <div className="flex gap-2"><button className={btn2} onClick={() => run(async () => { const r = await post('/books/recurring/run'); setMsg(`${r.created} document(s) raised${r.failed ? `, ${r.failed} failed` : ''}`); })}>Run now</button>
+        {canWrite && <div className="flex flex-wrap gap-2"><button className={btn2} onClick={() => run(async () => { const r = await post('/books/recurring/run'); setMsg(`${r.created} document(s) raised${r.failed ? `, ${r.failed} failed` : ''}`); })}>Run now</button>
           <button className={btn2} onClick={() => setAdding('bill')}>New recurring bill</button><button className={btn} onClick={() => setAdding('invoice')}>New recurring invoice</button></div>}</div>
-      {msg && <p role="status" className="text-sm text-success">{msg}</p>}{err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      {msg && <p role="status" className="text-sm text-success">{msg}</p>}<ErrorNote>{err}</ErrorNote>
       <DataTable rows={list.data} error={list.error} loading empty="Nothing recurring yet" columns={[
         { header: 'Name', cell: (r: any) => <>{r.name}{r.lastError && <div className="text-xs text-danger">{r.lastError}</div>}</> }, { header: 'Type', cell: (r: any) => r.kind }, { header: 'Every', cell: (r: any) => r.interval.toLowerCase() },
         { header: 'Before GST', cell: (r: any) => inr(amount(r)) }, { header: 'Next', cell: (r: any) => (r.status === 'ACTIVE' ? r.nextDate.slice(0, 10) : '—') }, { header: 'Status', cell: (r: any) => r.status },

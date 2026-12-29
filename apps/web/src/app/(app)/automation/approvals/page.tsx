@@ -17,7 +17,7 @@ export default function Approvals() {
         { header: 'Request', cell: (r: any) => <><div className="font-medium">{r.title}</div>{r.message && <div className="text-faint">{r.message}</div>}</> },
         { header: 'Flow', cell: (r: any) => r.flowName },
         { header: 'Since', cell: (r: any) => new Date(r.createdAt).toLocaleString() },
-        { header: '', cell: (r: any) => <span className="space-x-3"><button className="text-accent-text" onClick={() => decide(r.id, 'approve')}>Approve</button><button className="text-danger" onClick={() => decide(r.id, 'reject')}>Reject</button></span> },
+        { header: '', cell: (r: any) => <span className="space-x-3 whitespace-nowrap"><button className="text-accent-text" onClick={() => decide(r.id, 'approve')}>Approve</button><button className="text-danger" onClick={() => decide(r.id, 'reject')}>Reject</button></span> },
       ]} />
     </div>
   );

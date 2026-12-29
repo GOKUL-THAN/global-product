@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { btn2, useList } from '@/components/ui';
+import { btn2, useList, card, ErrorNote, inputCls } from '@/components/ui';
 import { Section, useRun } from '@/components/feature';
 
 const FIELDS: [string, string][] = [['amountPaise', 'Amount'], ['expectedClose', 'Expected close date'], ['accountId', 'Account'], ['contactId', 'Contact'], ['competitor', 'Competitor']];
@@ -29,16 +29,16 @@ export default function CrmRules() {
       <h1 className="text-2xl font-semibold">Stage rules & territory tree</h1>
       {note}
       {(pipelines.data ?? []).map((p: any) => <Section key={p.id ?? 'default'} title={`${p.name}: what a deal needs before entering each stage`}>
-        <table className="w-full rounded-lg bg-surface text-sm ring-1 ring-line"><thead className="text-faint"><tr><th className="p-2 text-left">Stage</th>{FIELDS.map(([k, label]) => <th key={k} className="p-2">{label}</th>)}</tr></thead>
+        <div className={`${card} overflow-x-auto`}><table className="w-full text-sm"><thead className="text-faint"><tr><th className="p-2 text-left">Stage</th>{FIELDS.map(([k, label]) => <th key={k} className="p-2">{label}</th>)}</tr></thead>
           <tbody>{p.stages.filter((s: any) => s.key !== 'LOST').map((s: any) => <tr key={s.key} className="border-t"><td className="p-2">{s.name}</td>
-            {FIELDS.map(([k, label]) => <td key={k} className="p-2 text-center"><input type="checkbox" aria-label={`${s.name} needs ${label}`} checked={!!(rules.data ?? []).find((r: any) => r.pipelineKey === (p.id ?? '') && r.stage === s.key)?.requiredFields.includes(k)} onChange={() => toggle(p.id, s.key, k)} /></td>)}</tr>)}</tbody></table>
+            {FIELDS.map(([k, label]) => <td key={k} className="p-2 text-center"><input type="checkbox" aria-label={`${s.name} needs ${label}`} checked={!!(rules.data ?? []).find((r: any) => r.pipelineKey === (p.id ?? '') && r.stage === s.key)?.requiredFields.includes(k)} onChange={() => toggle(p.id, s.key, k)} /></td>)}</tr>)}</tbody></table></div>
       </Section>)}
       <Section title="Territories">
-        {tree.error && <p role="alert" className="text-sm text-danger">{tree.error}</p>}
+        <ErrorNote>{tree.error}</ErrorNote>
         <ul className="text-sm">{(tree.data ?? []).map((t: any) => <Node key={t.id} t={t} />)}</ul>
         <div className="flex flex-wrap items-center gap-2 text-sm">Put
-          <select aria-label="Territory" value={child} onChange={(e) => setChild(e.target.value)} className="rounded border border-line-strong p-1"><option value="">territory…</option>{all.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>under
-          <select aria-label="Parent territory" value={parent} onChange={(e) => setParent(e.target.value)} className="rounded border border-line-strong p-1"><option value="">(top level)</option>{all.filter((t) => t.id !== child).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+          <select aria-label="Territory" value={child} onChange={(e) => setChild(e.target.value)} className={inputCls + ' !w-auto max-w-full'}><option value="">territory…</option>{all.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>under
+          <select aria-label="Parent territory" value={parent} onChange={(e) => setParent(e.target.value)} className={inputCls + ' !w-auto max-w-full'}><option value="">(top level)</option>{all.filter((t) => t.id !== child).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
           <button className={btn2} disabled={!child} onClick={() => run(() => api(`/crm/territories/${child}`, { method: 'PATCH', body: JSON.stringify({ parentId: parent || null }) }))}>Move</button></div>
       </Section>
     </div>

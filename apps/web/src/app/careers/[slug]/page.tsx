@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { api, post } from '@/lib/api';
-import { btn, btn2, errMsg, inputCls, Modal } from '@/components/ui';
+import { btn, btn2, errMsg, inputCls, Modal, card, Empty, ErrorNote, Loading } from '@/components/ui';
 
 interface Job {
   id: string;
@@ -56,8 +56,8 @@ export default function PublicCareersPage() {
     }
   }
 
-  if (err) return <main className="mx-auto max-w-3xl p-8"><p role="alert" className="text-danger">{err}</p></main>;
-  if (!jobs) return <main className="mx-auto max-w-3xl p-8 text-faint">Loading Careers…</main>;
+  if (err) return <main className="mx-auto max-w-3xl p-8"><ErrorNote>{err}</ErrorNote></main>;
+  if (!jobs) return <main className="mx-auto max-w-3xl p-8"><Loading>Loading Careers…</Loading></main>;
 
   return (
     <main className="mx-auto max-w-4xl p-6 space-y-6">
@@ -69,11 +69,11 @@ export default function PublicCareersPage() {
       {doneMsg && <p role="status" className="rounded-md bg-success-soft px-4 py-3 text-sm text-success">{doneMsg}</p>}
 
       {jobs.length === 0 ? (
-        <p className="text-sm text-faint">No open positions right now. Check back soon.</p>
+        <Empty>No open positions right now. Check back soon.</Empty>
       ) : (
         <div className="space-y-3">
           {jobs.map((j) => (
-            <div key={j.id} className="rounded-xl bg-surface p-5 ring-1 ring-line flex flex-wrap items-start justify-between gap-4">
+            <div key={j.id} className={`${card} p-5 flex flex-wrap items-start justify-between gap-4`}>
               <div className="space-y-1 max-w-2xl">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-mono text-faint">{j.code}</span>
@@ -102,7 +102,7 @@ export default function PublicCareersPage() {
             <label className="block text-sm">Phone
               <input className={inputCls} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             </label>
-            {submitErr && <p role="alert" className="text-sm text-danger">{submitErr}</p>}
+            <ErrorNote>{submitErr}</ErrorNote>
             <div className="flex justify-end gap-2">
               <button type="button" className={btn2} onClick={() => setApplying(null)}>Cancel</button>
               <button disabled={busy} className={btn}>{busy ? 'Submitting…' : 'Submit application'}</button>

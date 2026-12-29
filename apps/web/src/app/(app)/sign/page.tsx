@@ -19,14 +19,14 @@ export default function SignDocuments() {
   const { data: templates } = useList<any>(() => api('/sign/templates'), []);
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Sign documents</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Sign documents</h1>
         {canWrite && <button className={btn} onClick={() => { setFromTemplate(''); setFromDrive(''); setFolder(''); setAdding(true); }}>New document</button>}</div>
       {awaiting && awaiting.length > 0 && (
         <div className="rounded-lg border border-warn bg-warn-soft p-4 space-y-2">
           <h2 className="text-sm font-semibold text-warn">Awaiting My Signature ({awaiting.length})</h2>
           <ul className="space-y-1 text-sm">
             {awaiting.map((a: any) => (
-              <li key={a.requestId} className="flex items-center justify-between">
+              <li key={a.requestId} className="flex flex-wrap items-center justify-between gap-2">
                 <Link className="font-medium text-accent-text hover:underline" href={`/sign/requests/${a.requestId}`}>{a.documentTitle} — {a.subject}</Link>
                 <button className="text-accent-text underline" onClick={async () => { try { const x = await post(`/sign/awaiting-me/${a.requestId}/open`); r.push(`/sign-document#token=${x.token}`); } catch (e) { alert(errMsg(e)); } }}>Sign now</button>
                 <span className="text-xs text-warn">{a.expiresAt ? `Expires ${new Date(a.expiresAt).toLocaleDateString()}` : 'No expiry'}</span>
@@ -36,7 +36,7 @@ export default function SignDocuments() {
         </div>
       )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4"><Kpi label="Documents" value={sum?.documents ?? '—'} /><Kpi label="Awaiting signature" value={sum?.pending ?? '—'} /><Kpi label="Completed" value={sum?.completed ?? '—'} /><Kpi label="Declined or expired" value={sum ? sum.declined + sum.expired : '—'} /></div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <input aria-label="Search documents" placeholder="Search documents" className={inputCls + ' max-w-xs'} value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         <select aria-label="Status" className={inputCls + ' max-w-40'} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}><option value="">All statuses</option>{['DRAFT', 'SENT', 'SIGNED', 'DECLINED', 'VOID'].map((s) => <option key={s}>{s}</option>)}</select>
       </div>
@@ -45,7 +45,7 @@ export default function SignDocuments() {
       {adding && <UploadModal title="New document" fileRequired={!fromTemplate && !fromDrive} onClose={() => setAdding(false)} onSubmit={async (fd) => { const d = await upload('/sign/documents', fd); r.push(`/sign/documents/${d.id}`); }}>
         <label className="block text-sm">Title *<input name="title" required maxLength={200} className={inputCls} /></label>
         <label className="block text-sm">Template<select name="templateId" className={inputCls} value={fromTemplate} onChange={(e) => setFromTemplate(e.target.value)}><option value="">None — upload a file (PDF, PNG or JPEG)</option>{templates?.items.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-        {!fromTemplate && folders && <div className="grid grid-cols-2 gap-2"><label className="block text-sm">Or from WorkDrive folder<select className={inputCls} value={folder} onChange={(e) => { setFolder(e.target.value); setFromDrive(''); }}><option value="">—</option>{folders.items.map((f: any) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+        {!fromTemplate && folders && <div className="grid grid-cols-1 gap-2 sm:grid-cols-2"><label className="block text-sm">Or from WorkDrive folder<select className={inputCls} value={folder} onChange={(e) => { setFolder(e.target.value); setFromDrive(''); }}><option value="">—</option>{folders.items.map((f: any) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
           <label className="block text-sm">File<select name="workdriveFileId" className={inputCls} value={fromDrive} onChange={(e) => setFromDrive(e.target.value)}><option value="">—</option>{(driveFiles?.items ?? []).map((f: any) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label></div>}
       </UploadModal>}
     </div>

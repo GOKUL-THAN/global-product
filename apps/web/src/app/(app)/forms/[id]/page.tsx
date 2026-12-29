@@ -5,22 +5,22 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, useList, ErrorNote, Loading, card } from '@/components/ui';
 
 export default function FormDetail() {
   const { id } = useParams<{ id: string }>(); const { data: f, error, reload } = useList(() => api(`/forms/${id}`), [id]); const [err, setErr] = useState('');
   const [editing, setEditing] = useState(false);
-  if (error) return <p role="alert" className="text-danger">{error}</p>;
-  if (!f) return <p className="text-faint">Loading…</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!f) return <Loading />;
   const link = `${location.origin}/f/${f.publicToken}`;
   const status = async (s: string) => { setErr(''); try { await api(`/forms/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: s }) }); reload(); } catch (e) { setErr(errMsg(e)); } };
   return (
     <div className="space-y-4">
       <Link href="/forms" className="text-sm text-accent-text">← Forms</Link>
       <h1 className="text-2xl font-semibold">{f.name} <span className="text-base font-normal text-faint">{f.status}</span></h1>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
-      <div className="flex gap-2"><button className={btn2} onClick={() => setEditing(true)}>Edit fields</button>{f.status !== 'PUBLISHED' && <button className={btn} onClick={() => status('PUBLISHED')}>Publish</button>}{f.status === 'PUBLISHED' && <button className={btn2} onClick={() => status('CLOSED')}>Stop accepting responses</button>}</div>
-      {f.status === 'PUBLISHED' && <p className="rounded bg-surface p-3 text-sm ring-1 ring-line">Public link: <a className="break-all text-accent-text" href={link} target="_blank" rel="noreferrer">{link}</a></p>}
+      <ErrorNote>{err}</ErrorNote>
+      <div className="flex flex-wrap gap-2"><button className={btn2} onClick={() => setEditing(true)}>Edit fields</button>{f.status !== 'PUBLISHED' && <button className={btn} onClick={() => status('PUBLISHED')}>Publish</button>}{f.status === 'PUBLISHED' && <button className={btn2} onClick={() => status('CLOSED')}>Stop accepting responses</button>}</div>
+      {f.status === 'PUBLISHED' && <p className={`${card} p-3 text-sm`}>Public link: <a className="break-all text-accent-text" href={link} target="_blank" rel="noreferrer">{link}</a></p>}
       {editing && <FormBuilder form={f} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
       <DataTable rows={f.submissions} empty="No submissions yet" columns={[
         { header: 'Received', cell: (s: any) => new Date(s.createdAt).toLocaleString() },

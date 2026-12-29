@@ -2,7 +2,7 @@
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, errMsg, inputCls } from '@/components/ui';
+import { btn, errMsg, inputCls, ErrorNote } from '@/components/ui';
 
 export default function CreatorPublicForm() {
   const { token } = useParams<{ token: string }>();
@@ -16,7 +16,7 @@ export default function CreatorPublicForm() {
   if (done) return <p role="status" className="p-10 text-center">Thank you. Your response was received.</p>;
   if (!form) return <p role={err ? 'alert' : undefined} className="p-10 text-center text-muted">{err || 'Loading…'}</p>;
   return (
-    <form onSubmit={submit} className="mx-auto max-w-md space-y-3 p-8">
+    <main className="mx-auto max-w-md p-8"><form onSubmit={submit} className="space-y-3">
       <h1 className="text-2xl font-semibold">{form.name}</h1>
       {form.fields.map((f: any) => <label key={f.key} className="block text-sm">{f.label}{f.required && ' *'}
         {f.type === 'checkbox' ? <input type="checkbox" className="ml-2" required={f.required} checked={!!values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.checked })} />
@@ -24,8 +24,8 @@ export default function CreatorPublicForm() {
           : f.type === 'longtext' ? <textarea required={f.required} rows={4} className={inputCls} value={values[f.key] ?? ''} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />
           : <input required={f.required} type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : 'text'} step="any" className={inputCls} value={values[f.key] ?? ''} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />}
       </label>)}
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <ErrorNote>{err}</ErrorNote>
       <button className={btn}>Send</button>
-    </form>
+    </form></main>
   );
 }

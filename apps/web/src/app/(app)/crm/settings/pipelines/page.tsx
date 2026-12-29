@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, DataTable, errMsg, FormModal, useList } from '@/components/ui';
+import { btn, DataTable, errMsg, FormModal, useList, ErrorNote } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 /** One "name, probability" per line. A stage keeps its identity while its name is unchanged. */
@@ -24,9 +24,9 @@ export default function Pipelines() {
   }
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Sales pipelines</h1>{admin && <button className={btn} onClick={() => setEditing({})}>New pipeline</button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Sales pipelines</h1>{admin && <button className={btn} onClick={() => setEditing({})}>New pipeline</button>}</div>
       <p className="text-sm text-muted">Every pipeline ends in Won and Lost.</p>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      <ErrorNote>{msg}</ErrorNote>
       <DataTable rows={data ?? null} loading={!data} error={error} empty="No pipelines" columns={[
         { header: 'Name', cell: (p: any) => p.name },
         { header: 'Stages', cell: (p: any) => open(p.stages).map((s: any) => `${s.name} ${s.probability}%`).join(' → ') },

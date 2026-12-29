@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, FormModal, useList } from '@/components/ui';
+import { btn, FormModal, useList, card, ErrorNote, Empty } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function Reviews() {
@@ -10,10 +10,10 @@ export default function Reviews() {
   const [adding, setAdding] = useState(false); const [rate, setRate] = useState<{ id: string; kind: 'self' | 'assess' } | null>(null);
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Performance reviews</h1>{isAdmin && <button className={btn} onClick={() => setAdding(true)}>Open a review</button>}</div>
-      {list.error && <p role="alert" className="text-danger">{list.error}</p>}
-      {list.data && !list.data.length && <p className="text-sm text-faint">No reviews yet.</p>}
-      {(list.data ?? []).map((r: any) => <article key={r.id} className="space-y-1 rounded-lg bg-surface p-4 text-sm ring-1 ring-line">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Performance reviews</h1>{isAdmin && <button className={btn} onClick={() => setAdding(true)}>Open a review</button>}</div>
+      <ErrorNote>{list.error}</ErrorNote>
+      {list.data && !list.data.length && <Empty>No reviews yet.</Empty>}
+      {(list.data ?? []).map((r: any) => <article key={r.id} className={`${card} space-y-1 break-words p-4 text-sm`}>
         <h2 className="font-medium">{r.employee} · {r.cycle} · {r.status === 'SELF' ? 'Waiting for self-assessment' : r.status === 'MANAGER' ? 'Waiting for manager' : 'Complete'}</h2>
         <p><b>Goals:</b> {r.goals}</p>
         {r.selfRating && <p><b>Self ({r.selfRating}/5):</b> {r.selfComment}</p>}

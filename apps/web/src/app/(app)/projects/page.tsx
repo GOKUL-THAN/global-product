@@ -11,8 +11,8 @@ export default function Projects() {
   const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [page, setPage] = useState(1); const [creating, setCreating] = useState(false);
   const { data, error, reload } = useList(() => api(`/projects?page=${page}&pageSize=15&q=${encodeURIComponent(q)}${status ? `&status=${status}` : ''}`), [q, status, page]);
   return (
-    <div className="space-y-4"><div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Projects</h1>{canCreate && <button className={btn} onClick={() => setCreating(true)}>New project</button>}</div>
-      <div className="flex gap-2"><input aria-label="Search" placeholder="Search name, code, client" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
+    <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Projects</h1>{canCreate && <button className={btn} onClick={() => setCreating(true)}>New project</button>}</div>
+      <div className="flex flex-wrap gap-2"><input aria-label="Search" placeholder="Search name, code, client" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
         <select aria-label="Status filter" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={inputCls + ' max-w-[11rem]'}><option value="">All statuses</option>{['ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'].map((s) => <option key={s}>{s}</option>)}</select></div>
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage}
         columns={[{ header: 'Code', cell: (p: any) => p.code }, { header: 'Name', cell: (p: any) => <Link className="text-accent-text" href={`/projects/${p.id}`}>{p.name}</Link> }, { header: 'Client', cell: (p: any) => p.clientName ?? '—' }, { header: 'Status', cell: (p: any) => p.status },

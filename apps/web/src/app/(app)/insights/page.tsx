@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { btn2, inr, useList } from '@/components/ui';
+import { card, Empty, ErrorNote, inr, Loading, Tabs, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 type Col = [string, (r: any) => React.ReactNode];
@@ -29,12 +29,12 @@ export default function Insights() {
   return (
     <div className="space-y-4">
       <div><h1 className="text-2xl font-semibold">Insights</h1><p className="text-sm text-faint">Estimates worked out from your own records with simple rules. Check them before acting.</p></div>
-      <div role="tablist" className="flex flex-wrap gap-2">{tabs.map((t) => <button key={t.key} role="tab" aria-selected={t.key === tab.key} className={`${btn2} ${t.key === tab.key ? 'bg-accent-soft font-medium text-accent-text' : ''}`} onClick={() => setKey(t.key)}>{t.label}</button>)}</div>
-      {error && <p role="alert" className="text-danger">{error}</p>}
+      <Tabs label="Insights" tabs={tabs} value={tab.key} onChange={setKey} />
+      <ErrorNote>{error}</ErrorNote>
       {tab.key === 'cash' && body && <p className="text-sm">Bank and cash today: <b>{inr(body.openingPaise)}</b> · Lowest point ahead: <b className={body.lowestPaise < 0 ? 'text-danger' : ''}>{inr(body.lowestPaise)}</b></p>}
-      {!rows && !error && <p className="text-faint">Loading…</p>}
-      {rows && !rows.length && <p className="text-faint">{tab.empty}</p>}
-      {rows && rows.length > 0 && <div className="overflow-x-auto rounded-lg bg-surface ring-1 ring-line"><table className="w-full text-sm">
+      {!rows && !error && <Loading />}
+      {rows && !rows.length && <Empty>{tab.empty}</Empty>}
+      {rows && rows.length > 0 && <div className={`${card} overflow-x-auto`}><table className="w-full text-sm">
         <thead><tr className="border-b text-left text-faint">{tab.cols.map(([h]) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={r.id ?? i} className="border-b border-line">{tab.cols.map(([h, cell]) => <td key={h} className="px-3 py-2 align-top">{cell(r)}</td>)}</tr>)}</tbody></table></div>}
       {tab.key === 'cash' && body && <ul className="list-disc pl-5 text-xs text-faint">{body.assumptions.map((a: string) => <li key={a}>{a}</li>)}</ul>}

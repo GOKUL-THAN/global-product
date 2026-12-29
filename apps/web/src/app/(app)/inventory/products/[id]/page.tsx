@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { api, post, upload } from '@/lib/api';
-import { btn, btn2, errMsg, FormModal, inputCls, inr, UploadModal, useList } from '@/components/ui';
+import { btn, btn2, errMsg, FormModal, inputCls, inr, UploadModal, useList, card, ErrorNote, Loading } from '@/components/ui';
 import { Barcode } from '@/components/barcode';
 import { downloadFile } from '@/lib/download';
 import { useMe } from '@/lib/me';
@@ -16,30 +16,30 @@ export default function ProductPage() {
   const p = useList<any>(() => api(`/inventory/products/${id}`), [id]); const d = useList<any>(() => api(`/inventory/products/${id}/details`), [id]);
   const all = useList<any>(() => api('/inventory/products?pageSize=100'), []); const whs = useList<any>(() => api('/inventory/warehouses'), []); const bins = useList<any>(() => api('/inventory/bins'), []);
   const [modal, setModal] = useState<'variants' | 'component' | 'assemble' | 'unit' | 'bin' | 'image' | null>(null); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
-  if (p.error || d.error) return <p role="alert" className="text-danger">{p.error || d.error}</p>;
-  if (!p.data || !d.data) return <p className="text-faint">Loading…</p>;
+  if (p.error || d.error) return <ErrorNote>{p.error || d.error}</ErrorNote>;
+  if (!p.data || !d.data) return <Loading />;
   const product = p.data, info = d.data;
   const warehouses = (whs.data?.items ?? whs.data ?? []).map((w: any) => ({ value: w.id, label: w.name }));
   const run = async (fn: () => Promise<unknown>, done = 'Saved') => { setErr(''); setMsg(''); try { await fn(); setMsg(done); d.reload(); p.reload(); } catch (e) { setErr(errMsg(e)); } };
   const components = info.components.map((c: any) => ({ productId: c.productId, qty: c.qty }));
-  const box = 'rounded-lg bg-surface p-4 ring-1 ring-line';
+  const box = `${card} p-4`;
   return (
     <div className="space-y-4">
       <Link href="/inventory/products" className="text-sm text-accent-text">← Products</Link>
       <h1 className="text-2xl font-semibold">{product.name} <span className="text-base font-normal text-faint">{product.sku}</span></h1>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}{msg && <p role="status" className="text-sm text-success">{msg}</p>}
-      <div className="grid gap-4 md:grid-cols-2">
+      <ErrorNote>{err}</ErrorNote>{msg && <p role="status" className="text-sm text-success">{msg}</p>}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <section className={box}><h2 className="mb-2 font-medium">Barcode label</h2><Barcode value={product.barcode || product.sku} /><div><button className={btn2} onClick={() => window.print()}>Print</button></div></section>
         <section className={box}><h2 className="mb-2 font-medium">Stock costing</h2>
           <select aria-label="Costing method" className={inputCls + ' max-w-xs'} disabled={!isAdmin} value={info.costingMethod} onChange={(e) => run(() => put(`/inventory/products/${id}/costing`, { method: e.target.value }))}><option value="AVERAGE">Weighted average</option><option value="FIFO">First in, first out</option><option value="LIFO">Last in, first out</option></select>
           <p className="mt-1 text-xs text-faint">Can be changed only while there is no stock.</p>
-          <h2 className="mb-1 mt-3 font-medium">Image</h2><div className="space-x-2">{info.hasImage && <button className={btn2} onClick={() => run(() => downloadFile(`/inventory/products/${id}/image`, `${product.sku}-image`), 'Downloaded')}>Download image</button>}{canWrite && <button className={btn2} onClick={() => setModal('image')}>Upload image</button>}</div></section>
+          <h2 className="mb-1 mt-3 font-medium">Image</h2><div className="flex flex-wrap gap-2">{info.hasImage && <button className={btn2} onClick={() => run(() => downloadFile(`/inventory/products/${id}/image`, `${product.sku}-image`), 'Downloaded')}>Download image</button>}{canWrite && <button className={btn2} onClick={() => setModal('image')}>Upload image</button>}</div></section>
         <section className={box}><h2 className="mb-2 font-medium">Variants</h2>
           <ul className="text-sm">{info.variants.map((v: any) => <li key={v.id}><Link className="text-accent-text" href={`/inventory/products/${v.id}`}>{v.sku}</Link> {v.variantLabel}</li>)}{!info.variants.length && <li className="text-faint">None.</li>}</ul>
           {canWrite && <button className={btn2 + ' mt-2'} onClick={() => setModal('variants')}>Add variants</button>}</section>
         <section className={box}><h2 className="mb-2 font-medium">Kit components</h2>
-          <ul className="text-sm">{info.components.map((c: any) => <li key={c.productId} className="flex justify-between"><span>{c.qty} × {c.name ?? c.productId}</span>{canWrite && <button className="text-danger" onClick={() => run(() => put(`/inventory/products/${id}/kit`, { components: components.filter((x: any) => x.productId !== c.productId) }))}>Remove</button>}</li>)}{!info.components.length && <li className="text-faint">Not a kit.</li>}</ul>
-          {canWrite && <div className="mt-2 space-x-2"><button className={btn2} onClick={() => setModal('component')}>Add component</button>{!!info.components.length && <button className={btn} onClick={() => setModal('assemble')}>Assemble</button>}</div>}</section>
+          <ul className="text-sm">{info.components.map((c: any) => <li key={c.productId} className="flex justify-between gap-2"><span>{c.qty} × {c.name ?? c.productId}</span>{canWrite && <button className="text-danger" onClick={() => run(() => put(`/inventory/products/${id}/kit`, { components: components.filter((x: any) => x.productId !== c.productId) }))}>Remove</button>}</li>)}{!info.components.length && <li className="text-faint">Not a kit.</li>}</ul>
+          {canWrite && <div className="mt-2 flex flex-wrap gap-2"><button className={btn2} onClick={() => setModal('component')}>Add component</button>{!!info.components.length && <button className={btn} onClick={() => setModal('assemble')}>Assemble</button>}</div>}</section>
         <section className={box}><h2 className="mb-2 font-medium">Other units</h2>
           <ul className="text-sm">{info.uoms.map((u: any) => <li key={u.id}>1 {u.name} = {u.factor} {product.unit}</li>)}{!info.uoms.length && <li className="text-faint">Only {product.unit}.</li>}</ul>
           {canWrite && <button className={btn2 + ' mt-2'} onClick={() => setModal('unit')}>Add unit</button>}</section>

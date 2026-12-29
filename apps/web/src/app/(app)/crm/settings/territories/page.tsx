@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, DataTable, errMsg, FormModal, useList } from '@/components/ui';
+import { btn, DataTable, errMsg, FormModal, useList, card, ErrorNote } from '@/components/ui';
 import { GST_STATES } from '@/lib/gst-states';
 import { useMe } from '@/lib/me';
 
@@ -13,10 +13,10 @@ export default function Territories() {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Access and territories</h1>
-      {(err || s.error) && <p role="alert" className="text-sm text-danger">{err || s.error}</p>}
-      {s.data && <label className="flex items-center gap-2 rounded-lg bg-surface p-4 text-sm ring-1 ring-line"><input type="checkbox" disabled={!admin} checked={s.data.privateRecords} onChange={(e) => run(() => api('/crm/settings', { method: 'PUT', body: JSON.stringify({ privateRecords: e.target.checked }) }))} />
+      <ErrorNote>{err || s.error}</ErrorNote>
+      {s.data && <label className={`${card} flex items-center gap-2 p-4 text-sm`}><input type="checkbox" disabled={!admin} checked={s.data.privateRecords} onChange={(e) => run(() => api('/crm/settings', { method: 'PUT', body: JSON.stringify({ privateRecords: e.target.checked }) }))} />
         People see only the leads, contacts, accounts, deals and activities they own (CRM administrators see all)</label>}
-      <div className="flex items-center justify-between"><h2 className="font-medium">Territories</h2>{admin && <button className={btn} onClick={() => setAdding(true)}>New territory</button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Territories</h2>{admin && <button className={btn} onClick={() => setAdding(true)}>New territory</button>}</div>
       <p className="text-sm text-muted">A new lead with no owner named goes to the owner of the territory that covers its state.</p>
       <DataTable rows={s.data?.territories ?? null} loading empty="No territories yet" columns={[
         { header: 'Name', cell: (t: any) => t.name }, { header: 'States', cell: (t: any) => t.stateCodes.map(name).join(', ') }, { header: 'Owner', cell: (t: any) => s.data.members.find((m: any) => m.id === t.ownerId)?.name ?? '—' },

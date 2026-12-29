@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, useList, ErrorNote, Loading, Badge } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function SignRequest() {
@@ -11,8 +11,8 @@ export default function SignRequest() {
   const me = useMe(); const canWrite = me.permissions.includes('sign.write');
   const { data: req, error, reload } = useList<any>(() => api(`/sign/requests/${id}`), [id]);
   const [msg, setMsg] = useState('');
-  if (error) return <p role="alert" className="text-danger">{error}</p>;
-  if (!req) return <p className="text-faint">Loading…</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!req) return <Loading />;
   const act = async (fn: () => Promise<unknown>, ok: string) => { setMsg(''); try { await fn(); setMsg(ok); reload(); } catch (e) { setMsg(errMsg(e)); } };
   const certificate = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(req, null, 2)], { type: 'application/json' }));
@@ -22,8 +22,8 @@ export default function SignRequest() {
     <div className="space-y-4">
       <Link href={`/sign/documents/${req.documentId}`} className="text-sm text-accent-text">← {req.document.title}</Link>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">{req.title} <span className="rounded bg-subtle px-2 py-0.5 align-middle text-xs">{req.status}</span></h1>
-        <div className="flex gap-2">
+        <h1 className="text-2xl font-semibold">{req.title} <span className="align-middle"><Badge>{req.status}</Badge></span></h1>
+        <div className="flex flex-wrap gap-2">
           {canWrite && req.status === 'SENT' && <button className={btn} onClick={() => act(() => post(`/sign/requests/${id}/remind`), 'A new link was emailed')}>Send reminder</button>}
           <button className={btn2} onClick={() => act(async () => reload(), 'Refreshed')}>Refresh</button>
           <button className={btn2} onClick={certificate}>Download record</button>

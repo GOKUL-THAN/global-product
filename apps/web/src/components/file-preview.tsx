@@ -24,9 +24,9 @@ export function FilePreview({ path, mimeType, name }: { path: string; mimeType: 
   return (
     <section className="space-y-2"><h3 className="text-sm font-semibold">Preview</h3>
       {err ? <p className="text-sm text-faint">{err}</p>
-        : kind === 'text' ? <pre className="max-h-96 overflow-auto rounded-lg bg-surface p-3 text-xs ring-1 ring-line">{text}</pre>
+        : kind === 'text' ? <pre tabIndex={0} aria-label={name} className="max-h-96 overflow-auto rounded-lg bg-surface p-3 text-xs ring-1 ring-line">{text}</pre>
         : !url ? <p className="text-sm text-faint">Loading…</p>
-        : kind === 'image' ? <img src={url} alt={name} className="max-h-96 rounded-lg ring-1 ring-line" />
+        : kind === 'image' ? <img src={url} alt={name} className="max-h-96 max-w-full rounded-lg ring-1 ring-line" />
         : <iframe src={url} title={name} className="h-[32rem] w-full rounded-lg ring-1 ring-line" />}
     </section>
   );

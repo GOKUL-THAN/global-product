@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, DataTable, errMsg, FormModal, useList } from '@/components/ui';
+import { btn, DataTable, errMsg, FormModal, useList, ErrorNote, inputCls } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function Activities() {
@@ -10,9 +10,9 @@ export default function Activities() {
   const { data, error, reload } = useList(() => api(`/crm/activities?state=${state}`), [state]);
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Activities & tasks</h1>{canWrite && <button className={btn} onClick={() => setCreating(true)}>New activity</button>}</div>
-      <select aria-label="State" value={state} onChange={(e) => setState(e.target.value)} className="rounded-md border px-2 py-1.5 text-sm"><option value="open">Open</option><option value="overdue">Overdue</option><option value="done">Done</option></select>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Activities & tasks</h1>{canWrite && <button className={btn} onClick={() => setCreating(true)}>New activity</button>}</div>
+      <select aria-label="State" value={state} onChange={(e) => setState(e.target.value)} className={inputCls + ' !w-auto'}><option value="open">Open</option><option value="overdue">Overdue</option><option value="done">Done</option></select>
+      <ErrorNote>{msg}</ErrorNote>
       <DataTable rows={data ?? null} error={error} empty="Nothing here"
         columns={[{ header: 'Type', cell: (r: any) => r.type }, { header: 'Subject', cell: (r: any) => r.subject }, { header: 'Due', cell: (r: any) => (r.dueAt ? new Date(r.dueAt).toLocaleString() : '—') },
           { header: 'Related', cell: (r: any) => r.entity ?? '—' },

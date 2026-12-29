@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post, ApiError } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, FormModal, inputCls, Kpi, Modal, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, FormModal, inputCls, Kpi, Modal, useList, Empty, ErrorNote, Loading } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 const rs = (paise: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(paise / 100);
@@ -31,26 +31,26 @@ export default function Reconciliation() {
   const { data: allAccts } = useList<any[]>(() => api('/books/accounts'), []);
   const reload = () => { sum.reload(); list.reload(); };
   async function run(fn: () => Promise<string | void>) { setErr(''); setMsg(''); try { const m = await fn(); if (m) setMsg(m); reload(); } catch (e) { setErr(e instanceof ApiError ? e.message : errMsg(e)); } }
-  if (!accts) return <p className="text-faint">Loading…</p>;
+  if (!accts) return <Loading />;
   const s = sum.data;
   return (
     <div className="space-y-4"><h1 className="text-2xl font-semibold">Bank reconciliation</h1>
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">Account<select aria-label="Account" className={`${inputCls} block`} value={account} onChange={(e) => { setAcct(e.target.value); setPage(1); }}>{accts.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>
-        {can('books.write') && <><button className={btn} onClick={() => setImp(true)}>Import statement</button><label className={btn2 + ' cursor-pointer'}>Import OFX / MT940<input type="file" accept=".ofx,.qfx,.sta,.mt940,.940,.txt" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run(async () => { const content = await f.text(); const r = await post('/books/bank/import-file', { accountId: account, format: /<STMTTRN>/i.test(content) ? 'ofx' : 'mt940', content }); return `Imported ${r.added} line(s)${r.skippedDuplicates ? `; ${r.skippedDuplicates} duplicate(s) skipped` : ''}.`; }); }} /></label><button className={btn2} onClick={() => run(async () => { const r = await post('/books/bank/auto-match', { accountId: account }); return `Auto-matched ${r.matched}; ${r.remaining} left for manual review.`; })}>Auto-match</button></>}
+        {can('books.write') && <><button className={btn} onClick={() => setImp(true)}>Import statement</button><label className={btn2 + ' cursor-pointer focus-within:ring-2 focus-within:ring-accent'}>Import OFX / MT940<input type="file" accept=".ofx,.qfx,.sta,.mt940,.940,.txt" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run(async () => { const content = await f.text(); const r = await post('/books/bank/import-file', { accountId: account, format: /<STMTTRN>/i.test(content) ? 'ofx' : 'mt940', content }); return `Imported ${r.added} line(s)${r.skippedDuplicates ? `; ${r.skippedDuplicates} duplicate(s) skipped` : ''}.`; }); }} /></label><button className={btn2} onClick={() => run(async () => { const r = await post('/books/bank/auto-match', { accountId: account }); return `Auto-matched ${r.matched}; ${r.remaining} left for manual review.`; })}>Auto-match</button></>}
       </div>
-      {err && <p role="alert" className="text-danger">{err}</p>}{msg && <p role="status" className="text-success">{msg}</p>}
-      {sum.error && <p role="alert" className="text-danger">{sum.error}</p>}
+      <ErrorNote>{err}</ErrorNote>{msg && <p role="status" className="text-success">{msg}</p>}
+      <ErrorNote>{sum.error}</ErrorNote>
       {s && <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Kpi label="Book balance" value={rs(s.bookBalancePaise)} /><Kpi label="Cleared by bank" value={rs(s.clearedBalancePaise)} />
         <Kpi label={`In books, not on statement (${s.unclearedLedger.count})`} value={rs(s.unclearedLedger.netPaise)} /><Kpi label={`On statement, not in books (${s.statement.unmatchedCount})`} value={rs(s.statement.unmatchedNetPaise)} />
       </section>}
       {s && <p data-testid="recon-state" className={`text-sm ${s.reconciled ? 'text-success' : 'text-warn'}`}>{s.statement.matchedCount + s.statement.unmatchedCount === 0 ? 'No statement imported yet.' : s.reconciled ? 'Every statement line is matched to the ledger.' : `${s.statement.unmatchedCount} statement line(s) still need matching.`}</p>}
-      <div className="flex gap-2 text-sm">{['unmatched', 'matched'].map((f) => <button key={f} className={filter === f ? btn : btn2} onClick={() => { setFilter(f); setPage(1); }}>{f === 'unmatched' ? 'Unmatched' : 'Matched'}</button>)}</div>
+      <div className="flex flex-wrap gap-2 text-sm">{['unmatched', 'matched'].map((f) => <button key={f} aria-pressed={filter === f} className={filter === f ? btn : btn2} onClick={() => { setFilter(f); setPage(1); }}>{f === 'unmatched' ? 'Unmatched' : 'Matched'}</button>)}</div>
       <DataTable rows={list.data?.items ?? null} error={list.error} total={list.data?.total} page={page} pageSize={15} onPage={setPage} empty={filter === 'unmatched' ? 'Nothing left to match.' : 'No matched lines yet.'}
         columns={[{ header: 'Date', cell: (l: any) => l.date }, { header: 'Description', cell: (l: any) => <span>{l.description}{l.reference && <span className="text-faint"> · {l.reference}</span>}</span> }, { header: 'Amount', cell: (l: any) => <span className={l.amountPaise < 0 ? 'text-danger' : ''}>{rs(l.amountPaise)}</span> },
           { header: '', cell: (l: any) => can('books.write') && (l.matched ? <button className={btn2} onClick={() => run(async () => { await post(`/books/bank/lines/${l.id}/unmatch`); return 'Unmatched.'; })}>Unmatch {l.description}</button>
-            : <span className="flex gap-2"><button className={btn2} onClick={() => setCand(l)}>Find match for {l.description}</button><button className={btn2} onClick={() => setEntry(l)}>Post entry for {l.description}</button></span>) }]} />
+            : <span className="flex flex-wrap gap-2"><button className={btn2} onClick={() => setCand(l)}>Find match for {l.description}</button><button className={btn2} onClick={() => setEntry(l)}>Post entry for {l.description}</button></span>) }]} />
       {imp && <ImportModal accountId={account} onClose={() => setImp(false)} onDone={(m) => { setImp(false); setMsg(m); reload(); }} />}
       {cand && <Candidates line={cand} onClose={() => setCand(null)} onMatch={(jl) => run(async () => { await post(`/books/bank/lines/${cand.id}/match`, { journalLineId: jl }); setCand(null); return 'Matched.'; })} />}
       {entry && <FormModal title="Post entry for statement line" submitLabel="Post & match" onClose={() => setEntry(null)} initial={{ memo: `Bank: ${entry.description}` }}
@@ -70,8 +70,8 @@ function Candidates({ line, onClose, onMatch }: { line: any; onClose: () => void
   const { data, error } = useList<any[]>(() => api(`/books/bank/lines/${line.id}/candidates`), [line.id]);
   return <Modal title="Find match" onClose={onClose}>
     <p className="mb-2 text-sm text-muted">{line.date} · {line.description} · {rs(line.amountPaise)}</p>
-    {error && <p role="alert" className="text-danger">{error}</p>}{!data && !error && <p className="text-faint">Loading…</p>}
-    {data && !data.length && <p className="text-sm text-faint">No ledger entry with exactly this amount. Use “Post entry” if the bank has charged or paid something you have not booked.</p>}
-    <ul className="space-y-2">{data?.map((c) => <li key={c.journalLineId} className="flex items-center justify-between rounded border p-2 text-sm"><span>{c.entryNumber} · {c.date} · {c.memo} <span className="text-faint">({c.daysApart} day(s) apart)</span></span><button className={btn} onClick={() => onMatch(c.journalLineId)}>Match {c.entryNumber}</button></li>)}</ul>
+    <ErrorNote>{error}</ErrorNote>{!data && !error && <Loading />}
+    {data && !data.length && <Empty>No ledger entry with exactly this amount. Use “Post entry” if the bank has charged or paid something you have not booked.</Empty>}
+    <ul className="space-y-2">{data?.map((c) => <li key={c.journalLineId} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"><span>{c.entryNumber} · {c.date} · {c.memo} <span className="text-faint">({c.daysApart} day(s) apart)</span></span><button className={btn} onClick={() => onMatch(c.journalLineId)}>Match {c.entryNumber}</button></li>)}</ul>
   </Modal>;
 }

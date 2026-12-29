@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api, ApiError, post, session } from '@/lib/api';
+import { btn, btn2, ErrorNote, inputCls } from '@/components/ui';
 
 export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const r = useRouter();
@@ -27,7 +28,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       else setErr(x instanceof Error ? x.message : 'Something went wrong');
     } finally { setBusy(false); }
   }
-  const input = 'w-full rounded-md border border-line-strong px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent';
+  const input = `${inputCls} py-2`;
   return (
     <main className="min-h-screen grid place-items-center p-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl bg-surface p-8 shadow-sm ring-1 ring-line">
@@ -40,11 +41,11 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           {mode === 'register' && <span className="text-xs text-faint">10+ characters with upper, lower case and a digit</span>}</label>
         {mode === 'login' && <p className="text-right text-sm"><Link className="text-accent-text" href="/forgot-password">Forgot password?</Link></p>}
         {mfa && <label className="block text-sm">Authenticator code<input name="mfaCode" inputMode="numeric" maxLength={6} className={input} /></label>}
-        {err && <p role="alert" className="text-sm text-danger">{err}</p>}
-        <button disabled={busy} className="w-full rounded-md bg-accent py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50">{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
+        <ErrorNote>{err}</ErrorNote>
+        <button disabled={busy} className={`${btn} w-full py-2`}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
         {mode === 'login' && <details className="text-sm"><summary className="cursor-pointer text-accent-text">Use single sign-on</summary>
           <label className="mt-2 block">Organization ID<input value={org} onChange={(e) => setOrg(e.target.value)} className={input} /></label>
-          <button type="button" disabled={!org.trim()} className="mt-2 w-full rounded-md border border-line-strong py-2 disabled:opacity-50" onClick={() => { location.href = `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'}/auth/sso/start/${encodeURIComponent(org.trim())}`; }}>Continue with SSO</button></details>}
+          <button type="button" disabled={!org.trim()} className={`${btn2} mt-2 w-full py-2`} onClick={() => { location.href = `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'}/auth/sso/start/${encodeURIComponent(org.trim())}`; }}>Continue with SSO</button></details>}
         <p className="text-center text-sm text-muted">{mode === 'login' ? <>New here? <Link className="text-accent-text" href="/register">Create an organization</Link></> : <>Have an account? <Link className="text-accent-text" href="/login">Sign in</Link></>}</p>
       </form>
     </main>

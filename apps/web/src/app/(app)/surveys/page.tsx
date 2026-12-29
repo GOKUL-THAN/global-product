@@ -16,12 +16,12 @@ export default function Surveys() {
   const { run, note } = useRun(list.reload);
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Surveys</h1><button className={btn} onClick={() => setAdding(true)}>New survey</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Surveys</h1><button className={btn} onClick={() => setAdding(true)}>New survey</button></div>
       {note}
       <DataTable rows={list.data} error={list.error} empty="No surveys yet" columns={[
         { header: 'Title', cell: (r: any) => r.title }, { header: 'Status', cell: (r: any) => r.status }, { header: 'Responses', cell: (r: any) => r.responses },
         { header: 'Link', cell: (r: any) => (r.status === 'OPEN' ? <a className="text-accent-text" href={`/survey/${r.publicToken}`} target="_blank">open</a> : '—') },
-        { header: '', key: 'a', cell: (r: any) => <span className="space-x-2">
+        { header: '', key: 'a', cell: (r: any) => <span className="flex flex-wrap gap-2">
           <button className={btn2} onClick={() => run(() => post(`/surveys/${r.id}/status`, { status: r.status === 'OPEN' ? 'CLOSED' : 'OPEN' }))}>{r.status === 'OPEN' ? 'Close' : 'Open'}</button>
           <button className={btn2} onClick={() => run(async () => setResults(await api(`/surveys/${r.id}/results`)), '')}>Results</button>
           <button className={btn2} onClick={() => confirm(`Delete "${r.title}" and its answers?`) && run(() => api(`/surveys/${r.id}`, { method: 'DELETE' }), 'Deleted')}>Delete</button></span> },

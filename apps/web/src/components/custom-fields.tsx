@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn2, type Column, errMsg, FormModal, useList } from '@/components/ui';
+import { btn2, type Column, errMsg, FormModal, useList, card, ErrorNote } from '@/components/ui';
 import { downloadCsv } from '@/lib/download';
 import { useMe } from '@/lib/me';
 import { customInitial, FIELD_TYPES, newDefinition, splitCustom, toFields, type CustomDef } from '@/lib/crm-meta';
@@ -32,7 +32,7 @@ export function CustomFields({ entity, recordId }: { entity: CustomRecordKind; r
   const me = useMe(); const canAdmin = me.permissions.includes(ADMIN[entity]); const canWrite = me.permissions.includes(WRITE[entity]);
   const { data, error, reload } = useList<{ fields: CustomDef[]; saved: boolean; values: Record<string, unknown> }>(() => api(`/custom-fields/${entity}/records/${recordId}`), [entity, recordId]);
   const [modal, setModal] = useState<'values' | 'field' | null>(null); const [err, setErr] = useState('');
-  if (error) return <p role="alert" className="text-sm text-danger">{error}</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
   if (!data || (!data.fields.length && !canAdmin)) return null;
   const defaults = data.saved ? data.values : Object.fromEntries(data.fields.filter((f) => f.defaultValue != null).map((f) => [f.key, f.defaultValue]));
   const remove = async (f: CustomDef) => {
@@ -41,12 +41,12 @@ export function CustomFields({ entity, recordId }: { entity: CustomRecordKind; r
     try { await api(`/custom-fields/${entity}/${f.id}`, { method: 'DELETE' }); reload(); } catch (e) { setErr(errMsg(e)); }
   };
   return (
-    <section aria-label="Custom fields" className="space-y-2 rounded-lg bg-surface p-4 text-sm ring-1 ring-line">
+    <section aria-label="Custom fields" className={`${card} space-y-2 p-4 text-sm`}>
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Custom fields</h2>
-        <span className="space-x-2">{canWrite && !!data.fields.length && <button className={btn2} onClick={() => setModal('values')}>Edit fields</button>}{canAdmin && <button className={btn2} onClick={() => setModal('field')}>Add field</button>}</span></div>
+        <span className="flex flex-wrap gap-2">{canWrite && !!data.fields.length && <button className={btn2} onClick={() => setModal('values')}>Edit fields</button>}{canAdmin && <button className={btn2} onClick={() => setModal('field')}>Add field</button>}</span></div>
       {!data.fields.length && <p className="text-faint">No custom fields yet. Fields you add appear on every {entity}.</p>}
-      <dl className="grid gap-2 sm:grid-cols-2">{data.fields.map((f) => <div key={f.id}><dt className="text-xs text-faint">{f.label}{canAdmin && <button className="ml-2 text-danger" aria-label={`Delete field ${f.label}`} onClick={() => remove(f)}>✕</button>}</dt><dd>{shown(data.values[f.key])}</dd></div>)}</dl>
-      {err && <p role="alert" className="text-danger">{err}</p>}
+      <dl className="grid gap-2 break-words sm:grid-cols-2">{data.fields.map((f) => <div key={f.id}><dt className="text-xs text-faint">{f.label}{canAdmin && <button className="ml-2 text-danger" aria-label={`Delete field ${f.label}`} onClick={() => remove(f)}>✕</button>}</dt><dd>{shown(data.values[f.key])}</dd></div>)}</dl>
+      <ErrorNote>{err}</ErrorNote>
       {modal === 'values' && <FormModal title="Edit custom fields" onClose={() => setModal(null)} initial={customInitial(defaults)} fields={toFields(data.fields)}
         onSubmit={async (v) => { await api(`/custom-fields/${entity}/records/${recordId}`, { method: 'PUT', body: JSON.stringify({ values: (splitCustom(v, data.fields) as any).custom ?? {} }) }); reload(); }} />}
       {modal === 'field' && <FormModal title="New custom field" onClose={() => setModal(null)} onSubmit={async (v) => { await post(`/custom-fields/${entity}`, newDefinition(v)); reload(); }}

@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, FormModal, inr, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, FormModal, inr, useList, ErrorNote } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 type Dialog = { kind: 'new' } | { kind: 'low' } | { kind: 'reject'; id: string; number: string } | { kind: 'order'; id: string; number: string };
@@ -22,10 +22,10 @@ export default function PurchaseRequests() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">Purchase requests</h1>
-        {canWrite && <div className="flex gap-2"><button className={btn2} onClick={() => setDialog({ kind: 'low' })}>Request low stock</button><button className={btn} onClick={() => setDialog({ kind: 'new' })}>New request</button></div>}
+        {canWrite && <div className="flex flex-wrap gap-2"><button className={btn2} onClick={() => setDialog({ kind: 'low' })}>Request low stock</button><button className={btn} onClick={() => setDialog({ kind: 'new' })}>New request</button></div>}
       </div>
       <p className="text-sm text-muted">A request is approved first, then turned into a draft purchase order.</p>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      <ErrorNote>{msg}</ErrorNote>
       <DataTable rows={data?.items ?? null} error={error} empty="No purchase requests yet"
         columns={[
           { header: 'Number', cell: (r: any) => r.number },

@@ -2,7 +2,7 @@
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn2, errMsg, inr, inputCls } from '@/components/ui';
+import { btn2, errMsg, inr, inputCls, ErrorNote } from '@/components/ui';
 
 const LABEL: Record<string, string> = { RECEIVED: 'Received — waiting for the shop', ACCEPTED: 'Accepted', PARTLY_SHIPPED: 'Partly shipped', SHIPPED: 'Shipped', DECLINED: 'Declined', CANCELLED: 'Cancelled' };
 
@@ -18,7 +18,7 @@ export default function Track() {
         <ul className="text-sm">{o.lines.map((l: any) => <li key={l.title}>{l.quantity} × {l.title}</li>)}</ul>
         <p className="font-medium">{inr(o.totalPaise)} incl. GST{o.shippingPaise > 0 && ` and ${inr(o.shippingPaise)} shipping`}{o.discountPaise > 0 && `, after ${inr(o.discountPaise)} discount`}</p>
         {o.returnStatus && <p className="text-sm">Return {o.returnStatus.toLowerCase()}</p>}
-        {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+        <ErrorNote>{err}</ErrorNote>
         {['SHIPPED', 'PARTLY_SHIPPED'].includes(o.progress) && o.lines.filter((l: any) => !o.reviewed.includes(l.listingId)).map((l: any) => <form key={l.listingId} className="space-y-2" onSubmit={async (e) => { e.preventDefault(); setErr(''); const f = new FormData(e.currentTarget); try { await post(`/public/orders/${token}/reviews`, { listingId: l.listingId, rating: Number(f.get('rating')), comment: String(f.get('comment')) }, false); load(); } catch (x) { setErr(errMsg(x)); } }}>
           <label className="block text-sm">Rate {l.title}<select name="rating" required defaultValue="5" className={inputCls}>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} of 5</option>)}</select></label>
           <label className="block text-sm">Your review of {l.title} (optional)<textarea name="comment" maxLength={1000} rows={2} className={inputCls} /></label><button className={btn2}>Send review</button></form>)}

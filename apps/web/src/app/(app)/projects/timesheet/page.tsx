@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, FormModal, inputCls, useList } from '@/components/ui';
+import { btn, btn2, DataTable, ErrorNote, errMsg, FormModal, useList } from '@/components/ui';
 import { hm, today } from '@/lib/proj';
 import { TimerBar } from '@/components/project-planning';
 
@@ -23,14 +23,14 @@ export default function Timesheet() {
   return (
     <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">My timesheet</h1><button className={btn} onClick={() => setAdding(true)}>Log time</button></div>
       <TimerBar projects={mine} onStopped={reload} />
-      <div className="flex items-center gap-2 text-sm"><button className={btn2} onClick={() => shift(-1)}>← Prev</button><span aria-label="Week range">{from} → {to}</span><button className={btn2} onClick={() => shift(1)}>Next →</button><span className="ml-3 font-medium">Total {hm(data?.totalMinutes ?? 0)}</span></div>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}{msg && <p role="status" className="text-sm text-success">{msg}</p>}
+      <div className="flex flex-wrap items-center gap-2 text-sm"><button className={btn2} onClick={() => shift(-1)}>← Prev</button><span aria-label="Week range">{from} → {to}</span><button className={btn2} onClick={() => shift(1)}>Next →</button><span className="ml-3 font-medium">Total {hm(data?.totalMinutes ?? 0)}</span></div>
+      <ErrorNote>{err}</ErrorNote>{msg && <p role="status" className="text-sm text-success">{msg}</p>}
       <DataTable rows={data?.items ?? null} error={error} empty="No time logged this week"
         columns={[{ header: '', cell: (e: any) => ['OPEN', 'REJECTED'].includes(e.status) ? <input type="checkbox" aria-label={`Select ${e.note ?? e.id}`} checked={sel.includes(e.id)} onChange={(ev) => setSel(ev.target.checked ? [...sel, e.id] : sel.filter((x) => x !== e.id))} /> : null },
           { header: 'Date', cell: (e: any) => e.date.slice(0, 10) }, { header: 'Project', cell: (e: any) => e.project?.name }, { header: 'Time', cell: (e: any) => hm(e.minutes) }, { header: 'Billable', cell: (e: any) => (e.billable ? 'Yes' : 'No') }, { header: 'Note', cell: (e: any) => e.note ?? '' },
           { header: 'Status', cell: (e: any) => <span title={e.rejectReason ?? ''}>{e.status}{e.rejectReason ? ` – ${e.rejectReason}` : ''}</span> },
           { header: '', cell: (e: any) => ['OPEN', 'REJECTED'].includes(e.status) && <span className="space-x-3"><button className="text-accent-text" onClick={() => setEdit(e)}>Edit</button><button className="text-danger" onClick={() => run(() => api(`/projects/time/${e.id}`, { method: 'DELETE' }), 'Entry deleted')}>Delete</button></span> }]} />
-      <div className="flex gap-2"><button className={btn} disabled={!sel.length} onClick={() => run(() => post('/projects/time/submit', { ids: sel }), `Submitted ${sel.length} entr${sel.length === 1 ? 'y' : 'ies'} for approval`)}>Submit selected ({sel.length})</button>
+      <div className="flex flex-wrap gap-2"><button className={btn} disabled={!sel.length} onClick={() => run(() => post('/projects/time/submit', { ids: sel }), `Submitted ${sel.length} entr${sel.length === 1 ? 'y' : 'ies'} for approval`)}>Submit selected ({sel.length})</button>
         <button className={btn2} disabled={!submittable.length} onClick={() => setSel(submittable.map((e: any) => e.id))}>Select all open</button></div>
       {adding && <FormModal title="Log time" onClose={() => setAdding(false)} initial={{ date: today(), billable: 'true' }} fields={fields()} onSubmit={async (v) => { await post('/projects/time', { projectId: v.projectId, date: v.date, minutes: mins(v), billable: v.billable === 'true', note: v.note }); setMsg('Time logged'); reload(); }} />}
       {edit && <FormModal title="Edit time entry" onClose={() => setEdit(null)} initial={{ date: edit.date.slice(0, 10), hours: String(edit.minutes / 60), billable: String(edit.billable), note: edit.note ?? '' }} fields={fields('x')}

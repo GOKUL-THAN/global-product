@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, DataTable, errMsg, FormModal, inr, useList } from '@/components/ui';
+import { btn, DataTable, errMsg, FormModal, inr, useList, ErrorNote } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function Plans() {
@@ -11,8 +11,8 @@ export default function Plans() {
   return (
     <div className="space-y-4">
       <Link href="/billing" className="text-sm text-accent-text">← Subscriptions</Link>
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Plans</h1>{admin && <button className={btn} onClick={() => setAdding(true)}>New plan</button>}</div>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Plans</h1>{admin && <button className={btn} onClick={() => setAdding(true)}>New plan</button>}</div>
+      <ErrorNote>{err}</ErrorNote>
       <DataTable rows={list.data} error={list.error} loading empty="No plans yet" columns={[
         { header: 'Code', cell: (p: any) => p.code }, { header: 'Name', cell: (p: any) => p.name }, { header: 'Price', cell: (p: any) => inr(p.amountPaise) }, { header: 'GST', cell: (p: any) => `${p.gstRate}%` }, { header: 'Every', cell: (p: any) => p.interval.toLowerCase() }, { header: 'Trial', cell: (p: any) => (p.trialDays ? `${p.trialDays} days` : '—') },
         { header: '', cell: (p: any) => admin && <button className="text-accent-text" onClick={() => setRepricing(p)}>Change price</button> },
@@ -34,7 +34,7 @@ function Coupons({ admin }: { admin: boolean }) {
   const list = useList(() => api('/billing/coupons'), []); const [adding, setAdding] = useState(false);
   return (
     <section className="space-y-2">
-      <div className="flex items-center justify-between"><h2 className="font-medium">Coupons</h2>{admin && <button className={btn} onClick={() => setAdding(true)}>New coupon</button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Coupons</h2>{admin && <button className={btn} onClick={() => setAdding(true)}>New coupon</button>}</div>
       <DataTable rows={list.data} error={list.error} loading empty="No coupons" columns={[{ header: 'Code', cell: (c: any) => c.code }, { header: 'Discount', cell: (c: any) => (c.percent ? `${c.percent}%` : inr(c.amountPaise)) }, { header: 'Periods', cell: (c: any) => c.cycles ?? 'every period' }]} />
       {adding && <FormModal title="New coupon" submitLabel="Create" onClose={() => setAdding(false)}
         onSubmit={async (v) => { await post('/billing/coupons', { code: v.code.toUpperCase(), percent: v.percent ? Number(v.percent) : undefined, amountPaise: v.amount ? Math.round(Number(v.amount) * 100) : undefined, cycles: v.cycles ? Number(v.cycles) : undefined }); list.reload(); }}

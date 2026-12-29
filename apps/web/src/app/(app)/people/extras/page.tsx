@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, FormModal, inr, useList, type Field } from '@/components/ui';
+import { StatusBadge } from '@/components/breakdown';
 import { csv, paise, Section, today, useRun, WhenReady } from '@/components/feature';
 import { useMe } from '@/lib/me';
 
@@ -28,8 +29,8 @@ export default function PeopleExtras() {
       {note}
       <Section title="Compensatory off" action={<button className={btn} onClick={() => open('Claim a comp-off', [{ name: 'date', label: 'Day you worked', type: 'date', required: true }, { name: 'halfDays', label: 'How much', type: 'select', required: true, options: [{ value: '1', label: 'Half day' }, { value: '2', label: 'Full day' }] }, { name: 'reason', label: 'Reason', required: true }], (v) => post('/people/comp-offs', { date: v.date, halfDays: Number(v.halfDays), reason: v.reason }), { date: today() })}>Claim</button>}>
         <DataTable rows={comps.data?.items ?? null} error={comps.error} empty="No claims" columns={[
-          { header: 'Person', cell: (r: any) => r.employee }, { header: 'Date', cell: (r: any) => r.date.slice(0, 10) }, { header: 'Days', cell: (r: any) => r.halfDays / 2 }, { header: 'Reason', cell: (r: any) => r.reason }, { header: 'Status', cell: (r: any) => r.status },
-          { header: '', key: 'a', cell: (r: any) => r.status === 'PENDING' && !r.mine && <span className="space-x-2"><button className={btn2} onClick={() => run(() => post(`/people/comp-offs/${r.id}/approve`), 'Approved')}>Approve</button><button className={btn2} onClick={() => run(() => post(`/people/comp-offs/${r.id}/reject`), 'Rejected')}>Reject</button></span> },
+          { header: 'Person', cell: (r: any) => r.employee }, { header: 'Date', cell: (r: any) => r.date.slice(0, 10) }, { header: 'Days', cell: (r: any) => r.halfDays / 2 }, { header: 'Reason', cell: (r: any) => r.reason }, { header: 'Status', cell: (r: any) => <StatusBadge status={r.status} /> },
+          { header: '', key: 'a', cell: (r: any) => r.status === 'PENDING' && !r.mine && <span className="flex flex-wrap gap-2"><button className={btn2} onClick={() => run(() => post(`/people/comp-offs/${r.id}/approve`), 'Approved')}>Approve</button><button className={btn2} onClick={() => run(() => post(`/people/comp-offs/${r.id}/reject`), 'Rejected')}>Reject</button></span> },
         ]} />
       </Section>
 
@@ -37,7 +38,7 @@ export default function PeopleExtras() {
         <DataTable rows={courses.data?.items ?? null} error={courses.error} empty="No courses" columns={[
           { header: 'Course', cell: (r: any) => r.title }, { header: 'Starts', cell: (r: any) => r.startsOn?.slice(0, 10) ?? '' }, { header: 'Enrolled', cell: (r: any) => `${r.taken}${r.seats ? ` / ${r.seats}` : ''}` },
           { header: 'People', cell: (r: any) => <ul>{r.enrolments.map((e: any) => <li key={e.id}>{e.employee} · {e.status}{e.status !== 'COMPLETED' && <button className="ml-2 text-accent-text" onClick={() => run(() => post(`/people/enrolments/${e.id}/complete`), 'Marked complete')}>complete</button>}</li>)}</ul> },
-          { header: '', key: 'a', cell: (r: any) => <span className="space-x-2">
+          { header: '', key: 'a', cell: (r: any) => <span className="flex flex-wrap gap-2">
             {r.mine ? <button className={btn2} onClick={() => run(() => api(`/people/enrolments/${r.mine.id}`, { method: 'DELETE' }), 'Withdrawn')}>Withdraw</button> : <button className={btn2} onClick={() => run(() => post(`/people/courses/${r.id}/enrol`), 'Enrolled')}>Enrol me</button>}
             {isHr && <button className={btn2} onClick={() => open('Enrol someone', [{ name: 'employeeId', label: 'Person', type: 'select', required: true, options: people }], (v) => post(`/people/courses/${r.id}/enrol`, { employeeId: v.employeeId }))}>Enrol…</button>}
           </span> },
@@ -46,7 +47,7 @@ export default function PeopleExtras() {
 
       {isAdmin && <Section title="Leave encashment and other pay extras (paid with the next payroll)" action={<button className={btn2} onClick={() => open('Encash leave', [{ name: 'employeeId', label: 'Person', type: 'select', required: true, options: people }, { name: 'leaveTypeId', label: 'Leave type', type: 'select', required: true, options: leaveTypes }, { name: 'year', label: 'Year', type: 'number', required: true }, { name: 'days', label: 'Days', type: 'number', required: true }, { name: 'amount', label: 'Amount (₹, blank to work it out from salary)', type: 'number' }], (v) => post('/people/leave/encash', { employeeId: v.employeeId, leaveTypeId: v.leaveTypeId, year: Number(v.year), halfDays: Math.round(Number(v.days) * 2), amountPaise: v.amount ? paise(v.amount) : undefined }), { year: String(new Date().getFullYear()) })}>Encash leave</button>}>
         <DataTable rows={extras.data?.items ?? null} error={extras.error} empty="Nothing waiting" columns={[
-          { header: 'Person', cell: (r: any) => r.employee }, { header: 'What', cell: (r: any) => r.label ?? r.kind }, { header: 'Amount', cell: (r: any) => inr(Number(r.amountPaise)) }, { header: 'Status', cell: (r: any) => (r.runId ? 'Paid' : 'Waiting') },
+          { header: 'Person', cell: (r: any) => r.employee }, { header: 'What', cell: (r: any) => r.label ?? r.kind }, { header: 'Amount', cell: (r: any) => inr(Number(r.amountPaise)) }, { header: 'Status', cell: (r: any) => <StatusBadge status={r.runId ? 'Paid' : 'Waiting'} /> },
           { header: '', key: 'a', cell: (r: any) => !r.runId && <button className={btn2} onClick={() => run(() => api(`/people/pay-extras/${r.id}`, { method: 'DELETE' }), 'Removed')}>Remove</button> },
         ]} />
       </Section>}

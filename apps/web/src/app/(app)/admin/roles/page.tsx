@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, inputCls, Modal, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, inputCls, Modal, useList, ErrorNote } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function Roles() {
@@ -10,8 +10,8 @@ export default function Roles() {
   const [creating, setCreating] = useState(false); const [view, setView] = useState<any>(null); const [msg, setMsg] = useState('');
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Roles & permissions</h1>{canManage && <button className={btn} onClick={() => setCreating(true)}>New custom role</button>}</div>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Roles & permissions</h1>{canManage && <button className={btn} onClick={() => setCreating(true)}>New custom role</button>}</div>
+      <ErrorNote>{msg}</ErrorNote>
       <DataTable rows={data ?? null} error={error}
         columns={[{ header: 'Role', cell: (r: any) => r.name }, { header: 'Type', cell: (r: any) => (r.isSystem ? 'System' : 'Custom') }, { header: 'Users', cell: (r: any) => r.users }, { header: 'Permissions', cell: (r: any) => r.permissions.length },
           { header: '', cell: (r: any) => <div className="flex gap-3 text-accent-text"><button onClick={() => setView(r)}>View</button>
@@ -32,7 +32,7 @@ function CreateRole({ mine, onClose, onDone }: { mine: string[]; onClose: () => 
       <p className="mt-2 text-xs text-faint">You can only grant permissions you hold yourself.</p>
       <div className="mt-2 max-h-64 space-y-2 overflow-auto">{Object.entries(groups).map(([g, ps]) => <fieldset key={g} className="text-sm"><legend className="font-medium capitalize">{g}</legend>
         {ps.map((p) => <label key={p} className="mr-3 inline-flex items-center gap-1"><input type="checkbox" checked={sel.has(p)} onChange={() => toggle(p)} />{p.split('.').slice(1).join('.')}</label>)}</fieldset>)}</div>
-      {err && <p role="alert" className="mt-2 text-sm text-danger">{err}</p>}
+      {err && <div className="mt-2"><ErrorNote>{err}</ErrorNote></div>}
       <div className="mt-3 flex justify-end gap-2"><button className={btn2} onClick={onClose}>Cancel</button>
         <button className={btn} disabled={name.trim().length < 2 || !sel.size} onClick={async () => { try { await post('/admin/roles', { name: name.trim(), permissions: [...sel] }); onDone(); onClose(); } catch (e) { setErr(errMsg(e)); } }}>Create</button></div>
     </Modal>

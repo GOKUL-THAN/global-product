@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, DataTable, errMsg, FormModal, useList } from '@/components/ui';
+import { btn, DataTable, errMsg, FormModal, useList, ErrorNote } from '@/components/ui';
 import { FIELD_TYPES, newDefinition, type CustomDef } from '@/lib/crm-meta';
 
 import { useMe } from '@/lib/me';
@@ -11,9 +11,9 @@ export default function CustomFields() {
   const { data, error, reload } = useList(() => api('/crm/custom-fields'), []); const [creating, setCreating] = useState(false); const [msg, setMsg] = useState('');
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">CRM custom fields</h1>{canAdmin && <button className={btn} onClick={() => setCreating(true)}>New field</button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">CRM custom fields</h1>{canAdmin && <button className={btn} onClick={() => setCreating(true)}>New field</button>}</div>
       <p className="text-sm text-muted">Custom fields appear in the create and edit forms and on record pages.</p>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      <ErrorNote>{msg}</ErrorNote>
       <DataTable rows={data ?? null} error={error} empty="No custom fields defined"
         columns={[{ header: 'Applies to', cell: (f: any) => f.entity }, { header: 'Label', cell: (f: any) => f.label }, { header: 'Key', cell: (f: any) => f.key }, { header: 'Type', cell: (f: any) => f.type }, { header: 'Required', cell: (f: any) => (f.required ? 'Yes' : 'No') },
           { header: 'Rules', cell: (f: CustomDef) => [f.options?.join(' / '), f.defaultValue != null && `default: ${String(f.defaultValue)}`, f.showWhen && `shown when ${f.showWhen.key} = ${f.showWhen.equals}`].filter(Boolean).join('; ') || '—' },

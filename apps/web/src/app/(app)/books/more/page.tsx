@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, FormModal, inr, inputCls, useList, type Field } from '@/components/ui';
+import { btn, btn2, DataTable, FormModal, inr, inputCls, useList, type Field, ErrorNote } from '@/components/ui';
 import { paise, Section, today, useRun, WhenReady } from '@/components/feature';
 import { useMe } from '@/lib/me';
 
@@ -39,7 +39,7 @@ export default function BooksMore() {
         <DataTable rows={credits.data?.items ?? null} error={credits.error} empty="No advances or credits" columns={[
           { header: 'Customer', cell: (r: any) => r.customer }, { header: 'Kind', cell: (r: any) => r.kind }, { header: 'Date', cell: (r: any) => r.date.slice(0, 10) },
           { header: 'Amount', cell: (r: any) => inr(Number(r.amountPaise)) }, { header: 'Available', cell: (r: any) => inr(Number(r.availablePaise)) },
-          { header: '', key: 'a', cell: (r: any) => Number(r.availablePaise) > 0 && <span className="space-x-2">
+          { header: '', key: 'a', cell: (r: any) => Number(r.availablePaise) > 0 && <span className="flex flex-wrap gap-2">
             {canWrite && <button className={btn2} onClick={() => open('Apply to an invoice', [{ name: 'invoiceId', label: 'Invoice', type: 'select', required: true, options: (invoices.data?.items ?? []).filter((i: any) => i.customerId === r.partyId && !['DRAFT', 'VOID', 'PAID'].includes(i.status)).map((i: any) => ({ value: i.id, label: `${i.number} ${inr(Number(i.totalPaise))}` })) }, money, date], (v) => post(`/books/credits/${r.id}/apply`, { invoiceId: v.invoiceId, amountPaise: paise(v.amount), date: v.date }), { date: today() })}>Apply</button>}
             {isAdmin && <button className={btn2} onClick={() => open('Refund to customer', [{ name: 'accountId', label: 'Paid from', type: 'select', required: true, options: bankOpts }, money, date, { name: 'reference', label: 'Reference' }], (v) => post(`/books/credits/${r.id}/refund`, { accountId: v.accountId, amountPaise: paise(v.amount), date: v.date, reference: v.reference }), { date: today() })}>Refund</button>}
           </span> },
@@ -60,7 +60,7 @@ export default function BooksMore() {
 
       <label className="block text-sm">Period<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className={inputCls + ' max-w-[12rem]'} /></label>
       <Section title="GSTR-3B working">
-        {gst.error && <p role="alert" className="text-sm text-danger">{gst.error}</p>}
+        <ErrorNote>{gst.error}</ErrorNote>
         {gst.data && <>
           <DataTable rows={boxes.map(([k, label]) => ({ id: k, label, ...gst.data[k] }))} columns={[
             { header: 'Box', cell: (r: any) => r.label }, { header: 'Taxable', cell: (r: any) => inr(r.taxablePaise) }, { header: 'IGST', cell: (r: any) => inr(r.igstPaise) },

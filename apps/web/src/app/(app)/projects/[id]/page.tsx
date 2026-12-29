@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, FormModal, inr, inputCls, Kpi, Modal, useList } from '@/components/ui';
+import { btn, card, DataTable, Empty, ErrorNote, errMsg, FormModal, inr, inputCls, Kpi, Loading, Modal, Tabs, useList } from '@/components/ui';
 import { hm, STATUSES, statusLabel } from '@/lib/proj';
 import { useMe } from '@/lib/me';
 import { PlanTab, TaskLinks } from '@/components/project-planning';
@@ -13,13 +13,13 @@ const TABS = ['Overview', 'Tasks', 'Plan', 'Time', 'Team', 'Billing'] as const;
 export default function ProjectDetail() {
   const { id } = useParams<{ id: string }>(); const [tab, setTab] = useState<(typeof TABS)[number]>('Overview'); const [msg, setMsg] = useState('');
   const { data: p, error, reload } = useList(() => api(`/projects/${id}`), [id]);
-  if (error) return <p role="alert" className="text-danger">{error}</p>;
-  if (!p) return <p className="text-faint">Loading…</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!p) return <Loading />;
   return (
     <div className="space-y-4">
-      <div><Link href="/projects" className="text-sm text-accent-text">← Projects</Link><h1 className="text-2xl font-semibold">{p.name} <span className="text-base font-normal text-faint">{p.code} · {p.status}</span></h1>{p.clientName && <p className="text-sm text-muted">Client: {p.clientName}</p>}</div>
-      <div role="tablist" className="flex gap-1 border-b">{TABS.filter((t) => t !== 'Billing' || p.canManage).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`px-3 py-2 text-sm ${tab === t ? 'border-b-2 border-accent font-medium text-accent-text' : 'text-muted'}`}>{t}</button>)}</div>
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      <div><Link href="/projects" className="text-sm text-accent-text">← Projects</Link><h1 className="break-words text-2xl font-semibold">{p.name} <span className="text-base font-normal text-faint">{p.code} · {p.status}</span></h1>{p.clientName && <p className="text-sm text-muted">Client: {p.clientName}</p>}</div>
+      <Tabs label="Project sections" value={tab} onChange={setTab} tabs={TABS.filter((t) => t !== 'Billing' || p.canManage).map((t) => ({ key: t, label: t }))} />
+      <ErrorNote>{msg}</ErrorNote>
       {tab === 'Overview' && <Overview p={p} reload={reload} setMsg={setMsg} />}
       {tab === 'Tasks' && <Tasks p={p} />}
       {tab === 'Plan' && <PlanTab p={p} />}
@@ -33,14 +33,14 @@ export default function ProjectDetail() {
 function Overview({ p, reload, setMsg }: { p: any; reload: () => void; setMsg: (s: string) => void }) {
   const { data: s } = useList(() => api(`/projects/${p.id}/summary`), [p.id, p.status]);
   async function setStatus(status: string) { setMsg(''); try { await api(`/projects/${p.id}`, { method: 'PATCH', body: JSON.stringify({ status }) }); reload(); } catch (e) { setMsg(errMsg(e)); } }
-  if (!s) return <p className="text-faint">Loading…</p>;
+  if (!s) return <Loading />;
   return (
     <div className="space-y-4">
       <section className="grid grid-cols-2 gap-4 md:grid-cols-4"><Kpi label="Hours logged" value={hm(s.loggedMinutes)} /><Kpi label={s.budgetUsedPct === null ? 'Budget (none set)' : `Budget used${s.overBudget ? ' — OVER' : ''}`} value={s.budgetUsedPct === null ? '—' : `${s.budgetUsedPct}%`} />
         <Kpi label="Approved, not yet invoiced" value={inr(s.unbilledAmountPaise)} /><Kpi label="Invoiced" value={inr(s.invoicedAmountPaise)} /><Kpi label={`Approved expenses (${s.expenseClaims})`} value={inr(s.expensesPaise)} /></section>
       <section className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-lg bg-surface p-4 ring-1 ring-line"><h2 className="mb-2 font-medium">Tasks</h2><ul className="text-sm">{STATUSES.map((st) => <li key={st} className="flex justify-between"><span>{statusLabel[st]}</span><span>{s.tasks[st]}</span></li>)}</ul></div>
-        <div className="rounded-lg bg-surface p-4 ring-1 ring-line"><h2 className="mb-2 font-medium">Time by person</h2>{!s.people.length ? <p className="text-sm text-faint">No time logged yet.</p> : <ul className="text-sm">{s.people.map((x: any) => <li key={x.userId} className="flex justify-between"><span>{x.name}</span><span>{hm(x.minutes)}</span></li>)}</ul>}</div></section>
+        <div className={`${card} p-4`}><h2 className="mb-2 font-medium">Tasks</h2><ul className="text-sm">{STATUSES.map((st) => <li key={st} className="flex justify-between"><span>{statusLabel[st]}</span><span>{s.tasks[st]}</span></li>)}</ul></div>
+        <div className={`${card} p-4`}><h2 className="mb-2 font-medium">Time by person</h2>{!s.people.length ? <Empty>No time logged yet.</Empty> : <ul className="text-sm">{s.people.map((x: any) => <li key={x.userId} className="flex justify-between"><span>{x.name}</span><span>{hm(x.minutes)}</span></li>)}</ul>}</div></section>
       {p.canManage && <label className="block max-w-xs text-sm">Project status<select aria-label="Project status" value={p.status} onChange={(e) => setStatus(e.target.value)} className={inputCls}>{['ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'].map((x) => <option key={x}>{x}</option>)}</select></label>}
       {p.description && <p className="max-w-2xl text-sm text-fg">{p.description}</p>}
     </div>
@@ -53,8 +53,8 @@ function Tasks({ p }: { p: any }) {
   const members = p.members.map((m: any) => ({ value: m.userId, label: m.fullName }));
   async function move(t: any, status: string) { setErr(''); try { await api(`/projects/tasks/${t.id}`, { method: 'PATCH', body: JSON.stringify({ status }) }); reload(); } catch (e) { setErr(errMsg(e)); } }
   return (
-    <div className="space-y-3"><div className="flex justify-between"><h2 className="font-medium">Task board</h2>{p.canManage && <button className={btn} onClick={() => setCreating(true)}>New task</button>}</div>
-      {(error || err) && <p role="alert" className="text-sm text-danger">{error || err}</p>}
+    <div className="space-y-3"><div className="flex flex-wrap justify-between gap-2"><h2 className="font-medium">Task board</h2>{p.canManage && <button className={btn} onClick={() => setCreating(true)}>New task</button>}</div>
+      <ErrorNote>{error || err}</ErrorNote>
       <div className="grid gap-3 md:grid-cols-4">{STATUSES.map((st) => <div key={st} className="rounded-lg bg-subtle p-2" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const t = data?.items.find((x: any) => x.id === e.dataTransfer.getData('text/task')); if (t && t.status !== st) move(t, st); }}><h3 className="mb-2 text-xs font-semibold uppercase text-faint">{statusLabel[st]} ({(data?.items ?? []).filter((t: any) => t.status === st).length})</h3>
         <div className="space-y-2">{(data?.items ?? []).filter((t: any) => t.status === st).map((t: any) => (
           <article key={t.id} draggable={p.canManage || t.assigneeId === me.user.id} onDragStart={(e) => e.dataTransfer.setData('text/task', t.id)} className="rounded-md bg-surface p-2 text-sm shadow-sm"><button className="text-left font-medium text-accent-text" onClick={() => setOpen(t.id)}>#{t.number} {t.title}</button>
@@ -71,13 +71,13 @@ function TaskModal({ id, projectId, canManage, onClose }: { id: string; projectI
   const { data: t, reload } = useList(() => api(`/projects/tasks/${id}`), [id]); const [text, setText] = useState(''); const [err, setErr] = useState('');
   return (
     <Modal title={t ? `#${t.number} ${t.title}` : 'Task'} onClose={onClose}>
-      {!t ? <p>Loading…</p> : <div className="space-y-3 text-sm"><p className="text-muted">{t.project.code} · {statusLabel[t.status]} · {t.priority}{t.repeatEvery ? ` · repeats ${t.repeatEvery.toLowerCase()}` : ''}</p>{t.description && <p>{t.description}</p>}
+      {!t ? <Loading /> : <div className="space-y-3 text-sm"><p className="text-muted">{t.project.code} · {statusLabel[t.status]} · {t.priority}{t.repeatEvery ? ` · repeats ${t.repeatEvery.toLowerCase()}` : ''}</p>{t.description && <p>{t.description}</p>}
         <TaskLinks task={t} projectId={projectId} canManage={canManage} reload={reload} />
         <TaskFiles taskId={id} />
         <ul className="space-y-1">{t.comments.map((c: any) => <li key={c.id}><b>{c.author}</b>: {c.body}</li>)}{!t.comments.length && <li className="text-faint">No comments yet.</li>}</ul>
         <div className="flex gap-1"><input aria-label="Comment" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a comment" className={inputCls} />
           <button className={btn} disabled={!text.trim()} onClick={async () => { setErr(''); try { await post(`/projects/tasks/${id}/comments`, { body: text }); setText(''); reload(); } catch (e) { setErr(errMsg(e)); } }}>Post</button></div>
-        {err && <p role="alert" className="text-danger">{err}</p>}</div>}
+        <ErrorNote>{err}</ErrorNote></div>}
     </Modal>
   );
 }
@@ -97,8 +97,8 @@ function Team({ p, reload }: { p: any; reload: () => void }) {
   const run = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); reload(); } catch (e) { setErr(errMsg(e)); } };
   const free = (people.data ?? []).filter((x: any) => !p.members.some((m: any) => m.userId === x.id));
   return (
-    <div className="space-y-3"><div className="flex justify-between"><h2 className="font-medium">Team</h2>{p.canManage && <button className={btn} onClick={() => setAdding(true)}>Add member</button>}</div>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+    <div className="space-y-3"><div className="flex flex-wrap justify-between gap-2"><h2 className="font-medium">Team</h2>{p.canManage && <button className={btn} onClick={() => setAdding(true)}>Add member</button>}</div>
+      <ErrorNote>{err}</ErrorNote>
       <DataTable rows={p.members} columns={[{ header: 'Name', cell: (m: any) => m.fullName }, { header: 'Role', cell: (m: any) => m.role }, { header: 'Rate', cell: (m: any) => (m.ratePaise === null ? `project default (${inr(Number(p.defaultRatePaise))}/h)` : `${inr(Number(m.ratePaise))}/h`) },
         ...(p.canManage ? [{ header: 'Cost', cell: (m: any) => <button className="text-accent-text" onClick={() => { const v = prompt(`Cost per hour for ${m.fullName} (₹)`, m.costPaise ? String(Number(m.costPaise) / 100) : ''); if (v !== null && v.trim() !== '' && Number(v) >= 0) run(() => api(`/projects/${p.id}/members/${m.userId}`, { method: 'PATCH', body: JSON.stringify({ costPaise: Math.round(Number(v) * 100) }) })); }}>{m.costPaise == null ? 'Set' : `${inr(Number(m.costPaise))}/h`}</button> }] : []),
         { header: '', cell: (m: any) => p.canManage && <span className="space-x-3"><button className="text-accent-text" onClick={() => run(() => api(`/projects/${p.id}/members/${m.userId}`, { method: 'PATCH', body: JSON.stringify({ role: m.role === 'MANAGER' ? 'MEMBER' : 'MANAGER' }) }))}>Make {m.role === 'MANAGER' ? 'member' : 'manager'}</button><button className="text-danger" onClick={() => run(() => api(`/projects/${p.id}/members/${m.userId}`, { method: 'DELETE' }))}>Remove</button></span> }]} />
@@ -110,13 +110,13 @@ function Team({ p, reload }: { p: any; reload: () => void }) {
 
 function Billing({ p }: { p: any }) {
   const { data: b, error, reload } = useList(() => api(`/projects/${p.id}/billing`), [p.id]); const [err, setErr] = useState(''); const [msg, setMsg] = useState('');
-  if (error) return <p role="alert" className="text-danger">{error}</p>;
-  if (!b) return <p className="text-faint">Loading…</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!b) return <Loading />;
   return (
-    <div className="space-y-3"><div className="rounded-lg bg-surface p-4 ring-1 ring-line"><p className="text-sm">Ready to invoice: <b>{hm(b.readyMinutes)}</b> in {b.readyEntries} approved billable entr{b.readyEntries === 1 ? 'y' : 'ies'} = <b>{inr(b.readyAmountPaise)}</b> (before GST)</p>
+    <div className="space-y-3"><div className={`${card} p-4`}><p className="text-sm">Ready to invoice: <b>{hm(b.readyMinutes)}</b> in {b.readyEntries} approved billable entr{b.readyEntries === 1 ? 'y' : 'ies'} = <b>{inr(b.readyAmountPaise)}</b> (before GST)</p>
       <p className="text-xs text-faint">Billing locks these entries and creates a draft invoice in Books for {b.clientName ?? 'the client'}.</p>
       <button className={btn + ' mt-2'} disabled={!b.readyEntries} onClick={async () => { setErr(''); setMsg(''); try { const r = await post(`/projects/${p.id}/bill`); setMsg(`Created ${r.number}. A draft invoice will appear in Books shortly.`); reload(); } catch (e) { setErr(errMsg(e)); } }}>Bill approved time</button></div>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}{msg && <p role="status" className="text-sm text-success">{msg}</p>}
+      <ErrorNote>{err}</ErrorNote>{msg && <p role="status" className="text-sm text-success">{msg}</p>}
       <DataTable rows={b.batches} empty="Nothing billed yet" columns={[{ header: 'Batch', cell: (x: any) => x.number }, { header: 'Date', cell: (x: any) => x.createdAt.slice(0, 10) }, { header: 'Time', cell: (x: any) => hm(x.totalMinutes) }, { header: 'Amount', cell: (x: any) => inr(x.amountPaise) },
         { header: 'Books invoice', cell: (x: any) => (x.invoice ? <Link className="text-accent-text" href={`/books/invoices/${x.invoice.id}`}>{x.invoice.number ?? 'draft'} ({x.invoice.status})</Link> : 'pending / not created') }]} /></div>
   );

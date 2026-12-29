@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, FormModal, inputCls, inr, useList } from '@/components/ui';
+import { btn, btn2, DataTable, FormModal, inputCls, inr, useList, Badge } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 type Op = 'receive' | 'issue' | 'transfer' | 'adjust';
@@ -23,14 +23,14 @@ export default function Stock() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Stock</h1>
-        {canWrite && <div className="flex gap-2"><button className={btn} onClick={() => setOp('receive')}>Receive stock</button><button className={btn2} onClick={() => setOp('issue')}>Issue stock</button><button className={btn2} onClick={() => setOp('transfer')}>Transfer</button>{canAdmin && <button className={btn2} onClick={() => setOp('adjust')}>Adjust</button>}</div>}</div>
+        {canWrite && <div className="flex flex-wrap gap-2"><button className={btn} onClick={() => setOp('receive')}>Receive stock</button><button className={btn2} onClick={() => setOp('issue')}>Issue stock</button><button className={btn2} onClick={() => setOp('transfer')}>Transfer</button>{canAdmin && <button className={btn2} onClick={() => setOp('adjust')}>Adjust</button>}</div>}</div>
       <div className="flex flex-wrap items-center gap-3"><input aria-label="Search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className={inputCls + ' max-w-xs'} />
         <select aria-label="Warehouse filter" value={wh} onChange={(e) => setWh(e.target.value)} className={inputCls + ' max-w-[14rem]'}><option value="">All warehouses</option>{wOpts.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
         <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} /> Low stock only</label></div>
       {done && <p role="status" className="text-sm text-success">{done}</p>}
       <DataTable rows={data?.rows ?? null} error={error} empty="No products yet"
         columns={[{ header: 'SKU', cell: (r: any) => r.sku }, { header: 'Name', cell: (r: any) => r.name }, { header: 'Category', cell: (r: any) => r.category ?? '—' }, { header: 'On hand', cell: (r: any) => `${r.onHand} ${r.unit}` },
-          { header: 'Value', cell: (r: any) => inr(r.valuePaise) }, { header: 'Status', cell: (r: any) => (r.low ? <span className="rounded bg-warn-soft px-2 text-warn">Low</span> : 'OK') }]} />
+          { header: 'Value', cell: (r: any) => inr(r.valuePaise) }, { header: 'Status', cell: (r: any) => (r.low ? <Badge tone="warn">Low</Badge> : 'OK') }]} />
       {op === 'receive' && <FormModal title="Receive stock" submitLabel="Receive" onClose={() => setOp(null)} onSubmit={async (v) => { await post('/inventory/receipts', { warehouseId: v.warehouseId, note: v.note, lines: [{ ...line(v), unitCostPaise: v.cost ? Math.round(Number(v.cost) * 100) : undefined }] }); finish('Stock received.'); }}
         fields={[W(), P, { name: 'qty', label: 'Quantity', type: 'number', required: true }, { name: 'cost', label: 'Unit cost (₹, defaults to product cost)', type: 'number' }, ...track, { name: 'note', label: 'Note' }]} />}
       {op === 'issue' && <FormModal title="Issue stock" submitLabel="Issue" onClose={() => setOp(null)} onSubmit={async (v) => { await post('/inventory/issues', { warehouseId: v.warehouseId, note: v.note, lines: [line(v)] }); finish('Stock issued.'); }}

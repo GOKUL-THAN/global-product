@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { downloadCsv } from '@/lib/download';
-import { inr, inputCls, useList } from '@/components/ui';
+import { inr, inputCls, useList, ErrorNote, card } from '@/components/ui';
 
 const REPORTS = [['trial-balance', 'Trial balance'], ['profit-loss', 'Profit & loss'], ['balance-sheet', 'Balance sheet'], ['cash-movements', 'Cash movements'], ['general-ledger', 'General ledger'], ['receivables-aging', 'Receivables aging'], ['payables-aging', 'Payables aging'], ['grni', 'Goods received not billed'], ['gst-summary', 'GST summary']] as const;
 const Row = ({ a, b, bold }: { a: React.ReactNode; b: React.ReactNode; bold?: boolean }) => <tr className={bold ? 'border-t font-semibold' : ''}><td className="py-1">{a}</td><td className="py-1 text-right">{b}</td></tr>;
@@ -19,8 +19,8 @@ export default function Reports() {
         <select aria-label="Report" value={rep} onChange={(e) => setRep(e.target.value)} className={inputCls + ' max-w-[12rem]'}>{REPORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         {!['receivables-aging', 'payables-aging', 'grni'].includes(rep) && <><input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls + ' max-w-[10rem]'} /><input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls + ' max-w-[10rem]'} /></>}
         {rep === 'general-ledger' && <select aria-label="Account" value={acct} onChange={(e) => setAcct(e.target.value)} className={inputCls + ' max-w-[14rem]'}><option value="">Choose account…</option>{(accounts.data ?? []).map((a: any) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}</select>}</div>
-      {error && <p role="alert" className="text-danger">{error}</p>}
-      {d && <div className="max-w-3xl rounded-lg bg-surface p-4 text-sm ring-1 ring-line"><table className="w-full"><tbody>
+      <ErrorNote>{error}</ErrorNote>
+      {d && <div className={`max-w-3xl overflow-x-auto p-4 text-sm ${card}`}><table className="w-full"><tbody>
         {rep === 'trial-balance' && <><tr className="text-left text-faint"><th>Account</th><th className="text-right">Debit</th><th className="text-right">Credit</th></tr>
           {d.rows.map((r: any) => <tr key={r.code}><td className="py-1">{r.code} {r.name}</td><td className="text-right">{r.debitPaise ? inr(r.debitPaise) : ''}</td><td className="text-right">{r.creditPaise ? inr(r.creditPaise) : ''}</td></tr>)}
           <tr className="border-t font-semibold"><td>Total {d.balanced ? '✓' : '✗ UNBALANCED'}</td><td className="text-right">{inr(d.totalDebitPaise)}</td><td className="text-right">{inr(d.totalCreditPaise)}</td></tr></>}

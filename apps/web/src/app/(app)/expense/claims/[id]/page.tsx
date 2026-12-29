@@ -4,7 +4,8 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api, post, upload } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
-import { btn, btn2, DataTable, errMsg, FormModal, inr, Kpi, UploadModal, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, FormModal, inr, Kpi, UploadModal, useList, Badge, ErrorNote, Loading } from '@/components/ui';
+import { StatusBadge } from '@/components/breakdown';
 import { useMe } from '@/lib/me';
 
 const CATEGORIES = ['TRAVEL', 'MEALS', 'LODGING', 'SUPPLIES', 'SOFTWARE', 'MILEAGE', 'OTHER'];
@@ -27,24 +28,24 @@ export default function Claim() {
       setModal('line');
     } catch (e) { setErr(errMsg(e)); } finally { setReading(false); }
   }
-  if (error) return <p role="alert" className="text-danger">{error}</p>;
-  if (!c) return <p className="text-faint">Loading…</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!c) return <Loading />;
   const editable = c.isMine && ['DRAFT', 'REJECTED'].includes(c.status);
   const act = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); reload(); } catch (e) { setErr(errMsg(e)); } };
   const banks = (accounts.data ?? []).filter((a: any) => a.type === 'ASSET' && ['BANK', 'CASH', null].includes(a.systemKey));
   return (
     <div className="space-y-4">
       <Link href="/expense" className="text-sm text-accent-text">← Expense claims</Link>
-      <h1 className="text-2xl font-semibold">{c.code} · {c.title} <span className="text-base font-normal text-faint">{c.status}</span></h1>
+      <h1 className="break-words text-2xl font-semibold">{c.code} · {c.title} <StatusBadge status={c.status} /></h1>
       <section className="grid grid-cols-2 gap-4 md:grid-cols-3"><Kpi label="Total" value={inr(c.totalPaise)} /><Kpi label="Claimant" value={c.claimant} /><Kpi label="Project" value={c.project ? c.project.code : '—'} /></section>
       {c.decisionNote && <p className="rounded bg-subtle p-2 text-sm">Approver note: {c.decisionNote}</p>}
       <DataTable rows={c.lines} empty="No expense lines yet" columns={[
         { header: 'Date', cell: (l: any) => l.date.slice(0, 10) }, { header: 'Category', cell: (l: any) => l.category }, { header: 'Description', cell: (l: any) => l.description }, { header: 'Amount', cell: (l: any) => inr(l.amountPaise) },
-        { header: 'Receipt', cell: (l: any) => <span className="space-x-2">{l.hasReceipt ? <button className="text-accent-text" onClick={() => act(() => downloadFile(`/expense/claims/${id}/lines/${l.id}/receipt`, l.receiptName))}>{l.receiptName}</button> : '—'}{l.duplicateReceipt && <span className="rounded bg-warn-soft px-1 text-xs text-warn">Same receipt file used on another line</span>}{editable && <button className="text-accent-text" onClick={() => setReceiptFor(l.id)}>{l.hasReceipt ? 'Replace' : 'Attach'}</button>}</span> },
+        { header: 'Receipt', cell: (l: any) => <span className="flex flex-wrap gap-2">{l.hasReceipt ? <button className="text-accent-text" onClick={() => act(() => downloadFile(`/expense/claims/${id}/lines/${l.id}/receipt`, l.receiptName))}>{l.receiptName}</button> : '—'}{l.duplicateReceipt && <Badge tone="warn">Same receipt file used on another line</Badge>}{editable && <button className="text-accent-text" onClick={() => setReceiptFor(l.id)}>{l.hasReceipt ? 'Replace' : 'Attach'}</button>}</span> },
         { header: '', cell: (l: any) => editable && <button className="text-danger" onClick={() => act(() => api(`/expense/claims/${id}/lines/${l.id}`, { method: 'DELETE' }))}>Remove</button> },
       ]} />
       {Number(c.advancePaise) > 0 && <p className="text-sm">{inr(Number(c.advancePaise))} was set off against an advance.</p>}
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <ErrorNote>{err}</ErrorNote>
       <div className="flex flex-wrap gap-2">
         {editable && <><button className={btn2} onClick={() => { setScan(null); setModal('line'); }}>Add expense</button>{canScan && <label className={`${btn2} cursor-pointer`}>{reading ? 'Reading…' : 'Fill from receipt (AI)'}<input type="file" accept="application/pdf,image/png,image/jpeg" className="sr-only" disabled={reading} onChange={(e) => { readReceipt(e.target.files?.[0]); e.target.value = ''; }} /></label>}<button className={btn} onClick={() => act(() => post(`/expense/claims/${id}/submit`))}>Submit for approval</button>
           <button className={btn2} onClick={async () => { if (!confirm('Delete this claim?')) return; try { await api(`/expense/claims/${id}`, { method: 'DELETE' }); router.push('/expense'); } catch (e) { setErr(errMsg(e)); } }}>Delete claim</button></>}

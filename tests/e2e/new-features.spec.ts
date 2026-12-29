@@ -84,7 +84,7 @@ test('Brand colour, installable app files and a shopper account', async ({ page,
   await page.getByLabel('Brand colour').fill('#0f766e');
   await page.getByRole('button', { name: 'Save colour' }).click();
   await expect(status(page)).toContainText('Saved');
-  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--color-indigo-600'))).toBe('#0f766e');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim())).toBe('#0f766e');
   for (const file of ['/manifest.webmanifest', '/sw.js', '/icon-192.png', '/offline.html']) expect((await page.request.get(file)).status(), file).toBe(200);
 
   const slug = uniq('shop').toLowerCase();

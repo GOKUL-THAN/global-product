@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, errMsg, inputCls, inr, useList } from '@/components/ui';
+import { btn, errMsg, inputCls, inr, useList, card, ErrorNote, Badge } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 const REPORTS = [['valuation', 'Stock valuation'], ['reorder', 'Reorder (low stock)'], ['expiring', 'Expiring batches']] as const;
@@ -24,8 +24,8 @@ export default function Reports() {
       <div className="flex flex-wrap gap-2"><select aria-label="Report" value={rep} onChange={(e) => setRep(e.target.value)} className={inputCls + ' max-w-[14rem]'}>{REPORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         {rep === 'valuation' && <select aria-label="Warehouse" value={wh} onChange={(e) => setWh(e.target.value)} className={inputCls + ' max-w-[14rem]'}><option value="">All warehouses</option>{(whs.data ?? []).map((w: any) => <option key={w.id} value={w.id}>{w.code}</option>)}</select>}
         {rep === 'expiring' && <input aria-label="Within days" type="number" min="1" max="365" value={days} onChange={(e) => setDays(e.target.value)} className={inputCls + ' max-w-[8rem]'} />}</div>
-      {(error || err) && <p role="alert" className="text-danger">{error || err}</p>}{msg && <p role="status" className="text-success">{msg}</p>}
-      {d && <div className="max-w-4xl rounded-lg bg-surface p-4 text-sm ring-1 ring-line"><table className="w-full"><tbody>
+      <ErrorNote>{error || err}</ErrorNote>{msg && <p role="status" className="text-success">{msg}</p>}
+      {d && <div className={`${card} max-w-4xl overflow-x-auto p-4 text-sm`}><table className="w-full [&_td:not(:last-child)]:pr-3 [&_th:not(:last-child)]:pr-3"><tbody>
         {rep === 'valuation' && <><tr className="text-left text-faint"><th>SKU</th><th>Name</th><th>Warehouse</th><th className="text-right">Qty</th><th className="text-right">Avg cost</th><th className="text-right">Value</th></tr>
           {d.rows.map((r: any, i: number) => <tr key={i}><td className="py-1">{r.sku}</td><td>{r.name}</td><td>{r.warehouse}</td><td className="text-right">{r.qty}</td><td className="text-right">{inr(r.avgCostPaise)}</td><td className="text-right">{inr(r.valuePaise)}</td></tr>)}
           <tr className="border-t font-semibold"><td colSpan={3}>Total ({d.method})</td><td className="text-right">{d.totalQty}</td><td /><td className="text-right">{inr(d.totalValuePaise)}</td></tr></>}
@@ -33,7 +33,7 @@ export default function Reports() {
           {d.items.map((r: any) => <tr key={r.id}><td className="py-1">{r.sku}</td><td>{r.name}</td><td className="text-right">{r.onHand}</td><td className="text-right">{r.reorderLevel}</td><td className="text-right">{r.suggestedQty}</td><td className="text-right">{canWrite && r.reorderQty > 0 && <button className={btn} onClick={() => makePo(r)}>Create PO</button>}</td></tr>)}
           {!d.items.length && <tr><td className="py-2 text-faint">Nothing is below its reorder level.</td></tr>}</>}
         {rep === 'expiring' && <><tr className="text-left text-faint"><th>SKU</th><th>Name</th><th>Batch</th><th>Warehouse</th><th>Expiry</th><th className="text-right">Qty</th></tr>
-          {d.items.map((r: any, i: number) => <tr key={i}><td className="py-1">{r.sku}</td><td>{r.name}</td><td>{r.batchNo}</td><td>{r.warehouse}</td><td>{String(r.expiryDate).slice(0, 10)} {r.expired && <span className="ml-1 rounded bg-danger-soft px-1 text-danger">expired</span>}</td><td className="text-right">{r.qty}</td></tr>)}
+          {d.items.map((r: any, i: number) => <tr key={i}><td className="py-1">{r.sku}</td><td>{r.name}</td><td>{r.batchNo}</td><td>{r.warehouse}</td><td>{String(r.expiryDate).slice(0, 10)} {r.expired && <span className="ml-1"><Badge tone="danger">expired</Badge></span>}</td><td className="text-right">{r.qty}</td></tr>)}
           {!d.items.length && <tr><td className="py-2 text-faint">No batches expire within {d.days} days.</td></tr>}</>}
       </tbody></table></div>}
     </div>

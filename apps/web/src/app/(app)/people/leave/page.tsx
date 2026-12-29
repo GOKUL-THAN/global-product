@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, FormModal, inputCls, Kpi, Modal, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, FormModal, inputCls, Kpi, Modal, useList, ErrorNote, Tabs } from '@/components/ui';
+import { StatusBadge } from '@/components/breakdown';
 import { useMe } from '@/lib/me';
 
 const days = (h: number) => `${h / 2} day${h === 2 ? '' : 's'}`;
@@ -14,12 +15,12 @@ export default function Leave() {
   async function run(fn: () => Promise<unknown>, ok: string) { setErr(''); setMsg(''); try { await fn(); setMsg(ok); setDeciding(null); setNote(''); } catch (e) { setErr(errMsg(e)); } }
   const decide = (action: 'approve' | 'reject') => run(() => post(`/people/leave/requests/${deciding.id}/decision`, { action, note: note || undefined }), `Request ${action === 'approve' ? 'approved' : 'rejected'}`);
   return (
-    <div className="space-y-4"><div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Leave</h1><span className="space-x-2">{isAdmin && <button className={btn2} onClick={() => setTyping(true)}>New leave type</button>}{isAdmin && <button className={btn2} onClick={() => run(() => post('/people/leave/allocate', { year: new Date().getFullYear() }), 'Balances allocated for all active employees')}>Allocate this year</button>}<button className={btn} onClick={() => setRequesting(true)}>Request leave</button></span></div>
+    <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Leave</h1><span className="flex flex-wrap gap-2">{isAdmin && <button className={btn2} onClick={() => setTyping(true)}>New leave type</button>}{isAdmin && <button className={btn2} onClick={() => run(() => post('/people/leave/allocate', { year: new Date().getFullYear() }), 'Balances allocated for all active employees')}>Allocate this year</button>}<button className={btn} onClick={() => setRequesting(true)}>Request leave</button></span></div>
       {bal.error ? <p className="text-sm text-faint">{bal.error}</p> : <section className="grid grid-cols-2 gap-4 md:grid-cols-4">{(bal.data?.items ?? []).map((b: any) => <Kpi key={b.leaveTypeId} label={`${b.name} — available (${days(b.usedHalfDays)} used)`} value={b.availableHalfDays / 2} />)}</section>}
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}{msg && <p role="status" className="text-sm text-success">{msg}</p>}
-      <div role="tablist" className="flex gap-1 border-b">{(['mine', 'team', ...(isHr ? ['all'] : [])] as const).map((s) => <button key={s} role="tab" aria-selected={scope === s} onClick={() => setScope(s as any)} className={`px-3 py-2 text-sm ${scope === s ? 'border-b-2 border-accent font-medium text-accent-text' : 'text-muted'}`}>{s === 'mine' ? 'My requests' : s === 'team' ? 'My team' : 'Everyone'}</button>)}</div>
+      <ErrorNote>{err}</ErrorNote>{msg && <p role="status" className="text-sm text-success">{msg}</p>}
+      <Tabs label="Leave requests" value={scope} onChange={setScope} tabs={[{ key: 'mine', label: 'My requests' }, { key: 'team', label: 'My team' }, ...(isHr ? [{ key: 'all' as const, label: 'Everyone' }] : [])]} />
       <DataTable rows={reqs.data?.items ?? null} error={reqs.error} empty="No leave requests"
-        columns={[{ header: 'Employee', cell: (r: any) => r.employee?.fullName }, { header: 'Type', cell: (r: any) => r.leaveType }, { header: 'From', cell: (r: any) => r.startDate.slice(0, 10) }, { header: 'To', cell: (r: any) => r.endDate.slice(0, 10) }, { header: 'Days', cell: (r: any) => (r.halfDay ? 'Half day' : days(r.halfDays)) }, { header: 'Reason', cell: (r: any) => r.reason ?? '' }, { header: 'Status', cell: (r: any) => <span title={r.decisionNote ?? ''}>{r.status}</span> },
+        columns={[{ header: 'Employee', cell: (r: any) => r.employee?.fullName }, { header: 'Type', cell: (r: any) => r.leaveType }, { header: 'From', cell: (r: any) => r.startDate.slice(0, 10) }, { header: 'To', cell: (r: any) => r.endDate.slice(0, 10) }, { header: 'Days', cell: (r: any) => (r.halfDay ? 'Half day' : days(r.halfDays)) }, { header: 'Reason', cell: (r: any) => r.reason ?? '' }, { header: 'Status', cell: (r: any) => <span title={r.decisionNote ?? ''}><StatusBadge status={r.status} /></span> },
           { header: '', cell: (r: any) => <span className="space-x-3">{r.status === 'PENDING' && scope !== 'mine' && <button className="text-accent-text" onClick={() => setDeciding(r)}>Review</button>}{['PENDING', 'APPROVED'].includes(r.status) && <button className="text-danger" onClick={() => run(() => post(`/people/leave/requests/${r.id}/cancel`), 'Request cancelled')}>Cancel</button>}</span> }]} />
       {requesting && <FormModal title="Request leave" onClose={() => setRequesting(false)} submitLabel="Submit request" initial={{ halfDay: 'false' }}
         onSubmit={async (v) => { await post('/people/leave/requests', { leaveTypeId: v.leaveTypeId, startDate: v.startDate, endDate: v.halfDay === 'true' ? v.startDate : v.endDate ?? v.startDate, halfDay: v.halfDay === 'true', reason: v.reason }); setMsg('Leave requested'); }}

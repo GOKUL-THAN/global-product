@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, FormModal, inr, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, FormModal, inr, useList, ErrorNote } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 type Modal = { kind: 'transfer' | 'reserve' | 'drop' | 'landed' } | null;
@@ -32,7 +32,7 @@ export default function Fulfilment() {
         {isAdmin && <button className={btn2} onClick={() => setModal({ kind: 'landed' })}>Add landed cost</button>}
       </div>}
       {msg && <p role="status" className="text-sm text-success">{msg}</p>}
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <ErrorNote>{err}</ErrorNote>
 
       <section className="space-y-2"><h2 className="font-medium">Transfers</h2>
         <DataTable rows={transit.data} error={transit.error} empty="No transfers yet" columns={[
@@ -50,7 +50,7 @@ export default function Fulfilment() {
         ]} /></section>
 
       {dropOrders.length > 0 && <section className="space-y-2"><h2 className="font-medium">Drop shipments awaiting delivery</h2>
-        <ul className="space-y-1 text-sm">{dropOrders.map((o: any) => <li key={o.id} className="flex items-center gap-3"><span>{o.number} · {o.supplier}</span>
+        <ul className="space-y-1 text-sm">{dropOrders.map((o: any) => <li key={o.id} className="flex flex-wrap items-center gap-3"><span>{o.number} · {o.supplier}</span>
           {canWrite && <button className={btn2} onClick={() => run(() => post(`/inventory/purchase-orders/${o.id}/delivered`), `${o.number} marked delivered`)}>Delivered to customer</button>}</li>)}</ul></section>}
 
       {modal?.kind === 'transfer' && <FormModal title="Send stock" onClose={() => setModal(null)} submitLabel="Send"

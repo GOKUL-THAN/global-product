@@ -3,22 +3,22 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, DataTable, FormModal, inputCls, useList } from '@/components/ui';
+import { Badge, btn, DataTable, FormModal, inputCls, Loading, Tabs, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
 import { ExportButton, useCustomColumns } from '@/components/custom-fields';
 
 const VIEWS = [['open', 'Open'], ['mine', 'Mine'], ['unassigned', 'Unassigned'], ['breached', 'Past SLA'], ['', 'All']] as const;
-const slaBadge = (t: any) => { const s = t.sla.resolution.state === 'BREACHED' || t.sla.firstResponse.state === 'BREACHED'; return s ? <span className="rounded bg-danger-soft px-1.5 text-xs text-danger">SLA breached</span> : null; };
+const slaBadge = (t: any) => { const s = t.sla.resolution.state === 'BREACHED' || t.sla.firstResponse.state === 'BREACHED'; return s ? <Badge tone="danger">SLA breached</Badge> : null; };
 
 function Tickets() {
   const canWrite = useMe().permissions.includes('desk.write'); const sp = useSearchParams();
-  const [view, setView] = useState(sp.get('view') ?? 'open'); const [q, setQ] = useState(''); const [page, setPage] = useState(1); const [creating, setCreating] = useState(false);
+  const [view, setView] = useState<string>(sp.get('view') ?? 'open'); const [q, setQ] = useState(''); const [page, setPage] = useState(1); const [creating, setCreating] = useState(false);
   const { data, error, reload } = useList(() => api(`/desk/tickets?page=${page}&pageSize=20&view=${view}&q=${encodeURIComponent(q)}`), [view, q, page]);
   const custom = useCustomColumns('ticket', data?.items);
   const agents = useList(() => (canWrite ? api('/desk/agents') : Promise.resolve([])), []);
   return (
-    <div className="space-y-4"><div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Tickets</h1><span className="space-x-2"><ExportButton entity="ticket" />{canWrite && <button className={btn} onClick={() => setCreating(true)}>New ticket</button>}</span></div>
-      <div role="tablist" className="flex gap-1 border-b">{VIEWS.map(([v, l]) => <button key={l} role="tab" aria-selected={view === v} onClick={() => { setView(v); setPage(1); }} className={`px-3 py-2 text-sm ${view === v ? 'border-b-2 border-accent font-medium text-accent-text' : 'text-muted'}`}>{l}</button>)}</div>
+    <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Tickets</h1><span className="flex flex-wrap gap-2"><ExportButton entity="ticket" />{canWrite && <button className={btn} onClick={() => setCreating(true)}>New ticket</button>}</span></div>
+      <Tabs label="Ticket views" value={view} onChange={(v) => { setView(v); setPage(1); }} tabs={VIEWS.map(([v, l]) => ({ key: v, label: l }))} />
       <input aria-label="Search" placeholder="Search subject, code, requester" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-sm'} />
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={20} onPage={setPage} empty="No tickets here"
         columns={[{ header: 'Ticket', cell: (t: any) => t.code }, { header: 'Subject', cell: (t: any) => <span><Link className="text-accent-text" href={`/desk/tickets/${t.id}`}>{t.subject}</Link> {slaBadge(t)}</span> }, { header: 'Requester', cell: (t: any) => t.requesterName }, { header: 'Priority', cell: (t: any) => t.priority }, { header: 'Status', cell: (t: any) => t.status.replace('_', ' ') }, { header: 'Assignee', cell: (t: any) => t.assignee ?? 'Unassigned' }, { header: 'Created', cell: (t: any) => t.createdAt.slice(0, 16).replace('T', ' ') }, ...custom]} />
@@ -28,4 +28,4 @@ function Tickets() {
     </div>
   );
 }
-export default function Page() { return <Suspense fallback={<p className="text-faint">Loading…</p>}><Tickets /></Suspense>; }
+export default function Page() { return <Suspense fallback={<Loading />}><Tickets /></Suspense>; }

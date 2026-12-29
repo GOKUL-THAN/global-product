@@ -3,24 +3,24 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn2, DataTable, errMsg, inr, Kpi, useList } from '@/components/ui';
+import { btn2, DataTable, errMsg, inr, Kpi, useList, Badge, ErrorNote, Loading } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 export default function SubscriptionDetail() {
   const { id } = useParams<{ id: string }>(); const canWrite = useMe().permissions.includes('billing.write'); const [err, setErr] = useState(''); const [link, setLink] = useState('');
   const { data: s, error, reload } = useList(() => api(`/billing/subscriptions/${id}`), [id]);
-  if (error) return <p role="alert" className="text-danger">{error}</p>;
-  if (!s) return <p className="text-faint">Loading…</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!s) return <Loading />;
   const act = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn(); reload(); } catch (e) { setErr(errMsg(e)); } };
   const set = async (status: string) => { setErr(''); try { await api(`/billing/subscriptions/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }); reload(); } catch (e) { setErr(errMsg(e)); } };
   return (
     <div className="space-y-4">
       <Link href="/billing" className="text-sm text-accent-text">← Subscriptions</Link>
-      <h1 className="text-2xl font-semibold">{s.code} · {s.customer} <span className="text-base font-normal text-faint">{s.status}</span></h1>
+      <h1 className="text-2xl font-semibold">{s.code} · {s.customer} <Badge tone={s.status === 'ACTIVE' ? 'success' : s.status === 'PAUSED' ? 'warn' : s.status === 'CANCELLED' ? 'danger' : 'neutral'}>{s.status}</Badge></h1>
       <section className="grid grid-cols-2 gap-4 md:grid-cols-4"><Kpi label="Plan" value={<span className="text-base">{s.plan.name}</span>} /><Kpi label={`Per ${s.plan.interval.toLowerCase()} period, before GST`} value={inr(s.ratePaise * s.quantity)} /><Kpi label="Next billing" value={<span className="text-base">{s.status === 'ACTIVE' ? s.nextBillingDate.slice(0, 10) : '—'}</span>} /><Kpi label="Invoices" value={<span className="text-base">{s.autoIssue ? 'Issued automatically' : 'Drafts for review'}</span>} /></section>
       {s.lastError && <p role="alert" className="rounded bg-danger-soft p-2 text-sm text-danger">Last billing attempt failed: {s.lastError}</p>}
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
-      {canWrite && s.status !== 'CANCELLED' && <div className="flex gap-2">
+      <ErrorNote>{err}</ErrorNote>
+      {canWrite && s.status !== 'CANCELLED' && <div className="flex flex-wrap gap-2">
         <button className={btn2} onClick={() => set(s.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE')}>{s.status === 'ACTIVE' ? 'Pause' : 'Resume'}</button>
         <button className={btn2} onClick={() => confirm('Cancel this subscription? No further invoices will be raised.') && set('CANCELLED')}>Cancel subscription</button></div>}
       {s.cancelRequestedAt && s.status !== 'CANCELLED' && <p role="alert" className="rounded bg-warn-soft p-2 text-sm text-warn">The customer asked to cancel on {s.cancelRequestedAt.slice(0, 10)}.</p>}

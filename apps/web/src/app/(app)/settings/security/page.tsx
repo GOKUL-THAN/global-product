@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { api, post } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, inputCls, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, inputCls, useList, Badge, ErrorNote, card } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 const EVENTS: Record<string, string> = {
@@ -34,20 +34,20 @@ export default function Security() {
     <div className="max-w-3xl space-y-6">
       <h1 className="text-2xl font-semibold">Security</h1>
       {me.mfaRequired && <p role="alert" className="rounded-md bg-warn-soft p-3 text-sm text-warn">Your organization requires two-factor authentication. Set it up below to use the rest of the suite.</p>}
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}{msg && <p role="status" className="text-sm text-success">{msg}</p>}
-      <section className="space-y-3 rounded-lg bg-surface p-4 ring-1 ring-line">
+      <ErrorNote>{err}</ErrorNote>{msg && <p role="status" className="text-sm text-success">{msg}</p>}
+      <section className={`${card} space-y-3 p-4`}>
         <h2 className="font-medium">Two-factor authentication (authenticator app)</h2>
-        <p className="text-sm text-muted">Status: <b>{enabled ? 'Enabled' : 'Not enabled'}</b></p>
+        <p className="text-sm text-muted">Status: <Badge tone={enabled ? 'success' : 'warn'}>{enabled ? 'Enabled' : 'Not enabled'}</Badge></p>
         {!enabled && !setup && <button className={btn} onClick={() => run(async () => setSetup(await post('/auth/mfa/setup')), 'Scan the QR code, then enter a code to confirm.')}>Set up</button>}
         {!enabled && setup && <div className="space-y-2">
           {qr && <img src={qr} alt="MFA QR code" width={180} height={180} />}
-          <p className="text-xs text-muted">Can’t scan? Enter this key manually: <code className="select-all rounded bg-subtle px-1">{setup.secret}</code></p>
-          <div className="flex gap-2"><input aria-label="Authenticator code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} inputMode="numeric" className={inputCls + ' max-w-[8rem]'} />
+          <p className="text-xs text-muted">Can’t scan? Enter this key manually: <code className="select-all break-all rounded bg-subtle px-1">{setup.secret}</code></p>
+          <div className="flex flex-wrap gap-2"><input aria-label="Authenticator code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} inputMode="numeric" className={inputCls + ' max-w-[8rem]'} />
             <button className={btn} onClick={() => run(() => post('/auth/mfa/enable', { code }), 'Two-factor authentication enabled.', true)}>Enable</button></div></div>}
-        {enabled && <div className="flex gap-2"><input aria-label="Authenticator code" placeholder="Code to disable" value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} className={inputCls + ' max-w-[10rem]'} />
+        {enabled && <div className="flex flex-wrap gap-2"><input aria-label="Authenticator code" placeholder="Code to disable" value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} className={inputCls + ' max-w-[10rem]'} />
           <button className={btn2} onClick={() => run(() => post('/auth/mfa/disable', { code }), 'Two-factor authentication disabled.', true)}>Disable</button></div>}
       </section>
-      <form onSubmit={changePassword} className="space-y-3 rounded-lg bg-surface p-4 ring-1 ring-line">
+      <form onSubmit={changePassword} className={`${card} space-y-3 p-4`}>
         <h2 className="font-medium">Change password</h2>
         <p className="text-sm text-muted">At least 10 characters with upper case, lower case and a digit. Your other sessions will be signed out.</p>
         {([['currentPassword', 'Current password', 'current-password'], ['newPassword', 'New password', 'new-password'], ['confirm', 'Repeat new password', 'new-password']] as const).map(([name, label, auto]) =>

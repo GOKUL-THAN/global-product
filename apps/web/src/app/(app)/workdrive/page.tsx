@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, post, upload } from '@/lib/api';
-import { btn, btn2, DataTable, errMsg, FormModal, inputCls, Kpi, Modal, UploadModal, useList } from '@/components/ui';
+import { btn, btn2, DataTable, errMsg, FormModal, inputCls, Kpi, Modal, UploadModal, useList, card } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 import { ShareModal, useShareTargets } from '@/components/drive-share';
@@ -44,7 +44,7 @@ export default function WorkDrive() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">WorkDrive</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {canEdit && <button className={btn} onClick={() => setCreating(true)}>New folder</button>}
           {canEdit && <button className={btn2} onClick={() => setUploading(true)}>Upload file</button>}
           {canManage && <button className={btn2} onClick={() => setSharing(true)}>Share folder</button>}
@@ -57,7 +57,7 @@ export default function WorkDrive() {
         <Kpi label="Folders" value={folders?.items.length ?? 0} /> <Kpi label="Files" value={files?.items.length ?? 0} />
         <Kpi label="Total items" value={(folders?.items.length ?? 0) + (files?.items.length ?? 0)} />
       </div>
-      <div className="rounded-lg bg-surface ring-1 ring-line overflow-hidden">
+      <div className={`${card} overflow-x-auto`}>
         <table className="w-full text-left text-sm">
           <thead className="text-faint"><tr><th className="p-3 font-medium">Type</th><th className="p-3 font-medium">Name</th><th className="p-3 font-medium">Versions</th><th className="p-3 font-medium">Size</th><th className="p-3 font-medium">Updated</th></tr></thead>
           <tbody>
@@ -79,12 +79,12 @@ export default function WorkDrive() {
           </tbody>
         </table>
       </div>
-      {canManage && !!shares?.length && <div className="rounded-lg bg-surface p-4 text-sm ring-1 ring-line">
+      {canManage && !!shares?.length && <div className={`${card} p-4 text-sm`}>
         <h2 className="font-semibold">Folder shared with</h2>
-        <ul>{shares.map((s) => <li key={s.id} className="flex justify-between py-1"><span>{targets.who(s)} · {s.role}</span>
+        <ul>{shares.map((s) => <li key={s.id} className="flex justify-between gap-2 py-1 break-words"><span>{targets.who(s)} · {s.role}</span>
           <button className="text-danger" onClick={() => act(() => api(`/workdrive/shares/${s.id}`, { method: 'DELETE' }), 'Access removed')}>Remove</button></li>)}</ul>
       </div>}
-      {!folderId && !!(shared?.folders.length || shared?.files.length) && <div className="rounded-lg bg-surface p-4 text-sm ring-1 ring-line">
+      {!folderId && !!(shared?.folders.length || shared?.files.length) && <div className={`${card} p-4 text-sm`}>
         <h2 className="font-semibold">Shared with me</h2>
         <ul>
           {shared.folders.map((f: any) => <li key={f.id} className="py-1">📁 <Link className="text-accent-text" href={`/workdrive?folderId=${f.id}`}>{f.name}</Link></li>)}

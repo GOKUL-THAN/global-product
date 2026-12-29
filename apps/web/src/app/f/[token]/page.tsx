@@ -2,7 +2,7 @@
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, errMsg, inputCls } from '@/components/ui';
+import { btn, errMsg, inputCls, ErrorNote } from '@/components/ui';
 
 export default function PublicFormPage() {
   const { token } = useParams<{ token: string }>();
@@ -50,7 +50,7 @@ export default function PublicFormPage() {
                 {f.type === 'textarea' ? <textarea required={f.required} rows={4} maxLength={5000} className={inputCls} value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} />
                   : f.type === 'select' ? <select required={f.required} className={inputCls} value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)}><option value="">—</option>{f.options.map((o: string) => <option key={o}>{o}</option>)}</select>
                   : <input type={f.type === 'phone' ? 'tel' : f.type} step={f.type === 'number' ? 'any' : undefined} required={f.required} maxLength={500} className={inputCls} value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} />}</label>)}
-          {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+          <ErrorNote>{err}</ErrorNote>
           <div className="flex gap-2">{page > 0 && <button type="button" className={btn + ' py-2'} onClick={() => setPage(page - 1)}>Back</button>}<button disabled={busy} className={btn + ' w-full py-2'}>{busy ? 'Please wait…' : last ? 'Submit' : 'Next'}</button></div></form>}
       </>}
     </div></main>

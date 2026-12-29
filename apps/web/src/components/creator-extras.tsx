@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, errMsg, FormModal, Modal, useList } from '@/components/ui';
+import { btn, btn2, errMsg, FormModal, Modal, useList, ErrorNote } from '@/components/ui';
 
 /** Public form link and validation rules for one table. */
 export function CreatorExtras({ table, reload }: { table: any; reload: () => void }) {
@@ -13,7 +13,7 @@ export function CreatorExtras({ table, reload }: { table: any; reload: () => voi
       <button className={btn2} onClick={() => run(() => post(`/creator/tables/${table.id}/public-link`, { enabled: !table.publicToken }))}>{table.publicToken ? 'Turn off public form' : 'Make a public form'}</button>
       {table.publicToken && <a className="break-all text-accent-text" href={`/c/${table.publicToken}`} target="_blank">/c/{table.publicToken}</a>}
       <button className={btn2} onClick={() => setEditing(true)}>Validation rules</button>
-      {err && <p role="alert" className="text-danger">{err}</p>}
+      <ErrorNote>{err}</ErrorNote>
       {editing && <FormModal title="Validation rules" onClose={() => setEditing(false)} initial={{ rules: text }}
         fields={[{ name: 'rules', label: 'One per line: left | < <= > >= = != | right | message. Use number field keys, e.g. price | >= | cost | Price is below cost', type: 'textarea' }]}
         onSubmit={async (v) => { await post(`/creator/tables/${table.id}/rules`, { rules: (v.rules ?? '').split('\n').filter((l) => l.trim()).map((l) => { const [left, op, right, ...message] = l.split('|').map((s) => s.trim()); return { left, op, right, message: message.join('|') }; }) }); reload(); }} />}
@@ -29,15 +29,15 @@ export function AppPages({ appId, tables, manage }: { appId: string; tables: any
   const options = tables.map((t) => ({ value: t.id, label: t.name }));
   return (
     <section className="space-y-2">
-      <div className="flex items-center justify-between"><h2 className="font-medium">Pages</h2>{manage && <button className={btn2} onClick={() => setAdding(true)}>New page</button>}</div>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Pages</h2>{manage && <button className={btn2} onClick={() => setAdding(true)}>New page</button>}</div>
+      <ErrorNote>{err}</ErrorNote>
       <div className="flex flex-wrap gap-2">{(pages.data ?? []).map((p: any) => <span key={p.id} className="flex items-center gap-1"><button className={btn} onClick={() => run(async () => setShown(await api(`/creator/pages/${p.id}`)))}>{p.name}</button>
         {manage && <button aria-label={`Delete page ${p.name}`} className="text-danger" onClick={() => confirm('Delete this page?') && run(async () => { await api(`/creator/pages/${p.id}`, { method: 'DELETE' }); pages.reload(); })}>✕</button>}</span>)}</div>
       {shown && <Modal title={shown.name} onClose={() => setShown(null)}><div className="max-h-[60vh] space-y-4 overflow-y-auto text-sm">{shown.blocks.map((b: any, i: number) => <div key={i}>
         {b.error && <p className="text-danger">{b.error}</p>}
         {b.type === 'text' && <p className="whitespace-pre-wrap">{b.text}</p>}
         {b.type === 'report' && b.data && <ul><li className="font-medium">By {b.data.groupBy}</li>{b.data.rows.map((r: any) => <li key={r.label}>{r.label}: {r.count}{b.data.sum ? ` · ${r.total}` : ''}</li>)}</ul>}
-        {b.type === 'list' && b.data && <table className="w-full"><thead><tr>{b.data.table.fields.map((f: any) => <th key={f.key} className="text-left">{f.label}</th>)}</tr></thead><tbody>{b.data.items.map((r: any) => <tr key={r.id} className="border-t">{b.data.table.fields.map((f: any) => <td key={f.key}>{f.type === 'file' ? (r.data[f.key] ? 'file' : '') : String(r.data[f.key] ?? '')}</td>)}</tr>)}</tbody></table>}
+        {b.type === 'list' && b.data && <div className="overflow-x-auto"><table className="w-full"><thead><tr>{b.data.table.fields.map((f: any) => <th key={f.key} className="text-left">{f.label}</th>)}</tr></thead><tbody>{b.data.items.map((r: any) => <tr key={r.id} className="border-t">{b.data.table.fields.map((f: any) => <td key={f.key}>{f.type === 'file' ? (r.data[f.key] ? 'file' : '') : String(r.data[f.key] ?? '')}</td>)}</tr>)}</tbody></table></div>}
       </div>)}</div></Modal>}
       {adding && <FormModal title="New page" onClose={() => setAdding(false)} fields={[{ name: 'name', label: 'Page name', required: true }, { name: 'text', label: 'Introduction text', type: 'textarea' }, { name: 'list', label: 'Show latest records of', type: 'select', options }, { name: 'report', label: 'Count records of', type: 'select', options }, { name: 'groupBy', label: 'Grouped by field key (needed for the count)' }]}
         onSubmit={async (v) => { const blocks = [v.text && { type: 'text', text: v.text }, v.list && { type: 'list', tableId: v.list }, v.report && { type: 'report', tableId: v.report, groupBy: v.groupBy }].filter(Boolean); await post(`/creator/apps/${appId}/pages`, { name: v.name, blocks }); pages.reload(); }} />}

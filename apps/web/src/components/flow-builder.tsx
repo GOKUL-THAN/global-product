@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, errMsg, inputCls, Modal, useList } from '@/components/ui';
+import { btn, btn2, errMsg, inputCls, Modal, useList, ErrorNote, Loading } from '@/components/ui';
 
 const ACTION_LABEL: Record<string, string> = { notify: 'Notify a person', crm_task: 'Create a CRM follow-up task', desk_ticket: 'Open a Desk ticket for the contact', project_task: 'Create a project task', webhook: 'Call a webhook', email: 'Send an email', delay: 'Wait', approval: 'Ask for approval' };
 const OP_LABEL: Record<string, string> = { equals: 'is', not_equals: 'is not', contains: 'contains', greater_than: 'is greater than', less_than: 'is less than', is_empty: 'is empty', is_not_empty: 'is filled in' };
@@ -45,7 +45,7 @@ export function FlowBuilder({ flow, onClose, onSaved }: { flow?: any; onClose: (
   }
   return (
     <Modal title={flow ? 'Edit flow' : 'New flow'} onClose={onClose}>
-      {meta.error ? <p role="alert" className="text-sm text-danger">{meta.error}</p> : !meta.data ? <p className="text-sm text-faint">Loading…</p> :
+      {meta.error ? <ErrorNote>{meta.error}</ErrorNote> : !meta.data ? <Loading /> :
         <form onSubmit={save} className="space-y-3">
           <label className="block text-sm">Flow name *<input required minLength={2} className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label className="block text-sm">When *<select required className={inputCls} value={trigger} onChange={(e) => { setTrigger(e.target.value); setConditions([]); setActions([{ type: 'notify', title: '' }]); }}>
@@ -54,11 +54,11 @@ export function FlowBuilder({ flow, onClose, onSaved }: { flow?: any; onClose: (
             <details><summary className="cursor-pointer text-sm text-accent-text">Show diagram</summary><Diagram trigger={t.label} conditions={conditions} actions={actions} /></details>
             {scheduled && <label className="block text-sm">Run every (minutes; 1440 = once a day)<input type="number" min={1} max={525600} required className={inputCls} value={every} onChange={(e) => setEvery(e.target.value)} /></label>}
             <fieldset className="space-y-2"><legend className="text-sm font-medium">Only if (all must be true)</legend>
-              {conditions.map((c, i) => <div key={i} className="flex gap-1">
+              {conditions.map((c, i) => <div key={i} className="flex flex-col gap-1 sm:flex-row">
                 <select aria-label={`Condition ${i + 1} field`} className={inputCls} value={c.field} onChange={(e) => setC(i, { field: e.target.value })}>{fields.map((f) => <option key={f}>{f}</option>)}</select>
                 <select aria-label={`Condition ${i + 1} comparison`} className={inputCls} value={c.op} onChange={(e) => setC(i, { op: e.target.value })}>{meta.data.operators.map((o: string) => <option key={o} value={o}>{OP_LABEL[o]}</option>)}</select>
                 {!c.op.startsWith('is_') && <input aria-label={`Condition ${i + 1} value`} required className={inputCls} value={c.value ?? ''} onChange={(e) => setC(i, { value: e.target.value })} />}
-                <button type="button" aria-label={`Remove condition ${i + 1}`} className="text-danger" onClick={() => setConditions(conditions.filter((_, j) => j !== i))}>✕</button></div>)}
+                <button type="button" aria-label={`Remove condition ${i + 1}`} className="self-end text-danger sm:self-auto" onClick={() => setConditions(conditions.filter((_, j) => j !== i))}>✕</button></div>)}
               <button type="button" className={btn2} onClick={() => setConditions([...conditions, { field: fields[0], op: 'equals', value: '' }])}>Add condition</button>
             </fieldset>
             <p className="text-xs text-faint">In text you can insert: {fields.map((f) => `{{${f}}}`).join(' ')}</p>
@@ -70,11 +70,11 @@ export function FlowBuilder({ flow, onClose, onSaved }: { flow?: any; onClose: (
               {a.type === 'delay' && <label className="block text-sm">Minutes to wait (1440 = one day)<input aria-label={`Action ${i + 1} minutes`} type="number" min={1} max={43200} required className={inputCls} value={a.minutes ?? ''} onChange={(e) => setA(i, { minutes: Number(e.target.value) || undefined })} /></label>}
               {a.type === 'webhook' && <input aria-label={`Action ${i + 1} webhook URL`} type="url" placeholder="https://…" required className={inputCls} value={a.webhookUrl ?? ''} onChange={(e) => setA(i, { webhookUrl: e.target.value })} />}
               {a.type === 'email' && <select aria-label={`Action ${i + 1} recipient`} className={inputCls} value={a.userId ?? ''} onChange={(e) => setA(i, { userId: e.target.value || undefined })}><option value="">The record’s contact</option>{meta.data.users.map((u: any) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</select>}
-              {fields.length > 0 && <div className="space-y-1">{(a.when ?? []).map((c, k) => { const change = (p: Partial<Condition>) => setA(i, { when: a.when!.map((x, m) => (m === k ? { ...x, ...p } : x)) }); return <div key={k} className="flex gap-1">
+              {fields.length > 0 && <div className="space-y-1">{(a.when ?? []).map((c, k) => { const change = (p: Partial<Condition>) => setA(i, { when: a.when!.map((x, m) => (m === k ? { ...x, ...p } : x)) }); return <div key={k} className="flex flex-col gap-1 sm:flex-row">
                 <select aria-label={`Action ${i + 1} only-if field`} className={inputCls} value={c.field} onChange={(e) => change({ field: e.target.value })}>{fields.map((f) => <option key={f}>{f}</option>)}</select>
                 <select aria-label={`Action ${i + 1} only-if comparison`} className={inputCls} value={c.op} onChange={(e) => change({ op: e.target.value })}>{meta.data.operators.map((o: string) => <option key={o} value={o}>{OP_LABEL[o]}</option>)}</select>
                 {!c.op.startsWith('is_') && <input aria-label={`Action ${i + 1} only-if value`} required className={inputCls} value={c.value ?? ''} onChange={(e) => change({ value: e.target.value })} />}
-                <button type="button" aria-label="Remove branch condition" className="text-danger" onClick={() => setA(i, { when: a.when!.filter((_, m) => m !== k) })}>✕</button></div>; })}
+                <button type="button" aria-label="Remove branch condition" className="self-end text-danger sm:self-auto" onClick={() => setA(i, { when: a.when!.filter((_, m) => m !== k) })}>✕</button></div>; })}
                 <button type="button" className="text-sm text-accent-text" onClick={() => setA(i, { when: [...(a.when ?? []), { field: fields[0], op: 'equals', value: '' }] })}>Run this step only if…</button></div>}
               <input aria-label={`Action ${i + 1} title`} placeholder={a.type === 'notify' ? 'Notification title' : 'Subject'} required minLength={2} className={inputCls} value={a.title} onChange={(e) => setA(i, { title: e.target.value })} />
               <textarea aria-label={`Action ${i + 1} details`} placeholder="Details (optional)" className={inputCls} value={a.message ?? ''} onChange={(e) => setA(i, { message: e.target.value })} />
@@ -86,7 +86,7 @@ export function FlowBuilder({ flow, onClose, onSaved }: { flow?: any; onClose: (
             </fieldset>)}
             {actions.length < 10 && <button type="button" className={btn2} onClick={() => setActions([...actions, { type: 'notify', title: '' }])}>Add action</button>}
           </>}
-          {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+          <ErrorNote>{err}</ErrorNote>
           <div className="flex justify-end gap-2"><button type="button" className={btn2} onClick={onClose}>Cancel</button><button className={btn} disabled={!t}>Save flow</button></div>
         </form>}
     </Modal>

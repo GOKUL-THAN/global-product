@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, DataTable, errMsg, FormModal, inputCls, useList } from '@/components/ui';
+import { btn, DataTable, errMsg, FormModal, inputCls, useList, ErrorNote } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 const KIND = 'VENDOR';
@@ -11,9 +11,9 @@ export default function Parties() {
   const { data, error, reload } = useList(() => api(`/books/parties?kind=${KIND}&page=${page}&pageSize=15&q=${encodeURIComponent(q)}`), [q, page]);
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Vendors</h1>{canWrite && <button className={btn} onClick={() => setCreating(true)}>New vendor</button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Vendors</h1>{canWrite && <button className={btn} onClick={() => setCreating(true)}>New vendor</button>}</div>
       <input aria-label="Search" placeholder="Search name, email, GSTIN" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
-      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
+      <ErrorNote>{msg}</ErrorNote>
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage}
         columns={[{ header: 'Name', cell: (r: any) => r.name }, { header: 'GSTIN', cell: (r: any) => r.gstin ?? '—' }, { header: 'State', cell: (r: any) => r.stateCode ?? '—' }, { header: 'Email', cell: (r: any) => r.email ?? '—' }, { header: 'Phone', cell: (r: any) => r.phone ?? '—' },
           { header: '', cell: (r: any) => canWrite && <span className="space-x-3"><button className="text-accent-text" onClick={() => setEditing(r)}>Edit</button><button className="text-danger" onClick={async () => { if (!confirm(`Delete ${r.name}?`)) return; try { await api(`/books/parties/${r.id}`, { method: 'DELETE' }); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Delete</button></span> }]} />

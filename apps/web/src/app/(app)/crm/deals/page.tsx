@@ -3,7 +3,7 @@ import { splitCustom, useCustomFields } from '@/lib/crm-meta';
 import Link from 'next/link';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, errMsg, FormModal, inr, useList } from '@/components/ui';
+import { btn, errMsg, FormModal, inr, useList, ErrorNote, inputCls } from '@/components/ui';
 import { useMe } from '@/lib/me';
 
 const STAGES = ['PROSPECTING', 'QUALIFICATION', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST'];
@@ -24,8 +24,8 @@ export default function Deals() {
   }
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Deals pipeline</h1>{(pipelines.data?.length ?? 0) > 1 && <select aria-label="Pipeline" className="rounded-md border px-2 py-1 text-sm" value={pipelineId} onChange={(e) => setPipelineId(e.target.value)}>{pipelines.data.map((p: any) => <option key={p.id ?? 'default'} value={p.id ?? 'default'}>{p.name}</option>)}</select>}{canWrite && <button className={btn} onClick={() => setCreating(true)}>New deal</button>}</div>
-      {(error || msg) && <p role="alert" className="text-sm text-danger">{error || msg}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Deals pipeline</h1>{(pipelines.data?.length ?? 0) > 1 && <select aria-label="Pipeline" className={inputCls + ' !w-auto max-w-full'} value={pipelineId} onChange={(e) => setPipelineId(e.target.value)}>{pipelines.data.map((p: any) => <option key={p.id ?? 'default'} value={p.id ?? 'default'}>{p.name}</option>)}</select>}{canWrite && <button className={btn} onClick={() => setCreating(true)}>New deal</button>}</div>
+      <ErrorNote>{error || msg}</ErrorNote>
       <div className="grid auto-cols-[15rem] grid-flow-col gap-3 overflow-x-auto pb-2">
         {stages.map((s) => { const items = (data?.items ?? []).filter((d: any) => d.stage === s);
           return <section key={s} aria-label={label(s)} className="rounded-lg bg-subtle p-2">

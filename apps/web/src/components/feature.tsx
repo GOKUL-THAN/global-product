@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { errMsg } from '@/components/ui';
+import { errMsg, ErrorNote } from '@/components/ui';
 
 export const paise = (rupees: string) => Math.round(Number(rupees || 0) * 100);
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -21,7 +21,7 @@ export function WhenReady({ lists, children }: { lists: { loaded: boolean; error
   const ready = lists.every((l) => l.loaded);
   return (
     <fieldset disabled={!ready} aria-busy={!ready} className="min-w-0 space-y-6">
-      {failed && <p role="alert" className="text-sm text-danger">Some choices could not be loaded: {failed.error}</p>}
+      <ErrorNote>{failed && `Some choices could not be loaded: ${failed.error}`}</ErrorNote>
       {children}
     </fieldset>
   );
@@ -31,6 +31,6 @@ export function WhenReady({ lists, children }: { lists: { loaded: boolean; error
 export function useRun(after?: () => void) {
   const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const run = async (fn: () => Promise<unknown>, done = 'Saved') => { setErr(''); setMsg(''); try { await fn(); setMsg(done); after?.(); } catch (e) { setErr(errMsg(e)); } };
-  const note = <>{msg && <p role="status" className="text-sm text-success">{msg}</p>}{err && <p role="alert" className="text-sm text-danger">{err}</p>}</>;
+  const note = <>{msg && <p role="status" className="text-sm text-success">{msg}</p>}<ErrorNote>{err}</ErrorNote></>;
   return { run, note };
 }

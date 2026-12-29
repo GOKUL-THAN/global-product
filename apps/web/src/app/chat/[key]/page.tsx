@@ -2,7 +2,7 @@
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, errMsg, inputCls } from '@/components/ui';
+import { btn, errMsg, inputCls, ErrorNote } from '@/components/ui';
 
 export default function Chat() {
   const { key } = useParams<{ key: string }>(); const store = `gm_chat_${key}`;
@@ -20,15 +20,15 @@ export default function Chat() {
     try { setChat(await post(`/public/desk/chat/${token}`, { message: text }, false)); setText(''); } catch (x) { setErr(errMsg(x)); }
   }
   return (
-    <main className="mx-auto flex h-screen max-w-md flex-col gap-3 p-4">
+    <main className="mx-auto flex h-dvh max-w-md flex-col gap-3 p-4">
       <h1 className="font-semibold">{info ? `Chat with ${info.company}` : 'Chat'}</h1>
-      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <ErrorNote>{err}</ErrorNote>
       {!token ? <form onSubmit={start} className="space-y-2">
         <label className="block text-sm">Your name<input name="name" required minLength={2} className={inputCls} /></label>
         <label className="block text-sm">Email<input name="email" type="email" required className={inputCls} /></label>
         <label className="block text-sm">How can we help?<textarea name="message" required rows={4} maxLength={2000} className={inputCls} /></label>
         <button className={btn}>Start chat</button></form> : <>
-        <ul className="flex-1 space-y-2 overflow-y-auto">{(chat?.messages ?? []).map((m: any) => <li key={m.id} className={`max-w-[85%] rounded-lg p-2 text-sm ${m.mine ? 'ml-auto bg-accent text-white' : 'bg-surface ring-1 ring-line'}`}><span className="block text-xs opacity-75">{m.author}</span><span className="whitespace-pre-wrap">{m.body}</span></li>)}</ul>
+        <ul className="flex-1 space-y-2 overflow-y-auto">{(chat?.messages ?? []).map((m: any) => <li key={m.id} className={`max-w-[85%] rounded-lg p-2 text-sm ${m.mine ? 'ml-auto bg-accent text-accent-fg' : 'bg-surface ring-1 ring-line'}`}><span className="block text-xs opacity-75">{m.author}</span><span className="whitespace-pre-wrap break-words">{m.body}</span></li>)}</ul>
         {chat?.closed ? <p className="text-sm text-faint">This conversation is closed.</p> : <form onSubmit={send} className="flex gap-2"><input aria-label="Message" required maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} className={inputCls} /><button className={btn}>Send</button></form>}
       </>}
     </main>
