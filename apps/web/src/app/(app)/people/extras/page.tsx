@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, FormModal, inr, useList, type Field } from '@/components/ui';
-import { csv, paise, Section, today, useRun } from '@/components/feature';
+import { csv, paise, Section, today, useRun, WhenReady } from '@/components/feature';
 import { useMe } from '@/lib/me';
 
 type Form = { title: string; fields: Field[]; submit: (v: Record<string, string>) => Promise<unknown>; initial?: Record<string, string> };
@@ -23,7 +23,7 @@ export default function PeopleExtras() {
   const open = (title: string, fields: Field[], submit: Form['submit'], initial?: Record<string, string>) => setForm({ title, fields, submit, initial });
 
   return (
-    <div className="space-y-6">
+    <WhenReady lists={[emps, types]}>
       <h1 className="text-2xl font-semibold">Comp-offs, training & pay extras</h1>
       {note}
       <Section title="Compensatory off" action={<button className={btn} onClick={() => open('Claim a comp-off', [{ name: 'date', label: 'Day you worked', type: 'date', required: true }, { name: 'halfDays', label: 'How much', type: 'select', required: true, options: [{ value: '1', label: 'Half day' }, { value: '2', label: 'Full day' }] }, { name: 'reason', label: 'Reason', required: true }], (v) => post('/people/comp-offs', { date: v.date, halfDays: Number(v.halfDays), reason: v.reason }), { date: today() })}>Claim</button>}>
@@ -56,6 +56,6 @@ export default function PeopleExtras() {
         {isAdmin && <button className={btn2} onClick={() => open('Check-in rule', [{ name: 'enforce', label: 'Enforce', type: 'select', required: true, options: [{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }] }, { name: 'ips', label: 'Allowed office IP addresses (comma separated)', type: 'textarea' }, { name: 'latitude', label: 'Office latitude', type: 'number' }, { name: 'longitude', label: 'Office longitude', type: 'number' }, { name: 'radiusM', label: 'Radius (metres)', type: 'number' }], (v) => api('/people/attendance-rule', { method: 'PUT', body: JSON.stringify({ enforce: v.enforce === 'yes', allowedIps: csv(v.ips), latitude: v.latitude ? Number(v.latitude) : undefined, longitude: v.longitude ? Number(v.longitude) : undefined, radiusM: v.radiusM ? Number(v.radiusM) : undefined }) }), { enforce: rule.data.enforce ? 'yes' : 'no', ips: rule.data.allowedIps.join(', '), latitude: String(rule.data.latitude ?? ''), longitude: String(rule.data.longitude ?? ''), radiusM: String(rule.data.radiusM) })}>Change</button>}
       </Section>}
       {form && <FormModal title={form.title} fields={form.fields} initial={form.initial} onClose={() => setForm(null)} onSubmit={async (v) => { await form.submit(v); reload(); }} />}
-    </div>
+    </WhenReady>
   );
 }

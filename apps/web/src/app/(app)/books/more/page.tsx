@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, FormModal, inr, inputCls, useList, type Field } from '@/components/ui';
-import { paise, Section, today, useRun } from '@/components/feature';
+import { paise, Section, today, useRun, WhenReady } from '@/components/feature';
 import { useMe } from '@/lib/me';
 
 type Form = { title: string; fields: Field[]; submit: (v: Record<string, string>) => Promise<unknown>; initial?: Record<string, string> };
@@ -32,7 +32,7 @@ export default function BooksMore() {
   const boxes: [string, string][] = [['outwardTaxable', 'Outward taxable supplies'], ['inwardReverseCharge', 'Inward under reverse charge'], ['itcReverseCharge', 'Credit: reverse charge'], ['itcAllOther', 'Credit: all other']];
 
   return (
-    <div className="space-y-6">
+    <WhenReady lists={[customers, invoices, banks]}>
       <h1 className="text-2xl font-semibold">Advances, reconciliation & GST</h1>
       {note}
       <Section title="Customer advances and credits" action={canWrite && <button className={btn} onClick={() => open('Record an advance', [{ name: 'customerId', label: 'Customer', type: 'select', required: true, options: custs }, { name: 'accountId', label: 'Received into', type: 'select', required: true, options: bankOpts }, money, date, { name: 'reference', label: 'Reference' }], (v) => post('/books/credits', { customerId: v.customerId, accountId: v.accountId, amountPaise: paise(v.amount), date: v.date, reference: v.reference }), { date: today() })}>Record advance</button>}>
@@ -55,7 +55,7 @@ export default function BooksMore() {
 
       <Section title="Match one statement line to several entries">
         <select aria-label="Bank account for split match" value={bankId} onChange={(e) => setBankId(e.target.value)} className={inputCls + ' max-w-xs'}><option value="">Choose a bank account…</option>{bankOpts.map((b: any) => <option key={b.value} value={b.value}>{b.label}</option>)}</select>
-        {bankId && canWrite && <button className={btn2} onClick={() => open('Split match', [{ name: 'line', label: 'Statement line', type: 'select', required: true, options: (lines.data?.items ?? []).map((l: any) => ({ value: l.id, label: `${l.date} ${l.description} ${inr(Number(l.amountPaise))}` })) }, { name: 'entries', label: 'Entries that add up to it', type: 'multiselect', options: (unclaimed.data?.items ?? []).map((x: any) => ({ value: x.id, label: `${x.date} ${x.memo ?? x.entryNumber} ${inr(x.amountPaise)}` })) }], (v) => post(`/books/bank/lines/${v.line}/split-match`, { journalLineIds: (v.entries ?? '').split('\n').filter(Boolean) }))}>Choose line and entries</button>}
+        {bankId && canWrite && <button className={btn2} disabled={!lines.data || !unclaimed.data} onClick={() => open('Split match', [{ name: 'line', label: 'Statement line', type: 'select', required: true, options: (lines.data?.items ?? []).map((l: any) => ({ value: l.id, label: `${l.date} ${l.description} ${inr(Number(l.amountPaise))}` })) }, { name: 'entries', label: 'Entries that add up to it', type: 'multiselect', options: (unclaimed.data?.items ?? []).map((x: any) => ({ value: x.id, label: `${x.date} ${x.memo ?? x.entryNumber} ${inr(x.amountPaise)}` })) }], (v) => post(`/books/bank/lines/${v.line}/split-match`, { journalLineIds: (v.entries ?? '').split('\n').filter(Boolean) }))}>Choose line and entries</button>}
       </Section>
 
       <label className="block text-sm">Period<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className={inputCls + ' max-w-[12rem]'} /></label>
@@ -76,6 +76,6 @@ export default function BooksMore() {
         ]} />
       </Section>
       {form && <FormModal title={form.title} fields={form.fields} initial={form.initial} onClose={() => setForm(null)} onSubmit={async (v) => { await form.submit(v); reload(); }} />}
-    </div>
+    </WhenReady>
   );
 }

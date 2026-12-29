@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, FormModal, useList, type Field } from '@/components/ui';
-import { csv, Section, useRun } from '@/components/feature';
+import { csv, Section, useRun, WhenReady } from '@/components/feature';
 import { useMe } from '@/lib/me';
 
 type Form = { title: string; fields: Field[]; submit: (v: Record<string, string>) => Promise<unknown> };
@@ -24,7 +24,7 @@ export default function Routing() {
   const del = (path: string) => () => run(() => api(path, { method: 'DELETE' }), 'Removed');
 
   return (
-    <div className="space-y-6">
+    <WhenReady lists={[people, teams, tickets]}>
       <h1 className="text-2xl font-semibold">Teams, escalation & ticket forms</h1>
       {note}
       <Section title="Teams" action={isAdmin && <button className={btn} onClick={() => setForm({ title: 'New team', fields: [{ name: 'name', label: 'Name', required: true }, { name: 'memberIds', label: 'Members', type: 'multiselect', options: users }, { name: 'categories', label: 'Ticket categories it handles (comma separated)' }], submit: (v) => post('/desk/teams', { name: v.name, memberIds: csv(v.memberIds), categories: csv(v.categories) }) })}>Add team</button>}>
@@ -50,6 +50,6 @@ export default function Routing() {
       </Section>
       <Section title="Move a ticket to a team"><button className={btn2} onClick={() => setForm({ title: 'Assign team', fields: [{ name: 'ticket', label: 'Ticket', type: 'select', required: true, options: ticketOpts }, { name: 'team', label: 'Team', type: 'select', required: true, options: teamOpts }], submit: (v) => post(`/desk/tickets/${v.ticket}/team/${v.team}`) })}>Choose ticket and team</button></Section>
       {form && <FormModal title={form.title} fields={form.fields} onClose={() => setForm(null)} onSubmit={async (v) => { await form.submit(v); reload(); }} />}
-    </div>
+    </WhenReady>
   );
 }

@@ -83,9 +83,9 @@ export function Kpi({ label, value }: { label: string; value: React.ReactNode })
 
 /** Fetch-on-change hook with loading/error state. */
 export function useList<T>(load: () => Promise<T>, deps: unknown[]) {
-  const [data, setData] = useState<T | null>(null); const [error, setError] = useState(''); const [tick, setTick] = useState(0);
-  useEffect(() => { let live = true; load().then((d) => live && (setData(d), setError(''))).catch((e) => live && setError(e instanceof ApiError ? e.message : errMsg(e))); return () => { live = false; }; /* eslint-disable-next-line */ }, [...deps, tick]);
-  return { data, error, reload: () => setTick((t) => t + 1) };
+  const [data, setData] = useState<T | null>(null); const [error, setError] = useState(''); const [tick, setTick] = useState(0); const [loaded, setLoaded] = useState(false);
+  useEffect(() => { let live = true; load().then((d) => live && (setData(d), setError(''))).catch((e) => live && setError(e instanceof ApiError ? e.message : errMsg(e))).finally(() => live && setLoaded(true)); return () => { live = false; }; /* eslint-disable-next-line */ }, [...deps, tick]);
+  return { data, error, loaded, reload: () => setTick((t) => t + 1) };
 }
 
 /** Modal form with a required file input; extra inputs passed as children are submitted with it. */

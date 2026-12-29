@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, FormModal, useList, type Field } from '@/components/ui';
-import { Section, useRun } from '@/components/feature';
+import { Section, useRun, WhenReady } from '@/components/feature';
 
 type Form = { title: string; fields: Field[]; submit: (v: Record<string, string>) => Promise<unknown>; initial?: Record<string, string> };
 
@@ -19,7 +19,7 @@ export default function Journeys() {
     { name: 'formId', label: 'Form to link', type: 'select', options: list(forms.data).map((f: any) => ({ value: f.id, label: f.name })) }, { name: 'buttonLabel', label: 'Button label' }, { name: 'published', label: 'Published', type: 'select', required: true, options: [{ value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }] }];
   const pageBody = (v: Record<string, string>) => ({ ...v, published: v.published === 'yes' });
   return (
-    <div className="space-y-6">
+    <WhenReady lists={[segments, forms]}>
       <h1 className="text-2xl font-semibold">Journeys & landing pages</h1>
       {note}
       <Section title="Email journeys" action={<button className={btn} onClick={() => setForm({ title: 'New journey', fields: [{ name: 'name', label: 'Name', required: true }, { name: 'segmentId', label: 'Segment', type: 'select', required: true, options: list(segments.data).map((s: any) => ({ value: s.id, label: s.name })) }, { name: 'steps', label: 'One email per line: days to wait | subject | message ({{firstName}} works)', type: 'textarea', required: true }], submit: (v) => post('/marketing/journeys', { name: v.name, segmentId: v.segmentId, steps: v.steps.split('\n').filter((l) => l.trim()).map((l) => { const [d, subject, ...rest] = l.split('|'); return { delayDays: Number(d), subject: (subject ?? '').trim(), body: rest.join('|').trim() }; }) }) })}>New journey</button>}>
@@ -37,6 +37,6 @@ export default function Journeys() {
         ]} />
       </Section>
       {form && <FormModal title={form.title} fields={form.fields} initial={form.initial} onClose={() => setForm(null)} onSubmit={async (v) => { await form.submit(v); reload(); }} />}
-    </div>
+    </WhenReady>
   );
 }

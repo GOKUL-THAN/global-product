@@ -15,6 +15,18 @@ export function Section({ title, action, children }: { title: string; action?: R
   );
 }
 
+/** Page body whose buttons work only once the lists its dialogs offer as choices have loaded; opened earlier, those dialogs would stay empty. */
+export function WhenReady({ lists, children }: { lists: { loaded: boolean; error: string }[]; children: React.ReactNode }) {
+  const failed = lists.find((l) => l.error);
+  const ready = lists.every((l) => l.loaded);
+  return (
+    <fieldset disabled={!ready} aria-busy={!ready} className="min-w-0 space-y-6">
+      {failed && <p role="alert" className="text-sm text-red-600">Some choices could not be loaded: {failed.error}</p>}
+      {children}
+    </fieldset>
+  );
+}
+
 /** Runs an action and reports what happened under the page heading. */
 export function useRun(after?: () => void) {
   const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
