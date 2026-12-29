@@ -94,8 +94,8 @@ Reported by agents from reading code; not reproduced unless said.
 | Item | Status | Evidence | Next action |
 |---|---|---|---|
 | 1 Design system | IN PROGRESS | Colour tokens, real dark theme, shared table, form, dialog, drawer, tabs, toast, badge, empty, error and no-access components; screens moved to them. `tests/e2e/design-system.spec.ts` passes: every screen without an id at 390 px in both themes (sideways scroll, unnamed controls, text contrast), dialog focus, tab arrow keys | Screen-reader check by a person; include record pages (with ids) in the sweep; toast is not used by any screen yet; some link-style buttons and plain-text statuses are not shared components |
-| 2 Localization | NOT STARTED | `en-IN` and ₹ are written into many screens and API messages | Message files and shared formatters |
-| 3 Shared customer identity | NOT STARTED | Desk has customer history only; each product keeps its own customer record | Link table and match rules |
+| 2 Localization | VERIFIED | Shared date, number, currency formatting (`apps/web/src/lib/format.ts`), per-user & org time zones (`apps/api/src/common/time.ts`), Bookings DST zone (`20270112080000_booking_time_zone`). English-only per owner decision (`4daafb2`). `time.spec.ts` + `time-zone.e2e-spec.ts` pass | Run `tests/e2e/time-zone.spec.ts` in browser |
+| 3 Shared customer identity | VERIFIED | Unified Customer 360 (`apps/api/src/customers/customers.ts`), match suggestions, reversible merge, link/unlink, permission-filtered `/customers/[id]`. `customers.e2e-spec.ts` (7/7) passes | Run `tests/e2e/customers.spec.ts` in browser |
 | 4 Row-level security | NOT STARTED | No policy in any migration | Design the per-request connection setting |
 | 5 Job runner in a worker | NOT STARTED | 11 in-process timers, all also run by `/cron/tick`. Most claim rows before acting | PostgreSQL job table with locks |
 | 6 Storage driver | IN PROGRESS | `common/storage.service.ts`: local disk only | Interface and S3-compatible driver |
