@@ -43,6 +43,12 @@ model Organization {
   sessions      Session[]
   invitations   Invitation[]
   outbox        OutboxEvent[]
+  timeZone             String?
+  passwordMinLength    Int      @default(10)
+  passwordHistory      Int      @default(0) // previous passwords that may not be reused
+  passwordBlockCommon  Boolean  @default(true)
+  ipAllowList          String[] @default([]) // CIDR; empty = no restriction
+  sandboxOfId          String?  @unique @db.Uuid // set on a sandbox organization: the live one
 
   @@map("organizations")
 }
@@ -70,6 +76,10 @@ model User {
   emailTokens   EmailToken[]
   notifications Notification[]
   auditLogs     AuditLog[]
+  timeZone        String?
+  mfaLastStep     Int? // last accepted TOTP time step, to refuse replays
+  webauthnCredentials WebauthnCredential[]
+  passwordHistory     PasswordHistory[]
 
   @@map("users")
 }
@@ -219,6 +229,7 @@ model AuditLog {
   createdAt      DateTime      @default(now())
   organization   Organization? @relation(fields: [organizationId], references: [id])
   user           User?         @relation(fields: [userId], references: [id])
+  @@index([action, createdAt])
 
   @@index([organizationId, createdAt])
   @@map("audit_logs")
@@ -288,6 +299,7 @@ model Session {
   createdAt      DateTime      @default(now())
   user           User          @relation(fields: [userId], references: [id])
   organization   Organization? @relation(fields: [organizationId], references: [id])
+  familyStartedAt DateTime? // login time of the whole rotation chain, for the absolute lifetime
 
   @@index([userId])
   @@index([familyId])
@@ -364,6 +376,7 @@ model CrmAccount {
 
   contacts CrmContact[]
   deals    CrmDeal[]
+  @@index([organizationId, createdAt, id])
 
   @@index([organizationId, name])
   @@map("crm_accounts")
@@ -390,6 +403,7 @@ model CrmContact {
   campaignSends   CampaignSend[]
   campaignEvents  CampaignEvent[]
   marketingOptOut Boolean                 @default(false)
+  @@index([organizationId, createdAt, id])
 
   @@index([organizationId, lastName])
   @@index([organizationId, email])
@@ -420,6 +434,7 @@ model CrmLead {
   updatedAt       DateTime  @updatedAt
   deletedAt       DateTime?
   stateCode       String?
+  @@index([organizationId, createdAt, id])
 
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
@@ -452,6 +467,7 @@ model CrmDeal {
   account        CrmAccount? @relation(fields: [accountId], references: [id])
   contact        CrmContact? @relation(fields: [contactId], references: [id])
   quotes         CrmQuote[]
+  @@index([organizationId, createdAt, id])
 
   @@index([organizationId, stage])
   @@map("crm_deals")
@@ -561,6 +577,10 @@ model BooksInvoice {
   foreignTotal   BigInt?
   foreignPaid    BigInt             @default(0)
   cessPaise      BigInt             @default(0)
+  legalEntityId  String? @db.Uuid // null = the primary legal entity
+  taxRegime      String  @default("IN_GST")
+  otherTaxPaise  BigInt  @default(0) // non-GST tax (VAT, sales tax)
+  @@index([organizationId, createdAt, id])
 
   @@unique([organizationId, number])
   @@index([organizationId, status])
@@ -582,6 +602,9 @@ model BooksInvoiceLine {
   invoice      BooksInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   cessRate Decimal @default(0) @db.Decimal(6, 2)
   cessPaise BigInt @default(0)
+  taxCode      String?
+  taxRateBps   Int?
+  taxBreakdown Json?
 
   @@index([invoiceId])
   @@map("books_invoice_lines")
@@ -619,6 +642,9 @@ model BooksBill {
   foreignPaid    BigInt             @default(0)
   cessPaise      BigInt             @default(0)
   reverseCharge  Boolean            @default(false)
+  legalEntityId  String? @db.Uuid // null = the primary legal entity
+  taxRegime      String  @default("IN_GST")
+  otherTaxPaise  BigInt  @default(0) // non-GST tax (VAT, sales tax)
 
   @@unique([organizationId, number])
   @@index([organizationId, status])
@@ -639,6 +665,9 @@ model BooksBillLine {
   bill         BooksBill @relation(fields: [billId], references: [id], onDelete: Cascade)
   cessRate Decimal @default(0) @db.Decimal(6, 2)
   cessPaise BigInt @default(0)
+  taxCode      String?
+  taxRateBps   Int?
+  taxBreakdown Json?
 
   @@index([billId])
   @@map("books_bill_lines")
@@ -695,6 +724,7 @@ model BooksJournalEntry {
   createdById    String?            @db.Uuid
   createdAt      DateTime           @default(now())
   lines          BooksJournalLine[]
+  legalEntityId  String?            @db.Uuid // null = the primary legal entity
 
   @@unique([organizationId, number])
   @@index([organizationId, date])
@@ -1144,6 +1174,11 @@ model HrEmployee {
   bankIfsc          String?
   shiftId           String?   @db.Uuid
   branchId          String?   @db.Uuid
+  // encrypted copies of bankAccount, bankIfsc, personalPhone and address (the plain columns stay until the owner approves)
+  bankAccountEnc    String?
+  bankIfscEnc       String?
+  personalPhoneEnc  String?
+  addressEnc        String?
 
   @@unique([organizationId, code])
   @@unique([organizationId, email])
@@ -1330,6 +1365,7 @@ model DeskTicket {
   teamId             String?   @db.Uuid
   formData           Json?
   escalatedRuleIds   String[]  @default([])
+  @@index([organizationId, createdAt, id])
 
   @@unique([organizationId, code])
   @@index([organizationId, status, priority])
@@ -1428,6 +1464,9 @@ model BooksNote {
   createdAt      DateTime        @default(now())
   lines          BooksNoteLine[]
   cessPaise      BigInt             @default(0)
+  legalEntityId  String? @db.Uuid // null = the primary legal entity
+  taxRegime      String  @default("IN_GST")
+  otherTaxPaise  BigInt  @default(0) // non-GST tax (VAT, sales tax)
 
   @@unique([organizationId, number])
   @@index([organizationId, kind, status])
@@ -1449,6 +1488,9 @@ model BooksNoteLine {
   note         BooksNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
   cessRate Decimal @default(0) @db.Decimal(6, 2)
   cessPaise BigInt @default(0)
+  taxCode      String?
+  taxRateBps   Int?
+  taxBreakdown Json?
 
   @@index([noteId])
   @@map("books_note_lines")
@@ -1958,6 +2000,9 @@ model CrmQuote {
   fxRate         Decimal        @default(1) @db.Decimal(18, 6)
   version        Int            @default(1)
   rootId         String?        @db.Uuid // the first version; null on the first version itself
+  legalEntityId  String? @db.Uuid // null = the primary legal entity
+  taxRegime      String  @default("IN_GST")
+  otherTaxPaise  BigInt  @default(0) // non-GST tax (VAT, sales tax)
 
   @@unique([organizationId, number])
   @@unique([rootId, version])
@@ -1990,6 +2035,9 @@ model CrmQuoteLine {
   taxablePaise BigInt
   taxPaise     BigInt
   quote        CrmQuote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  taxCode      String?
+  taxRateBps   Int?
+  taxBreakdown Json?
 
   @@index([quoteId])
   @@map("crm_quote_lines")
@@ -3749,4 +3797,361 @@ model SurveyResponse {
 
   @@index([surveyId, createdAt])
   @@map("survey_responses")
+}
+
+// ───────── Customer identity (one customer across products) ─────────
+
+// Holds no name or email: those are read from the records the viewer may see.
+model Customer {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  mergedIntoId   String?        @db.Uuid
+  createdAt      DateTime       @default(now())
+  links          CustomerLink[]
+
+  @@index([organizationId, createdAt, id])
+  @@index([organizationId, mergedIntoId])
+  @@map("customers")
+}
+
+model CustomerLink {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  customerId     String   @db.Uuid
+  sourceType     String // CRM_ACCOUNT | CRM_CONTACT | CRM_LEAD | BOOKS_PARTY | INV_PARTNER | COM_SHOPPER | EMAIL
+  sourceKey      String // the record id, or the lower-cased address for EMAIL
+  method         String // how the link was made
+  createdById    String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, sourceType, sourceKey])
+  @@index([organizationId, customerId])
+  @@map("customer_links")
+}
+
+model CustomerMerge {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  survivorId     String    @db.Uuid
+  mergedId       String    @db.Uuid
+  movedLinkIds   String[]  @db.Uuid
+  createdById    String    @db.Uuid
+  createdAt      DateTime  @default(now())
+  undoneById     String?   @db.Uuid
+  undoneAt       DateTime?
+
+  @@index([organizationId, survivorId, createdAt])
+  @@index([organizationId, mergedId])
+  @@map("customer_merges")
+}
+
+// A rejected merge suggestion. The pair is stored ordered: customerA < customerB.
+model CustomerDismissal {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  customerA      String   @db.Uuid
+  customerB      String   @db.Uuid
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, customerA, customerB])
+  @@index([organizationId, customerB])
+  @@map("customer_dismissals")
+}
+
+// ───────── Job runner (platform-wide, not tenant data) ─────────
+
+// One lease row per timed job. Compare the timestamps with the database clock.
+model JobSchedule {
+  name                String    @id
+  nextRunAt           DateTime  @default(now()) @db.Timestamptz(3)
+  lockToken           String?
+  lockedUntil         DateTime? @db.Timestamptz(3)
+  lastStartedAt       DateTime? @db.Timestamptz(3)
+  lastFinishedAt      DateTime? @db.Timestamptz(3)
+  consecutiveFailures Int       @default(0)
+  lastError           String?
+
+  @@map("job_schedules")
+}
+
+model JobFailure {
+  id        String   @id @default(uuid()) @db.Uuid
+  job       String
+  attempt   Int
+  error     String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([job, createdAt])
+  @@map("job_failures")
+}
+
+// One row per recurring schedule and period, so a period produces one document.
+model BooksRecurringRun {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  recurringId    String   @db.Uuid
+  periodDate     DateTime @db.Date
+  documentId     String?  @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([recurringId, periodDate])
+  @@index([organizationId, recurringId])
+  @@map("books_recurring_runs")
+}
+
+// ───────── Customization ─────────
+
+// Append-only versions of the configuration. The migration also has a partial unique index:
+// one DRAFT per organization (config_versions_one_draft).
+model ConfigVersion {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  number         Int
+  status         String    @default("DRAFT") // DRAFT | PUBLISHED
+  doc            Json
+  basedOn        Int? // number of the version this one was copied from
+  note           String?
+  createdById    String    @db.Uuid
+  publishedById  String?   @db.Uuid
+  publishedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status, number])
+  @@map("config_versions")
+}
+
+// ownerId set = personal view, roleId set = role view, neither = everyone's. Never both.
+model SavedView {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  entity         String
+  name           String
+  ownerId        String?  @db.Uuid
+  roleId         String?  @db.Uuid
+  columns        Json     @default("[]")
+  filters        Json     @default("[]")
+  sort           Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, entity])
+  @@index([organizationId, ownerId])
+  @@index([organizationId, roleId])
+  @@map("saved_views")
+}
+
+// ───────── Security ─────────
+
+// Shared rate-limit counters (platform-wide). Keys must not contain raw email addresses or tokens.
+model RateLimit {
+  key          String    @id
+  hits         Int       @default(0)
+  expiresAt    DateTime  @db.Timestamptz(3)
+  blockedUntil DateTime? @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("rate_limits")
+}
+
+// Passkeys belong to a user, like the authenticator secret, not to one organization.
+model WebauthnCredential {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  credentialId String    @unique // base64url
+  publicKey    Bytes
+  counter      BigInt    @default(0)
+  transports   String[]  @default([])
+  deviceType   String?
+  backedUp     Boolean   @default(false)
+  name         String
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+  revokedAt    DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("webauthn_credentials")
+}
+
+model WebauthnChallenge {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String?   @db.Uuid // null for sign-in without a known user
+  type      String // REGISTER | LOGIN
+  challenge String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([expiresAt])
+  @@map("webauthn_challenges")
+}
+
+model PasswordHistory {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  passwordHash String
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_history")
+}
+
+// ───────── Legal entities and tax ─────────
+
+// The migration also has a partial unique index: one primary per organization (books_legal_entities_one_primary).
+// A null taxNumber or regionCode means: read Organization.gstin / Organization.stateCode.
+model BooksLegalEntity {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  country        String   @default("IN")
+  baseCurrency   String   @default("INR")
+  taxRegime      String   @default("IN_GST")
+  taxNumber      String?
+  regionCode     String?
+  isPrimary      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@map("books_legal_entities")
+}
+
+model BooksExchangeRate {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  legalEntityId  String   @db.Uuid
+  currency       String
+  rateDate       DateTime @db.Date
+  rate           Decimal  @db.Decimal(18, 6) // base currency per 1 unit of currency
+  source         String   @default("MANUAL")
+  createdById    String?  @db.Uuid
+  createdAt      DateTime @default(now())
+
+  @@unique([legalEntityId, currency, rateDate])
+  @@index([organizationId, currency, rateDate])
+  @@map("books_exchange_rates")
+}
+
+// VAT and sales tax only; GST keeps its gstRate columns.
+model BooksTaxCode {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  legalEntityId  String   @db.Uuid
+  code           String
+  name           String
+  rateBps        Int
+  components     Json     @default("[]")
+  effectiveFrom  DateTime @db.Date
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@unique([legalEntityId, code, effectiveFrom])
+  @@index([organizationId, code])
+  @@map("books_tax_codes")
+}
+
+// ───────── Platform API (idempotency and OAuth) ─────────
+
+// statusCode null = the first request is still running.
+model ApiIdempotency {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  clientId       String   @db.Uuid // ApiKey.id or OauthApp.id
+  key            String
+  method         String
+  path           String
+  requestHash    String
+  statusCode     Int?
+  response       Json?
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  @@unique([organizationId, clientId, key])
+  @@index([expiresAt])
+  @@map("api_idempotency")
+}
+
+// id is the public client_id. organizationId is the organization that registered the app.
+model OauthApp {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @db.Uuid
+  name             String
+  clientSecretHash String?
+  redirectUris     String[]
+  scopes           String[]     @default([])
+  createdById      String       @db.Uuid
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  revokedAt        DateTime?
+  codes            OauthCode[]
+  grants           OauthGrant[]
+
+  @@index([organizationId])
+  @@map("oauth_apps")
+}
+
+// organizationId on codes, grants and tokens is the organization the user authorized.
+model OauthCode {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  appId          String    @db.Uuid
+  userId         String    @db.Uuid
+  codeHash       String    @unique
+  redirectUri    String
+  scopes         String[]  @default([])
+  codeChallenge  String // PKCE, S256 only
+  grantId        String?   @db.Uuid // set on redemption, so a reused code can revoke it
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+  app            OauthApp  @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([appId])
+  @@index([expiresAt])
+  @@map("oauth_codes")
+}
+
+model OauthGrant {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  appId          String       @db.Uuid
+  userId         String       @db.Uuid
+  scopes         String[]     @default([])
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  revokedAt      DateTime?
+  revokedReason  String?
+  app            OauthApp     @relation(fields: [appId], references: [id], onDelete: Cascade)
+  tokens         OauthToken[]
+
+  @@index([organizationId, userId])
+  @@index([appId])
+  @@map("oauth_grants")
+}
+
+model OauthToken {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  grantId        String     @db.Uuid
+  type           String // ACCESS | REFRESH
+  tokenHash      String     @unique
+  expiresAt      DateTime
+  rotatedAt      DateTime?
+  revokedAt      DateTime?
+  lastUsedAt     DateTime?
+  createdAt      DateTime   @default(now())
+  grant          OauthGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([grantId])
+  @@index([expiresAt])
+  @@map("oauth_tokens")
 }

@@ -31,7 +31,7 @@ export class BranchDto {
 
 /** Left out of exports: credentials, link secrets and encrypted blobs. */
 const SECRET = /hash|secret|token|password|payload|encrypted|widgetkey/i;
-const SKIP_MODELS = new Set(['Session', 'ApiKey', 'SystemEmail', 'OutboxEvent', 'ComShopper']);
+const SKIP_MODELS = new Set(['Session', 'ApiKey', 'SystemEmail', 'OutboxEvent', 'ComShopper', 'ApiIdempotency', 'OauthCode', 'OauthToken']);
 /** Personal to one person: an administrator's export does not read other people's mail or assistant chats. */
 const PRIVATE_MODELS = new Set(['MailMessage', 'MailEntry', 'MailAttachment', 'MailSignature', 'MailDelivery', 'AiConversation', 'Notification']);
 const MAX_ROWS = 50_000;
@@ -108,7 +108,7 @@ export class WorkspaceService {
     for (const model of Prisma.dmmf.datamodel.models) {
       if (SKIP_MODELS.has(model.name) || PRIVATE_MODELS.has(model.name)) continue;
       if (!model.fields.some((f) => f.name === 'organizationId')) continue;
-      const select = Object.fromEntries(model.fields.filter((f) => f.kind !== 'object' && !SECRET.test(f.name)).map((f) => [f.name, true]));
+      const select = Object.fromEntries(model.fields.filter((f) => f.kind !== 'object' && !SECRET.test(f.name) && !f.name.endsWith('Enc')).map((f) => [f.name, true]));
       const delegate = (this.prisma as unknown as Record<string, { findMany: (a: unknown) => Promise<unknown[]> }>)[model.name[0].toLowerCase() + model.name.slice(1)];
       const rows = await delegate.findMany({ where: { organizationId: u.organizationId }, select, take: MAX_ROWS + 1 });
       if (rows.length > MAX_ROWS) truncated.push(model.name);
