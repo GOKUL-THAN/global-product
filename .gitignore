@@ -12,6 +12,7 @@ playwright-report
 *.tsbuildinfo
 dist-e2e
 .next-e2e
+dist-load
 
 backups
 infrastructure/certs

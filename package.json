@@ -12,6 +12,7 @@
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspace @gm/api",
     "lint": "npm run lint --workspaces --if-present",
+    "backup": "node scripts/backup.mjs",
     "db:start": "node scripts/dev-postgres.mjs",
     "db:migrate": "npm run db:migrate --workspace @gm/api",
     "db:seed": "npm run db:seed --workspace @gm/api",
@@ -19,5 +20,10 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1"
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "deepmerge-ts": "^8.0.0",
+    "postcss": "^8.5.35"
   }
 }
