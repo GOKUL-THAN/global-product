@@ -27,13 +27,16 @@ export class LineDto {
   @IsOptional() @IsString() @Matches(/^[0-9]{4,8}$/, { message: 'hsn must be 4-8 digits' }) hsn?: string;
   @IsNumber({ maxDecimalPlaces: 3 }) @Min(0.001) @Max(1_000_000) quantity: number;
   @IsInt() @Min(0) @Max(PAISE) ratePaise: number;
-  @IsIn(GST_RATES as unknown as number[]) gstRate: number;
+  /** Indian GST companies: required. */
+  @IsOptional() @IsIn(GST_RATES as unknown as number[]) gstRate?: number;
+  /** VAT and sales tax companies: a code set up under Books, Company and tax. */
+  @IsOptional() @IsString() @Length(1, 20) taxCode?: string;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(400) cessRate?: number;
 }
 export class CurrencyFields {
-  /** ISO currency of the line rates. Foreign documents are booked in INR at fxRate. */
+  /** ISO currency of the line rates. Foreign documents are booked in the base currency at fxRate. */
   @IsOptional() @Matches(/^[A-Z]{3}$/, { message: 'currency must be a 3-letter code' }) currency?: string;
-  /** Rupees per one unit of the foreign currency. */
+  /** Base currency per one unit of the foreign currency. Omit to use the stored rate for the document date. */
   @IsOptional() @IsNumber({ maxDecimalPlaces: 6 }) @Min(0.000001) @Max(100000) fxRate?: number;
 }
 export class InvoiceDto extends CurrencyFields {

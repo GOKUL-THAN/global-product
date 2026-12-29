@@ -4,10 +4,12 @@ import { api, post } from '@/lib/api';
 import { btn, DataTable, FormModal, inr, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
 import { todayISO } from '@/lib/format';
+import { useTaxField } from '@/components/tax-field';
 
 export default function PoBills() {
   const canWrite = useMe().permissions.includes('books.write'); const [po, setPo] = useState<any>(null);
   const { data, error, reload } = useList(() => api('/books/purchase-orders/unbilled'), []); const grni = useList(() => api('/books/reports/grni'), [po]);
+  const tax = useTaxField();
   const today = todayISO();
   return (
     <div className="space-y-4"><h1 className="text-2xl font-semibold">Bill from purchase orders</h1>
@@ -17,8 +19,8 @@ export default function PoBills() {
         columns={[{ header: 'Order', cell: (o: any) => o.number }, { header: 'Supplier', cell: (o: any) => o.supplier }, { header: 'Items to bill', cell: (o: any) => o.lines.filter((l: any) => l.billableQty > 0).map((l: any) => `${l.sku} × ${l.billableQty}`).join(', ') }, { header: 'Value (before GST)', cell: (o: any) => inr(o.billableValuePaise) },
           { header: '', cell: (o: any) => canWrite && <button className="text-accent-text" onClick={() => setPo(o)}>Create bill</button> }]} />
       {po && <FormModal title={`Bill ${po.number}`} submitLabel="Create draft bill" onClose={() => setPo(null)} initial={{ issueDate: today, dueDate: today }}
-        onSubmit={async (v) => { const b = await post('/books/bills/from-po', { purchaseOrderId: po.id, vendorRef: v.vendorRef, issueDate: v.issueDate, dueDate: v.dueDate }); reload(); location.assign(`/books/bills/${b.id}`); }}
-        fields={[{ name: 'vendorRef', label: 'Vendor invoice number' }, { name: 'issueDate', label: 'Bill date', type: 'date', required: true }, { name: 'dueDate', label: 'Due date', type: 'date', required: true }]} />}
+        onSubmit={async (v) => { const b = await post('/books/bills/from-po', { purchaseOrderId: po.id, vendorRef: v.vendorRef, issueDate: v.issueDate, dueDate: v.dueDate, taxCode: tax.gst ? undefined : v.taxCode }); reload(); location.assign(`/books/bills/${b.id}`); }}
+        fields={[{ name: 'vendorRef', label: 'Vendor invoice number' }, { name: 'issueDate', label: 'Bill date', type: 'date', required: true }, { name: 'dueDate', label: 'Due date', type: 'date', required: true }, ...(tax.gst ? [] : [tax.field])]} />}
     </div>
   );
 }

@@ -40,5 +40,9 @@ export const DEFAULT_COA: { code: string; name: string; type: string; systemKey?
   { code: '5500', name: 'Employee Expense Claims', type: 'EXPENSE', systemKey: 'CLAIM_EXP' },
   { code: '5900', name: 'Other Expenses', type: 'EXPENSE' },
 ];
+export const TAX_COA = [
+  { code: '2150', name: 'Tax Output (VAT / Sales Tax)', type: 'LIABILITY', systemKey: 'TAX_OUT' },
+  { code: '1240', name: 'Tax Input Credit (VAT)', type: 'ASSET', systemKey: 'TAX_IN' },
+];
 export const GST_RATES = [0, 5, 12, 18, 28] as const;
 export const STATE_RE = /^(0[1-9]|[12][0-9]|3[0-8]|97|99)$/;

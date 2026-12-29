@@ -10,7 +10,8 @@ import { CurrentUser } from '../common/guards';
 import { Public, RequirePermissions, RequireProduct } from '../common/auth.types';
 import type { AuthUser } from '../common/auth.types';
 import { BooksService } from '../books/books.service';
-import { computeTotals } from '../books/gst';
+import { indiaGst } from '../books/tax/engine';
+import { requireGst } from '../books/tax/entity';
 import { nextCode } from '../common/sequence';
 import { MONTHS, periodStart } from './periods';
 import { randomToken, sha256 } from '../common/crypto.util';
@@ -135,6 +136,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   }
   async subscribe(u: AuthUser, b: SubscriptionDto) {
     if (!(await this.booksOn(u.organizationId))) throw new BadRequestException('Billing raises its invoices in Books, which is not active for this organization');
+    await requireGst(this.prisma, u.organizationId, 'Subscription billing');
     // Issuing posts to the ledger, so it needs the same right as issuing by hand.
     if (b.autoIssue && !(u.permissions.has('books.write') && (await this.access.productsFor(u.id, u.organizationId)).some((p) => p.key === 'books')))
       throw new ForbiddenException('Issuing invoices automatically needs Books write access');
@@ -256,6 +258,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       await tx.$queryRaw`SELECT id FROM bill_subscriptions WHERE id = ${id}::uuid FOR UPDATE`;
       const s = await tx.billSubscription.findUniqueOrThrow({ where: { id }, include: { plan: true } });
       if (s.status !== 'ACTIVE' || s.nextBillingDate > today) return false;
+      const entity = await requireGst(tx, s.organizationId, 'Subscription billing');
       const org = await tx.organization.findUniqueOrThrow({ where: { id: s.organizationId }, select: { stateCode: true } });
       if (!org.stateCode) throw new BadRequestException('Organization GSTIN / state is not set — add it under Admin → Organization');
       const party = await tx.booksParty.findFirst({ where: { id: s.customerId, organizationId: s.organizationId, deletedAt: null } });
@@ -281,9 +284,9 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       const plain = !discount && !adjust;
       const items = [item(`${s.plan.name} (${iso(from)} to ${iso(to)})${notes ? ` – ${notes}` : ''}`, plain ? s.quantity : 1, Number(plain ? s.ratePaise : base))];
       if (used && s.plan.usagePricePaise > 0n) items.push(item(`Usage: ${used} ${s.plan.usageUnit ?? 'units'}`, used, Number(s.plan.usagePricePaise)));
-      const t = computeTotals(items, pos === org.stateCode);
+      const t = indiaGst.compute(items, { sellerRegion: org.stateCode, buyerRegion: pos });
       const invoice = await tx.booksInvoice.create({ data: {
-        organizationId: s.organizationId, customerId: party.id, issueDate: today, dueDate: addDays(today, DUE_DAYS), placeOfSupply: pos, notes: `Subscription ${s.code}`,
+        organizationId: s.organizationId, customerId: party.id, issueDate: today, dueDate: addDays(today, DUE_DAYS), placeOfSupply: pos, notes: `Subscription ${s.code}`, legalEntityId: entity.id,
         subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, totalPaise: t.total,
         lines: { create: t.lines.map((l) => ({ description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: BigInt(l.ratePaise), gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise })) },
       } });
