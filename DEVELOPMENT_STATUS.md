@@ -3,7 +3,7 @@
 ## Milestone 24 — Missing features batch and deployment files (2026-12-23)
 **Built:** scoped/expiring API keys; signed webhooks; project subtasks, dependencies, milestones, timeline and timers; Desk attachments, merge, business-hours SLA, auto-assignment and CSAT; stock takes and product CSV; cash flow and monthly budgets; customer links for quotes and files; public help centre and careers page; quote/invoice printing; Flow webhook action; analytics metrics for newer products. Fixed an SSRF hole in the Flow webhook action.
 **Checked:** API type check clean; Jest 230/230 (31 suites); API and web production builds; Playwright 37/37.
-**Not checked:** Dockerfiles, Nginx, compose, CI workflow and `scripts/backup.mjs` have never been run. Webhooks have only reached a local test receiver. No test covers printing or Flow webhook delivery.
+**Not checked:** Dockerfiles, Nginx, compose, CI workflow have never been run. `scripts/backup.mjs` has been run against a temporary PostgreSQL 17 database only. Webhooks have only reached a local test receiver. No test covers printing or Flow webhook delivery.
 **Upgrade:** `npx prisma migrate deploy` in `apps/api` (additive migrations).
 **Later the same day:** another tool added scheduled flows and other changes. The duplicate cash-flow route was resolved (its report is now `books/reports/cash-movements`).
 

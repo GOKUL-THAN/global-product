@@ -21,7 +21,7 @@ npm run test:e2e            # Playwright e2e (Edge) — builds, starts Postgres/
 Stop: Ctrl+C in each terminal.
 
 ## Test accounts (seed, local-dev only)
-`owner@acme-demo.test`, `sales@acme-demo.test`, `accounts@acme-demo.test`, `hr@acme-demo.test`, `support@acme-demo.test`, `employee@acme-demo.test` — password from `SEED_DEMO_PASSWORD` or the default in `apps/api/prisma/seed.txt`.
+`owner@acme-demo.test`, `sales@acme-demo.test`, `accounts@acme-demo.test`, `hr@acme-demo.test`, `support@acme-demo.test`, `employee@acme-demo.test` — password from `SEED_DEMO_PASSWORD`; without it the seed generates a random one and prints it once. No password is kept in the source.
 
 ## Notes
 - Docker Compose (`docker-compose.yml`) is written but unverified (no Docker on the dev machine); use `npm run db:start` for local Postgres.
@@ -35,4 +35,4 @@ Expense claims, Recruit, payroll components and Forms. After pulling, run `npx p
 ## Integrations and public pages
 - API keys: Admin → API keys; send `Authorization: Bearer gmk_…`. Webhooks: Admin → Webhooks.
 - Public pages: `/help/{org-slug}`, `/careers/{org-slug}`, plus quote, file and rating links created inside the app.
-- Production files (unverified): `docker-compose.prod.yml`, `infrastructure/`. Backup (needs `pg_dump`): `node scripts/backup.mjs`.
+- Production files (unverified): `docker-compose.prod.yml`, `infrastructure/`. Backup (needs PostgreSQL client tools): `npm run backup`; check it restores: `node scripts/backup.mjs verify <folder>`.

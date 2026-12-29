@@ -1,6 +1,6 @@
 # API reference
 
-Generated 2026-12-23 from the running API's OpenAPI description (436 operations). Request and response schemas: Swagger UI at `/docs` in development.
+Generated 2026-12-24 from the running API's OpenAPI description (682 operations). Request and response schemas: Swagger UI at `/docs` in development.
 
 ## Conventions
 - Auth: `Authorization: Bearer <access token>` (15 minutes). Refresh: `POST /auth/refresh` with the httpOnly `gm_refresh` cookie (browsers) or `refreshToken` in the body (other clients).
@@ -17,6 +17,13 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 ## admin
 | Method | Path |
 |---|---|
+| GET | `/admin/webhooks` |
+| POST | `/admin/webhooks` |
+| PATCH | `/admin/webhooks/{id}` |
+| DELETE | `/admin/webhooks/{id}` |
+| GET | `/admin/webhooks/{id}/deliveries` |
+| POST | `/admin/webhooks/{id}/ping` |
+| POST | `/admin/webhooks/deliveries/{id}/redeliver` |
 | GET | `/admin/organization` |
 | PATCH | `/admin/organization` |
 | GET | `/admin/usage` |
@@ -33,14 +40,22 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | POST | `/admin/products/{key}/activate` |
 | POST | `/admin/products/{key}/deactivate` |
 | GET | `/admin/audit-logs` |
+| GET | `/admin/mail-log` |
+| POST | `/admin/mail-log/{id}/retry` |
 | GET | `/admin/api-keys` |
 | POST | `/admin/api-keys` |
 | DELETE | `/admin/api-keys/{id}` |
+| GET | `/admin/integration-events` |
+| POST | `/admin/integration-events/{id}/retry` |
 
 ## ai
 | Method | Path |
 |---|---|
+| POST | `/ai/receipt` |
+| POST | `/ai/tickets/{id}/reply-draft` |
 | GET | `/ai/status` |
+| PUT | `/ai/settings` |
+| GET | `/ai/usage` |
 | GET | `/ai/conversations` |
 | POST | `/ai/conversations` |
 | GET | `/ai/conversations/{id}` |
@@ -51,6 +66,13 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 ## analytics
 | Method | Path |
 |---|---|
+| GET | `/analytics/metrics` |
+| POST | `/analytics/metrics` |
+| GET | `/analytics/metrics/{id}/query` |
+| DELETE | `/analytics/metrics/{id}` |
+| GET | `/analytics/schedules` |
+| POST | `/analytics/schedules` |
+| DELETE | `/analytics/schedules/{id}` |
 | GET | `/analytics/catalog` |
 | GET | `/analytics/overview` |
 | GET | `/analytics/query` |
@@ -64,6 +86,10 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 ## auth
 | Method | Path |
 |---|---|
+| GET | `/auth/sso/config` |
+| PUT | `/auth/sso/config` |
+| GET | `/auth/sso/start/{slug}` |
+| GET | `/auth/sso/callback` |
 | POST | `/auth/register` |
 | POST | `/auth/login` |
 | POST | `/auth/refresh` |
@@ -75,6 +101,8 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | POST | `/auth/resend-verification` |
 | GET | `/auth/me` |
 | POST | `/auth/switch-org` |
+| POST | `/auth/change-password` |
+| GET | `/auth/activity` |
 | POST | `/auth/mfa/setup` |
 | POST | `/auth/mfa/enable` |
 | POST | `/auth/mfa/disable` |
@@ -85,6 +113,9 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | Method | Path |
 |---|---|
 | GET | `/automation/meta` |
+| GET | `/automation/approvals` |
+| POST | `/automation/approvals/{id}/approve` |
+| POST | `/automation/approvals/{id}/reject` |
 | GET | `/automation/flows` |
 | POST | `/automation/flows` |
 | GET | `/automation/flows/{id}/runs` |
@@ -105,12 +136,27 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | GET | `/billing/subscriptions/{id}` |
 | PATCH | `/billing/subscriptions/{id}` |
 | POST | `/billing/run` |
+| GET | `/billing/coupons` |
+| POST | `/billing/coupons` |
+| GET | `/billing/subscriptions/{id}/usage` |
+| POST | `/billing/subscriptions/{id}/usage` |
+| POST | `/billing/subscriptions/{id}/portal-link` |
 
 ## books
 | Method | Path |
 |---|---|
+| GET | `/books/recurring` |
+| POST | `/books/recurring` |
+| PATCH | `/books/recurring/{id}` |
+| DELETE | `/books/recurring/{id}` |
+| POST | `/books/recurring/run` |
+| GET | `/books/assets` |
+| POST | `/books/assets` |
+| POST | `/books/assets/depreciate` |
+| POST | `/books/assets/{id}/dispose` |
 | GET | `/books/bank/accounts` |
 | POST | `/books/bank/import` |
+| POST | `/books/bank/import-file` |
 | GET | `/books/bank/lines` |
 | GET | `/books/bank/summary` |
 | POST | `/books/bank/auto-match` |
@@ -118,6 +164,7 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | POST | `/books/bank/lines/{id}/match` |
 | POST | `/books/bank/lines/{id}/unmatch` |
 | POST | `/books/bank/lines/{id}/entry` |
+| POST | `/books/year-close` |
 | GET | `/books/period-lock` |
 | PUT | `/books/period-lock` |
 | GET | `/books/credit-notes` |
@@ -162,6 +209,7 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | POST | `/books/expenses` |
 | GET | `/books/journal` |
 | POST | `/books/journal` |
+| POST | `/books/journal/opening-balances` |
 | POST | `/books/journal/{id}/reverse` |
 | GET | `/books/reports/trial-balance` |
 | GET | `/books/reports/profit-loss` |
@@ -169,6 +217,11 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | GET | `/books/reports/general-ledger` |
 | GET | `/books/reports/receivables-aging` |
 | GET | `/books/reports/gst-summary` |
+| GET | `/books/reports/gstr1.csv` |
+| GET | `/books/reports/cash-movements` |
+| GET | `/books/reports/cash-flow` |
+| GET | `/books/reports/budget` |
+| PUT | `/books/budgets` |
 
 ## campaigns
 | Method | Path |
@@ -190,6 +243,7 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | DELETE | `/campaigns/segments/{id}` |
 | POST | `/campaigns/segments/{id}/refresh` |
 | POST | `/campaigns/events/track` |
+| POST | `/campaigns/bounces` |
 
 ## commerce
 | Method | Path |
@@ -200,8 +254,37 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | POST | `/commerce/listings` |
 | PATCH | `/commerce/listings/{id}` |
 | DELETE | `/commerce/listings/{id}` |
+| POST | `/commerce/listings/{id}/image` |
+| GET | `/commerce/coupons` |
+| POST | `/commerce/coupons` |
+| DELETE | `/commerce/coupons/{id}` |
+| POST | `/commerce/orders/{id}/return` |
+| GET | `/commerce/reviews` |
+| POST | `/commerce/reviews/{id}/decision` |
 | GET | `/commerce/orders` |
 | POST | `/commerce/orders/{id}/decision` |
+
+## compliance
+| Method | Path |
+|---|---|
+| GET | `/compliance/dashboard` |
+| GET | `/compliance/policies` |
+| POST | `/compliance/policies` |
+| PATCH | `/compliance/policies/{id}` |
+| DELETE | `/compliance/policies/{id}` |
+| POST | `/compliance/policies/{id}/publish` |
+| POST | `/compliance/policies/{id}/acknowledge` |
+| GET | `/compliance/policies/{id}/history` |
+| GET | `/compliance/risks` |
+| POST | `/compliance/risks` |
+| GET | `/compliance/risks.csv` |
+| PATCH | `/compliance/risks/{id}` |
+| GET | `/compliance/incidents` |
+| POST | `/compliance/incidents` |
+| PATCH | `/compliance/incidents/{id}` |
+| GET | `/compliance/privacy-requests` |
+| POST | `/compliance/privacy-requests` |
+| PATCH | `/compliance/privacy-requests/{id}` |
 
 ## creator
 | Method | Path |
@@ -217,29 +300,47 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | GET | `/creator/tables/{id}/records` |
 | POST | `/creator/tables/{id}/records` |
 | GET | `/creator/tables/{id}/export` |
+| GET | `/creator/tables/{id}/report` |
+| POST | `/creator/tables/{id}/import` |
 | PATCH | `/creator/records/{id}` |
 | DELETE | `/creator/records/{id}` |
 
 ## crm
 | Method | Path |
 |---|---|
+| GET | `/crm/price-books` |
+| GET | `/crm/order-options` |
+| POST | `/crm/quotes/{id}/sales-order` |
+| GET | `/crm/settings` |
+| PUT | `/crm/settings` |
+| POST | `/crm/territories` |
+| DELETE | `/crm/territories/{id}` |
+| POST | `/crm/quotes/{id}/share` |
 | GET | `/crm/quotes` |
 | POST | `/crm/quotes` |
 | GET | `/crm/quotes/{id}` |
 | PATCH | `/crm/quotes/{id}` |
 | DELETE | `/crm/quotes/{id}` |
 | POST | `/crm/quotes/{id}/duplicate` |
+| POST | `/crm/quotes/{id}/revise` |
 | POST | `/crm/quotes/{id}/send` |
 | POST | `/crm/quotes/{id}/accept` |
 | POST | `/crm/quotes/{id}/reject` |
 | GET | `/crm/dashboard` |
 | GET | `/crm/pipeline` |
+| GET | `/crm/pipelines` |
+| POST | `/crm/pipelines` |
+| PATCH | `/crm/pipelines/{id}` |
+| DELETE | `/crm/pipelines/{id}` |
 | GET | `/crm/forecast` |
 | GET | `/crm/leads` |
 | POST | `/crm/leads` |
 | GET | `/crm/leads/export` |
 | POST | `/crm/leads/import` |
 | POST | `/crm/leads/assign` |
+| POST | `/crm/leads/merge` |
+| POST | `/crm/contacts/merge` |
+| GET | `/crm/leads/duplicates` |
 | GET | `/crm/leads/{id}` |
 | PATCH | `/crm/leads/{id}` |
 | DELETE | `/crm/leads/{id}` |
@@ -248,6 +349,7 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | POST | `/crm/contacts` |
 | GET | `/crm/contacts/export` |
 | POST | `/crm/contacts/import` |
+| GET | `/crm/contacts/duplicates` |
 | GET | `/crm/contacts/{id}` |
 | PATCH | `/crm/contacts/{id}` |
 | DELETE | `/crm/contacts/{id}` |
@@ -270,9 +372,24 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | POST | `/crm/custom-fields` |
 | DELETE | `/crm/custom-fields/{id}` |
 
+## cron
+| Method | Path |
+|---|---|
+| GET | `/cron/tick` |
+
 ## desk
 | Method | Path |
 |---|---|
+| GET | `/desk/channels` |
+| POST | `/desk/channels/inbound-key` |
+| PUT | `/desk/channels/widget` |
+| GET | `/desk/settings` |
+| PUT | `/desk/settings` |
+| GET | `/desk/reports/csat` |
+| POST | `/desk/tickets/{id}/attachments` |
+| GET | `/desk/tickets/{id}/attachments` |
+| GET | `/desk/attachments/{id}` |
+| POST | `/desk/tickets/{id}/merge` |
 | GET | `/desk/customer-history` |
 | GET | `/desk/dashboard` |
 | GET | `/desk/reports/summary` |
@@ -283,6 +400,7 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | PATCH | `/desk/tickets/{id}` |
 | POST | `/desk/tickets/{id}/assign` |
 | POST | `/desk/tickets/{id}/status` |
+| POST | `/desk/tickets/{id}/split` |
 | POST | `/desk/tickets/{id}/messages` |
 | GET | `/desk/sla` |
 | PUT | `/desk/sla` |
@@ -295,9 +413,19 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | PATCH | `/desk/articles/{id}` |
 | DELETE | `/desk/articles/{id}` |
 
+## executive
+| Method | Path |
+|---|---|
+| GET | `/executive/summary` |
+
 ## expense
 | Method | Path |
 |---|---|
+| GET | `/expense/policies` |
+| PUT | `/expense/policies` |
+| GET | `/expense/advance-people` |
+| GET | `/expense/advances` |
+| POST | `/expense/advances` |
 | GET | `/expense/projects` |
 | GET | `/expense/report` |
 | GET | `/expense/claims` |
@@ -319,24 +447,55 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | GET | `/forms` |
 | POST | `/forms` |
 | GET | `/forms/{id}` |
+| PATCH | `/forms/{id}` |
 | DELETE | `/forms/{id}` |
+| GET | `/forms/{id}/submissions/{submissionId}/files/{key}` |
 | PATCH | `/forms/{id}/status` |
 
-## forms (public)
+## insights
 | Method | Path |
 |---|---|
-| GET | `/public/forms/{token}` |
-| POST | `/public/forms/{token}` |
-
-## integration
-| Method | Path |
-|---|---|
-| GET | `/admin/integration-events` |
-| POST | `/admin/integration-events/{id}/retry` |
+| GET | `/insights/cash-flow` |
+| GET | `/insights/late-payments` |
+| GET | `/insights/restock` |
+| GET | `/insights/deals` |
+| GET | `/insights/churn` |
+| GET | `/insights/anomalies` |
 
 ## inventory
 | Method | Path |
 |---|---|
+| GET | `/inventory/purchase-requests` |
+| POST | `/inventory/purchase-requests` |
+| POST | `/inventory/purchase-requests/from-low-stock` |
+| POST | `/inventory/purchase-requests/{id}/approve` |
+| POST | `/inventory/purchase-requests/{id}/reject` |
+| POST | `/inventory/purchase-requests/{id}/cancel` |
+| POST | `/inventory/purchase-requests/{id}/order` |
+| GET | `/inventory/lookup` |
+| GET | `/inventory/availability` |
+| GET | `/inventory/bins` |
+| POST | `/inventory/bins` |
+| GET | `/inventory/price-lists` |
+| PUT | `/inventory/price-lists` |
+| PUT | `/inventory/partners/{id}/price-list` |
+| GET | `/inventory/products/{id}/details` |
+| PUT | `/inventory/products/{id}/costing` |
+| POST | `/inventory/products/{id}/variants` |
+| PUT | `/inventory/products/{id}/kit` |
+| POST | `/inventory/products/{id}/assemble` |
+| POST | `/inventory/products/{id}/units` |
+| PUT | `/inventory/products/{id}/bin` |
+| POST | `/inventory/products/{id}/image` |
+| GET | `/inventory/products/{id}/image` |
+| GET | `/inventory/stock-takes` |
+| POST | `/inventory/stock-takes` |
+| GET | `/inventory/stock-takes/{id}` |
+| PUT | `/inventory/stock-takes/{id}/counts` |
+| POST | `/inventory/stock-takes/{id}/post` |
+| POST | `/inventory/stock-takes/{id}/cancel` |
+| GET | `/inventory/products/export` |
+| POST | `/inventory/products/import` |
 | GET | `/inventory/dashboard` |
 | GET | `/inventory/categories` |
 | POST | `/inventory/categories` |
@@ -388,6 +547,11 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | PATCH | `/mail/messages/{id}` |
 | DELETE | `/mail/messages/{id}` |
 | POST | `/mail/messages/{id}/retry` |
+| PUT | `/mail/signature` |
+| PUT | `/mail/messages/{id}/labels` |
+| GET | `/mail/messages/{id}/attachments/{attachmentId}` |
+| POST | `/mail/drafts/{id}/attachments` |
+| DELETE | `/mail/drafts/{id}/attachments/{attachmentId}` |
 | POST | `/mail/send` |
 | POST | `/mail/drafts` |
 | PUT | `/mail/drafts/{id}` |
@@ -396,6 +560,9 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 ## notifications
 | Method | Path |
 |---|---|
+| GET | `/notifications/stream` |
+| GET | `/notifications/preferences` |
+| PUT | `/notifications/preferences` |
 | GET | `/notifications` |
 | POST | `/notifications/read-all` |
 | POST | `/notifications/{id}/read` |
@@ -403,8 +570,28 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 ## people
 | Method | Path |
 |---|---|
+| GET | `/people/shifts` |
+| POST | `/people/shifts` |
+| GET | `/people/late-arrivals` |
+| GET | `/people/employees/{id}/pay-details` |
+| PATCH | `/people/employees/{id}/pay-details` |
+| GET | `/people/payslips/{id}` |
+| GET | `/people/payroll-payout/{id}` |
+| POST | `/people/payroll-template/india` |
+| GET | `/people/reviews` |
+| POST | `/people/reviews` |
+| POST | `/people/reviews/{id}/self` |
+| POST | `/people/reviews/{id}/assess` |
+| GET | `/people/employees/{id}/checklist` |
+| POST | `/people/checklist` |
+| POST | `/people/checklist/{id}/toggle` |
+| GET | `/people/employees/{id}/documents` |
+| POST | `/people/employees/{id}/documents` |
+| GET | `/people/documents/{id}/download` |
+| DELETE | `/people/documents/{id}` |
 | GET | `/people/dashboard` |
 | GET | `/people/me` |
+| PATCH | `/people/me` |
 | GET | `/people/directory` |
 | GET | `/people/users` |
 | GET | `/people/departments` |
@@ -445,6 +632,19 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 ## projects
 | Method | Path |
 |---|---|
+| PUT | `/projects/milestones/{id}/price` |
+| POST | `/projects/milestones/{id}/invoice` |
+| POST | `/projects/{id}/portal-link` |
+| GET | `/projects/timer` |
+| DELETE | `/projects/timer` |
+| POST | `/projects/timer/start` |
+| POST | `/projects/timer/stop` |
+| POST | `/projects/tasks/{taskId}/dependencies` |
+| DELETE | `/projects/tasks/{taskId}/dependencies/{dependsOnId}` |
+| PATCH | `/projects/milestones/{id}` |
+| DELETE | `/projects/milestones/{id}` |
+| GET | `/projects/{id}/milestones` |
+| POST | `/projects/{id}/milestones` |
 | GET | `/projects/dashboard` |
 | GET | `/projects/people` |
 | GET | `/projects/reports/utilization` |
@@ -472,16 +672,64 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | GET | `/projects/{id}/billing` |
 | POST | `/projects/{id}/bill` |
 
+## public
+| Method | Path |
+|---|---|
+| GET | `/public/t/o/{token}` |
+| GET | `/public/t/c/{token}` |
+| POST | `/public/desk/inbound/{key}` |
+| GET | `/public/desk/widget/{key}` |
+| POST | `/public/desk/widget/{key}` |
+| GET | `/public/desk/chat/{token}` |
+| POST | `/public/desk/chat/{token}` |
+| GET | `/public/offers/{token}` |
+| POST | `/public/offers/{token}` |
+| GET | `/public/projects/{token}` |
+| GET | `/public/quotes/{token}` |
+| POST | `/public/quotes/{token}/accept` |
+| POST | `/public/quotes/{token}/decline` |
+| GET | `/public/files/{token}` |
+| GET | `/public/files/{token}/download` |
+| GET | `/public/csat/{token}` |
+| POST | `/public/csat/{token}` |
+| GET | `/public/unsubscribe/{token}` |
+| POST | `/public/unsubscribe/{token}` |
+| GET | `/public/help/{slug}` |
+| GET | `/public/careers/{slug}` |
+| POST | `/public/careers/{slug}/apply` |
+| POST | `/public/shop/{slug}/register` |
+| POST | `/public/shop/{slug}/login` |
+| POST | `/public/shop/{slug}/delete-account` |
+| POST | `/public/shop/{slug}/forgot` |
+| POST | `/public/shop/{slug}/reset` |
+| GET | `/public/shop/{slug}/my-orders` |
+| GET | `/public/shop/{slug}` |
+| POST | `/public/shop/{slug}/orders` |
+| POST | `/public/orders/{token}/reviews` |
+| GET | `/public/orders/{token}` |
+| POST | `/public/orders/{token}/return` |
+| GET | `/public/shop/{slug}/images/{id}` |
+| GET | `/public/subscriptions/{token}` |
+| POST | `/public/subscriptions/{token}/cancel-request` |
+| GET | `/public/forms/{token}` |
+| POST | `/public/forms/{token}` |
+| POST | `/public/forms/{token}/files` |
+
 ## recruit
 | Method | Path |
 |---|---|
+| POST | `/recruit/candidates/{id}/email` |
+| GET | `/recruit/applications/{id}/offer` |
+| POST | `/recruit/applications/{id}/offer` |
 | GET | `/recruit/interviewers` |
+| GET | `/recruit/departments` |
 | GET | `/recruit/report` |
 | GET | `/recruit/jobs` |
 | POST | `/recruit/jobs` |
 | PATCH | `/recruit/jobs/{id}` |
 | GET | `/recruit/candidates` |
 | POST | `/recruit/candidates` |
+| PATCH | `/recruit/candidates/{id}` |
 | POST | `/recruit/candidates/{id}/resume` |
 | GET | `/recruit/candidates/{id}/resume` |
 | GET | `/recruit/applications` |
@@ -497,13 +745,6 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 |---|---|
 | GET | `/search` |
 
-## shop (public)
-| Method | Path |
-|---|---|
-| GET | `/public/shop/{slug}` |
-| POST | `/public/shop/{slug}/orders` |
-| GET | `/public/orders/{token}` |
-
 ## sign
 | Method | Path |
 |---|---|
@@ -516,31 +757,27 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | POST | `/sign/documents/{id}/verify` |
 | GET | `/sign/templates` |
 | POST | `/sign/templates` |
+| POST | `/sign/templates/{id}/bulk-send` |
 | DELETE | `/sign/templates/{id}` |
 | GET | `/sign/requests` |
 | POST | `/sign/requests` |
+| GET | `/sign/awaiting-me` |
+| POST | `/sign/awaiting-me/{id}/open` |
 | GET | `/sign/requests/{id}` |
 | POST | `/sign/requests/{id}/cancel` |
 | POST | `/sign/requests/{id}/remind` |
 | GET | `/sign/summary` |
-
-## sign (public)
-| Method | Path |
-|---|---|
 | GET | `/sign/public/{token}` |
 | GET | `/sign/public/{token}/file` |
 | POST | `/sign/public/{token}/sign` |
 | POST | `/sign/public/{token}/decline` |
 
-## unsubscribe (public)
-| Method | Path |
-|---|---|
-| GET | `/public/unsubscribe/{token}` |
-| POST | `/public/unsubscribe/{token}` |
-
 ## workdrive
 | Method | Path |
 |---|---|
+| POST | `/workdrive/files/{id}/links` |
+| GET | `/workdrive/files/{id}/links` |
+| DELETE | `/workdrive/links/{id}` |
 | GET | `/workdrive/folders` |
 | POST | `/workdrive/folders` |
 | GET | `/workdrive/folders/{id}` |
@@ -553,6 +790,7 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | POST | `/workdrive/files/upload` |
 | GET | `/workdrive/files/{id}/download` |
 | GET | `/workdrive/people` |
+| GET | `/workdrive/groups` |
 | GET | `/workdrive/shared-with-me` |
 | GET | `/workdrive/shares` |
 | POST | `/workdrive/shares` |
@@ -560,3 +798,15 @@ Generated 2026-12-23 from the running API's OpenAPI description (436 operations)
 | DELETE | `/workdrive/shares/{id}` |
 | GET | `/workdrive/activity` |
 | GET | `/workdrive/search` |
+
+## workspace
+| Method | Path |
+|---|---|
+| GET | `/workspace/branding` |
+| PUT | `/workspace/branding` |
+| GET | `/workspace/branches` |
+| POST | `/workspace/branches` |
+| GET | `/workspace/branches/{id}` |
+| DELETE | `/workspace/branches/{id}` |
+| PUT | `/workspace/branches/{id}/{kind}/{targetId}` |
+| GET | `/workspace/export` |
