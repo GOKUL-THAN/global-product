@@ -13,6 +13,8 @@ const studentNav: PortalNavGroup[] = [
   {
     items: [
       { icon: 'dashboard', label: 'Dashboard', href: '/student/dashboard', tab: 'Home' },
+      { icon: 'pulse', label: 'Learning Pulse', href: '/student/pulse' },
+      { icon: 'schedule', label: 'My Schedule', href: '/student/schedule' },
     ],
   },
   {
@@ -21,6 +23,11 @@ const studentNav: PortalNavGroup[] = [
       { icon: 'courses', label: 'My Courses', href: '/student/courses', tab: 'Courses' },
       { icon: 'doubts', label: 'Doubts & AI Tutor', href: '/student/doubts' },
       { icon: 'planner', label: 'Study Planner', href: '/student/planner' },
+      { icon: 'library', label: 'Study Library', href: '/student/library' },
+      { icon: 'leave', label: 'Leave', href: '/student/leave' },
+      { icon: 'feedback', label: 'Course Feedback', href: '/student/feedback' },
+      { icon: 'events', label: 'Activities', href: '/student/activities' },
+      { icon: 'messages', label: 'Messages', href: '/student/messages' },
     ],
   },
   {
@@ -36,6 +43,7 @@ const studentNav: PortalNavGroup[] = [
     title: 'Records',
     items: [
       { icon: 'attendance', label: 'Attendance', href: '/student/attendance' },
+      { icon: 'report', label: 'Report Card', href: '/student/report' },
       { icon: 'certificates', label: 'Certificates', href: '/student/certificates' },
       { icon: 'fees', label: 'Fees & Invoices', href: '/student/fees' },
     ],

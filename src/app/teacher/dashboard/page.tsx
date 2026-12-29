@@ -48,6 +48,7 @@ export default async function TeacherDashboardPage() {
         subtitle={waiting ? `${pendingSubmissions} to grade and ${openDoubts} open doubts are waiting for you.` : 'Nothing is waiting for your review.'}
       >
         <HeroAction href="/teacher/attendance" primary><CalendarCheck className="h-4 w-4" /> Mark attendance</HeroAction>
+        <HeroAction href="/teacher/radar">Class Radar</HeroAction>
         <HeroAction href="/teacher/classes"><Video className="h-4 w-4" /> Schedule class</HeroAction>
       </Hero>
 

@@ -11,6 +11,11 @@ export const dynamic = 'force-dynamic';
 
 async function mayOpen(user: User, prefix: string, url: string): Promise<boolean> {
   if (isTeachingAdmin(user.role)) return true;
+  if (prefix.startsWith('resource-')) {
+    // Library files: staff always, students while the material is shown to them.
+    if (user.role === 'TEACHER' || user.role === 'MENTOR') return true;
+    return user.role === 'STUDENT' && (await prisma.resource.count({ where: { fileUrl: url, isPublished: true } })) > 0;
+  }
   if (prefix.startsWith('assignment-')) {
     const assignment = await prisma.assignment.findUnique({
       where: { id: prefix.slice('assignment-'.length) },
@@ -36,7 +41,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const { id } = await params;
   const asset = await prisma.uploadedAsset.findUnique({ where: { id } });
   const prefix = asset?.filename.split('~')[0] ?? '';
-  if (!asset || !/^(assignment|submission)-/.test(prefix)) return NextResponse.json({ error: 'File not found' }, { status: 404 });
+  if (!asset || !/^(assignment|submission|resource)-/.test(prefix)) return NextResponse.json({ error: 'File not found' }, { status: 404 });
   if (!(await mayOpen(user, prefix, fileUrlFor(id)))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   return fileResponse(asset);
 }

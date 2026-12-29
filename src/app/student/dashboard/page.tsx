@@ -65,6 +65,7 @@ export default async function StudentDashboardPage() {
         subtitle={liveSessions[0] ? `Next class: ${liveSessions[0].title}, ${formatDateTime(liveSessions[0].startTime)}` : 'No class is scheduled. A short practice drill is a good use of the time.'}
       >
         <HeroAction href="/student/practice" primary>Start practice</HeroAction>
+        <HeroAction href="/student/pulse">Learning Pulse</HeroAction>
         <HeroAction href="/student/diagnostic">Diagnostic test</HeroAction>
       </Hero>
 

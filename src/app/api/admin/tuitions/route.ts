@@ -191,7 +191,7 @@ export async function POST(request: NextRequest) {
     if (action === 'ALLOCATE_STUDENT') {
       const batch = await prisma.batch.findUnique({
         where: { id: body.batchId },
-        include: { _count: { select: { students: true } } },
+        include: { _count: { select: { students: { where: { status: 'ACTIVE' } } } } },
       });
       if (!batch) return NextResponse.json({ error: 'Batch not found' }, { status: 404 });
       if (batch._count.students >= batch.capacity) {

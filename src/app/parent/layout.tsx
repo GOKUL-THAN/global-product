@@ -13,6 +13,8 @@ const parentNav: PortalNavGroup[] = [
   {
     items: [
       { icon: 'dashboard', label: 'Dashboard', href: '/parent/dashboard', tab: 'Home' },
+      { icon: 'pulse', label: 'Child Pulse', href: '/parent/pulse' },
+      { icon: 'schedule', label: 'Schedule', href: '/parent/schedule' },
     ],
   },
   {
@@ -22,6 +24,9 @@ const parentNav: PortalNavGroup[] = [
       { icon: 'attendance', label: 'Attendance', href: '/parent/attendance', tab: 'Attendance' },
       { icon: 'assignments', label: 'Assignments', href: '/parent/assignments' },
       { icon: 'tests', label: 'Test Results', href: '/parent/test-results' },
+      { icon: 'report', label: 'Report Cards', href: '/parent/report' },
+      { icon: 'certificates', label: 'Achievements & Doubts', href: '/parent/achievements' },
+      { icon: 'leave', label: 'Leave', href: '/parent/leave' },
     ],
   },
   {

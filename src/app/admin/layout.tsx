@@ -10,6 +10,12 @@ type NavItem = { label: string; href: string; icon: string; permission?: Permiss
 const adminNav: { title: string; items: NavItem[] }[] = [
   { title: 'Overview', items: [
     { label: 'Dashboard', href: '/', icon: 'BarChart3' },
+    { label: 'Command Center', href: '/command', icon: 'Activity', permission: 'monitoring:read' },
+    { label: 'Leave Requests', href: '/leave', icon: 'ClipboardList', permission: 'monitoring:read' },
+    { label: 'Study Library', href: '/library', icon: 'BookOpen', permission: 'courses:publish' },
+    { label: 'Course Feedback', href: '/feedback', icon: 'Quote', permission: 'courses:publish' },
+    { label: 'Reports & Exports', href: '/reports', icon: 'FileText', permission: 'monitoring:read' },
+    { label: 'Schedule & Events', href: '/schedule', icon: 'CalendarDays', permission: 'monitoring:read' },
     { label: 'Enquiries & Admissions', href: '/enquiries', icon: 'MessageSquare', permission: 'enquiries:read' },
   ] },
   { title: 'Website', items: [

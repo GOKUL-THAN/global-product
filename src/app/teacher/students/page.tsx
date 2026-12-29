@@ -17,7 +17,7 @@ export default async function TeacherStudentsPage() {
       : {
           OR: [
             { course: ownCourseWhere(user) },
-            { user: { studentProfile: { batchStudents: { some: { batch: { teacher: { userId: user.id } } } } } } },
+            { user: { studentProfile: { batchStudents: { some: { status: 'ACTIVE', batch: { teacher: { userId: user.id } } } } } } },
           ],
         },
     include: {

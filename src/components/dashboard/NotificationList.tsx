@@ -6,6 +6,7 @@ import { Bell, CheckCheck, Loader2 } from 'lucide-react';
 import { apiRequest } from '@/lib/clientApi';
 import { formatDateTime } from '@/lib/dates';
 import Notice, { type NoticeState } from '@/components/dashboard/Notice';
+import NotificationPreferences from '@/components/account/NotificationPreferences';
 import { NOTIFICATIONS_CHANGED } from '@/components/portal/NotificationBell';
 
 interface NotifItem {
@@ -61,6 +62,8 @@ export default function NotificationList({ title, subtitle }: { title: string; s
       </div>
 
       <Notice notice={notice} />
+
+      <NotificationPreferences />
 
       {loading ? (
         <div className="card p-10 text-center"><Loader2 className="w-6 h-6 animate-spin text-brand-600 mx-auto" /></div>

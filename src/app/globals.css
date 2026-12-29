@@ -598,3 +598,25 @@
 @media print {
   .exam-secure { display: none !important; }
 }
+
+/* Learning Pulse panels */
+.holo {
+  background:
+    radial-gradient(60% 120% at 100% 0%, rgba(34, 211, 238, 0.28), transparent 60%),
+    radial-gradient(50% 100% at 0% 100%, rgba(99, 102, 241, 0.35), transparent 60%),
+    #070d24;
+  border: 1px solid rgba(103, 232, 249, 0.22);
+}
+.holo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.09) 1px, transparent 1px);
+  background-size: 32px 32px;
+  pointer-events: none;
+}
+.holo-orbit { transform-origin: 60px 60px; animation: holo-spin 40s linear infinite; }
+@keyframes holo-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .holo-orbit { animation: none; } }

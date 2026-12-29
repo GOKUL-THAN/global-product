@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
       message: `${user.firstName} ${user.lastName} sent you a message.`,
       type: 'INFO',
       category: 'ACADEMIC',
-      link: earlier.sender.role === 'PARENT' ? '/parent/settings' : undefined,
+      link: earlier.sender.role === 'PARENT' ? '/parent/settings' : earlier.sender.role === 'STUDENT' ? '/student/messages' : undefined,
     });
     return NextResponse.json({ message }, { status: 201 });
   } catch (error) {

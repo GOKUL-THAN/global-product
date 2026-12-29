@@ -10,7 +10,7 @@ export default async function ParentProgressPage() {
   if (!user) return null;
   const links = await getParentLinkedChildren(user.id, {
     user: { select: { firstName: true, lastName: true, enrolments: { include: { course: { select: { title: true } } } } } },
-    batchStudents: { include: { batch: true } },
+    batchStudents: { where: { status: 'ACTIVE' }, include: { batch: true } },
   });
 
   return (

@@ -14,6 +14,8 @@ const teacherNav: PortalNavGroup[] = [
   {
     items: [
       { icon: 'dashboard', label: 'Dashboard', href: '/teacher/dashboard', tab: 'Home' },
+      { icon: 'pulse', label: 'Class Radar', href: '/teacher/radar' },
+      { icon: 'schedule', label: 'My Schedule', href: '/teacher/schedule' },
     ],
   },
   {
@@ -23,12 +25,15 @@ const teacherNav: PortalNavGroup[] = [
       { icon: 'classes', label: 'Live Classes', href: '/teacher/classes', tab: 'Classes' },
       { icon: 'attendance', label: 'Attendance', href: '/teacher/attendance' },
       { icon: 'students', label: 'Student Roster', href: '/teacher/students' },
+      { icon: 'leave', label: 'Leave Requests', href: '/teacher/leave' },
+      { icon: 'library', label: 'Study Library', href: '/teacher/library' },
     ],
   },
   {
     title: 'Assess',
     items: [
       { icon: 'assignments', label: 'Assignments', href: '/teacher/assignments', tab: 'Grading' },
+      { icon: 'gradebook', label: 'Gradebook', href: '/teacher/gradebook' },
       { icon: 'questions', label: 'Question Bank', href: '/teacher/question-bank' },
       { icon: 'tests', label: 'Tests & Exams', href: '/teacher/tests' },
     ],
@@ -38,6 +43,7 @@ const teacherNav: PortalNavGroup[] = [
     items: [
       { icon: 'doubts', label: 'Doubt Queue', href: '/teacher/doubts', tab: 'Doubts' },
       { icon: 'messages', label: 'Messages', href: '/teacher/messages' },
+      { icon: 'announce', label: 'Announcements', href: '/teacher/announcements' },
       { icon: 'notifications', label: 'Notifications', href: '/teacher/notifications' },
     ],
   },

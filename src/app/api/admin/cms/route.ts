@@ -20,7 +20,7 @@ export async function GET() {
         },
         orderBy: { updatedAt: 'desc' },
       }),
-      prisma.siteConfig.findMany({ orderBy: { key: 'asc' } }),
+      prisma.siteConfig.findMany({ where: { NOT: { key: { startsWith: 'leave.' } } }, orderBy: { key: 'asc' } }),
       prisma.activity.findMany({
         include: { _count: { select: { registrations: true } } },
         orderBy: { createdAt: 'desc' },

@@ -9,6 +9,7 @@ import {
   Layers, LayoutTemplate, LogOut, Menu, MessageSquare, Quote, Settings, Shield, ShieldAlert, Eye, ClipboardList, Users, X, type LucideIcon,
 } from 'lucide-react';
 import AdminErrorToast from './AdminErrorToast';
+import CommandPalette from '@/components/pulse/CommandPalette';
 
 const ICONS: Record<string, LucideIcon> = {
   Activity, BarChart3, Bell, BookOpen, CalendarDays, ClipboardCheck, CreditCard, FileText, GraduationCap,
@@ -86,6 +87,10 @@ export default function AdminShell({ groups, user, children }: {
           </button>
           <p className="font-display font-bold text-slate-900">{title}</p>
           <div className="ml-auto flex items-center gap-3">
+            <CommandPalette
+              items={groups.flatMap((group) => group.items.map((item) => ({ label: item.label, href: adminHref(item.href), group: group.title })))}
+              className="admin-icon-btn"
+            />
             <span className="admin-avatar">{user.name[0]}</span>
             <div className="hidden sm:block leading-tight">
               <p className="text-sm font-semibold text-slate-800">{user.name}</p>

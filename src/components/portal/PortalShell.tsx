@@ -3,6 +3,7 @@ import Link from 'next/link';
 import MobileLogoutButton from '@/components/dashboard/MobileLogoutButton';
 import NotificationBell from './NotificationBell';
 import PortalNav, { type PortalNavGroup } from './PortalNav';
+import CommandPalette from '@/components/pulse/CommandPalette';
 
 interface PortalShellProps {
   portalName: string;
@@ -24,6 +25,7 @@ export default function PortalShell({ portalName, homeHref, notificationsHref, u
           </span>
         </Link>
         <div className="flex items-center gap-1 sm:gap-2">
+          <CommandPalette items={groups.flatMap((group) => group.items.map((item) => ({ label: item.label, href: item.href, group: group.title })))} />
           <NotificationBell href={notificationsHref} />
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-700 text-xs font-semibold text-white">
             {user.firstName[0]}{user.lastName[0]}

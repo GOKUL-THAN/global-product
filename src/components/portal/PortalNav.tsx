@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
-  Award, BarChart3, Bell, BookOpen, CalendarCheck, ClipboardCheck, ClipboardList, CreditCard,
+  Activity, Award, BarChart3, CalendarDays, CalendarOff, FileText, Library, Megaphone, Star, Table, Trophy, Bell, BookOpen, CalendarCheck, ClipboardCheck, ClipboardList, CreditCard,
   Database, HelpCircle, LayoutDashboard, ListTodo, Menu, MessageSquare, Target, TrendingUp,
   User, Users, Video, X, type LucideIcon,
 } from 'lucide-react';
@@ -16,7 +16,8 @@ const ICONS = {
   diagnostic: BarChart3, assignments: ClipboardList, doubts: HelpCircle, planner: ListTodo,
   attendance: CalendarCheck, certificates: Award, fees: CreditCard, notifications: Bell,
   profile: User, children: Users, progress: TrendingUp, messages: MessageSquare,
-  classes: Video, students: Users, questions: Database,
+  classes: Video, students: Users, questions: Database, pulse: Activity,
+  schedule: CalendarDays, leave: CalendarOff, library: Library, feedback: Star, gradebook: Table, report: FileText, announce: Megaphone, events: Trophy,
 } satisfies Record<string, LucideIcon>;
 
 export interface PortalNavItem {

@@ -65,7 +65,7 @@ export default function TeacherMessagesPage() {
     <div className="max-w-4xl space-y-6">
       <div>
         <h1 className="text-2xl font-display font-bold text-gray-900">Messages</h1>
-        <p className="text-sm text-gray-500 mt-1">Read messages from parents and reply to them.</p>
+        <p className="text-sm text-gray-500 mt-1">Read messages from students and parents and reply to them.</p>
       </div>
 
       <Notice notice={notice} />

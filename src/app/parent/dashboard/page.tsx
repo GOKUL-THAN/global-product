@@ -30,6 +30,7 @@ export default async function ParentDashboardPage() {
     <div className="max-w-6xl space-y-6">
       <Hero eyebrow="Parent dashboard" title={`Welcome, ${user.firstName}`} subtitle="Attendance, progress, results and fees for your children.">
         <HeroAction href="/parent/settings" primary><MessageSquare className="h-4 w-4" /> Message faculty</HeroAction>
+        <HeroAction href="/parent/pulse">Child Pulse</HeroAction>
         <HeroAction href="/parent/children"><Users className="h-4 w-4" /> My children</HeroAction>
       </Hero>
 
