@@ -86,8 +86,8 @@ describe('GST golden amounts on every path', () => {
     expect(gstr3b).toMatchSnapshot('gstr3b');
     const csv = (await http().get(`/books/reports/gstr1.csv?from=${today}&to=${today}`).set(bearer(o.tok)).expect(200)).text;
     expect(sorted(csv.split(/\r?\n/).map((r) => r.replace(today, 'DATE').replace(/INV-\d+/, 'INV')))).toMatchSnapshot('gstr1');
-    const summary = await o.get(`/books/reports/gst-summary?from=${today}&to=${today}`);
-    expect({ output: summary.output, input: summary.input }).toMatchSnapshot('gst summary');
+    const { from: _sf, to: _st, ...summary } = await o.get(`/books/reports/gst-summary?from=${today}&to=${today}`);
+    expect(summary).toMatchSnapshot('gst summary');
   });
 
   it('purchase-order bills, quotes, subscriptions, shop orders, shipments and time billing', async () => {
