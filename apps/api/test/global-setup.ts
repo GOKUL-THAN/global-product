@@ -2,6 +2,7 @@ import { execSync } from 'child_process';
 import { PrismaClient } from '@prisma/client';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import { startFakeS3 } from './fake-s3';
 
 export default async function () {
   dotenv.config({ path: path.join(__dirname, '..', '.env') });
@@ -14,4 +15,10 @@ export default async function () {
   await admin.$disconnect();
   base.pathname = `/${testDb}`;
   execSync('npx prisma migrate deploy', { cwd: path.join(__dirname, '..'), env: { ...process.env, DATABASE_URL: base.toString() }, stdio: 'pipe' });
+  // TEST_STORAGE=s3 runs the whole suite with files in an S3 bucket: the in-memory one, never a real account.
+  if (process.env.TEST_STORAGE === 's3') {
+    const fake = await startFakeS3({ pageSize: 100 });
+    Object.assign(process.env, fake.env);
+    (globalThis as any).__fakeS3 = fake;
+  }
 }

@@ -23,4 +23,6 @@ jobs:
         working-directory: apps/api
       - run: npm run lint --workspace @gm/api
       - run: npm test
+      - run: npm test
+        env: { TEST_STORAGE: s3 }
       - run: npm run build

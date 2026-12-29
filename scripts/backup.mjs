@@ -1,18 +1,18 @@
 // Database and uploaded-file backups, with a restore check.
 //   node scripts/backup.mjs [outputDir]  back up into <outputDir or backups>/<time>/
 //   node scripts/backup.mjs verify <dir> restore that backup into a temporary database and compare
-// Reads DATABASE_URL and STORAGE_DIR from the environment, falling back to apps/api/.env.
+// Reads DATABASE_URL, STORAGE_DIR, STORAGE_DRIVER and S3_* from the environment, falling back to apps/api/.env.
+// With STORAGE_DRIVER=s3 the objects are downloaded from the bucket into files/ (build the API first).
 // Needs PostgreSQL client tools: on PATH, in PG_BIN, or in the usual Windows install folder (PG_DUMP overrides pg_dump).
-// To restore for real: pg_restore --clean --if-exists -d <url> db.dump, then copy files/ back.
+// To restore for real: pg_restore --clean --if-exists -d <url> db.dump, then copy files/ back
+// (local: into STORAGE_DIR; s3: run scripts/storage-copy.mjs with STORAGE_DIR set to the backup's files/ folder).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { bucket, setting, STORAGE_KEY } from './s3-from-env.mjs';
 
-const fromFile = (key) => {
-  try { return fs.readFileSync('apps/api/.env', 'utf8').match(new RegExp(`^${key}="?([^"\\r\\n]+)`, 'm'))?.[1]; } catch { return undefined; }
-};
-const source = new URL(process.env.DATABASE_URL ?? fromFile('DATABASE_URL') ?? '');
-const files = path.resolve(process.env.STORAGE_DIR ?? fromFile('STORAGE_DIR') ?? '.data/files');
+const source = new URL(setting('DATABASE_URL') ?? '');
+const files = path.resolve(setting('STORAGE_DIR') ?? '.data/files');
 
 function pgBin() {
   if (process.env.PG_BIN) return process.env.PG_BIN;
@@ -38,14 +38,27 @@ function rowCounts(database) {
 }
 const countFiles = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length : 0);
 
-function backup(out = 'backups') {
+async function download(target) {
+  const s3 = await bucket();
+  for (const { key } of await s3.listObjects('')) {
+    if (!STORAGE_KEY.test(key)) continue;
+    const content = await s3.getObject(key);
+    if (!content) continue; // deleted while the backup was running
+    fs.mkdirSync(path.dirname(path.join(target, key)), { recursive: true });
+    fs.writeFileSync(path.join(target, key), content);
+  }
+}
+
+async function backup(out = 'backups') {
   const dir = path.resolve(out, new Date().toISOString().replace(/[:.]/g, '-'));
   fs.mkdirSync(dir, { recursive: true });
   // Counted either side of the dump, so that writes made meanwhile are not reported as loss.
   const before = rowCounts(sourceDb);
   run('pg_dump', ['--format=custom', '--no-owner', `--file=${path.join(dir, 'db.dump')}`], sourceDb);
   const after = rowCounts(sourceDb);
-  if (fs.existsSync(files)) fs.cpSync(files, path.join(dir, 'files'), { recursive: true });
+  // Backing up the local folder while the files live in a bucket would pass the restore check and hold nothing.
+  if (setting('STORAGE_DRIVER') === 's3') await download(path.join(dir, 'files'));
+  else if (fs.existsSync(files)) fs.cpSync(files, path.join(dir, 'files'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ createdAt: new Date().toISOString(), before, after, files: countFiles(path.join(dir, 'files')) }, null, 2));
   console.log(`Backed up ${Object.keys(after).length} tables to ${dir}`);
 }
@@ -71,7 +84,7 @@ function verify(dir) {
 
 const [command, target] = process.argv.slice(2);
 try {
-  if (command !== 'verify') backup(command);
+  if (command !== 'verify') await backup(command);
   else if (command === 'verify' && target) verify(path.resolve(target));
   else throw new Error('Usage: node scripts/backup.mjs [verify <backup folder>]');
 } catch (e) {

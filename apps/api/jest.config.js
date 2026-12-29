@@ -6,4 +6,4 @@ module.exports = {
   transform: { '^.+\\.ts$': ['ts-jest', { diagnostics: false }] },
   testTimeout: 30000,
 };
-Object.assign(module.exports, { globalSetup: '<rootDir>/test/global-setup.ts', setupFiles: ['<rootDir>/test/setup-env.ts'] });
+Object.assign(module.exports, { globalSetup: '<rootDir>/test/global-setup.ts', globalTeardown: '<rootDir>/test/global-teardown.ts', setupFiles: ['<rootDir>/test/setup-env.ts'] });

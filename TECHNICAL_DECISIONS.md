@@ -69,3 +69,4 @@
 54. Replaces #8 for browsers: the refresh token is only in an httpOnly cookie; responses to the web Origin omit it. Other clients still receive it in the body.
 55. Unsubscribe links are HMAC-signed per contact and opt out only on POST, so link scanners change nothing.
 56. **Time zones and formats without a library**: `organizations.timeZone` decides business dates (server `common/time.ts`, fallback `ORG_TIMEZONE`); `users.timeZone` only changes how timestamps are shown. Screens format through `lib/format.ts` (en-IN, `Intl`). Date columns are calendar days and are never zone-shifted. Booking hours are held in a named zone.
+57. **Storage has two drivers behind `StorageService`** (local disk, S3-compatible). The S3 client is our own small SigV4 module (PUT, GET, DELETE, list), pinned to AWS's published signing examples, to avoid the SDK's dependency tree. Move to the SDK if instance roles, multipart or presigned URLs are needed.
