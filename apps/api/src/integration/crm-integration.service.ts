@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { scoreLead } from '../crm/crm.service';
 
 type Tx = Prisma.TransactionClient;
-export interface FormField { key: string; label: string; type: string; required?: boolean; options?: string[]; leadField?: string }
+export interface FormField { showIf?: { key: string; equals: string }; page?: number; key: string; label: string; type: string; required?: boolean; options?: string[]; leadField?: string }
 
 /** Forms → CRM: a submission to a lead-capture form becomes exactly one lead, owned by the form's creator. */
 @Injectable()

@@ -1,5 +1,6 @@
 import { unsubscribeUrl } from './unsubscribe';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { trackedHtml } from './tracking';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/audit.service';
 import { MailService } from '../common/mail.service';
@@ -9,8 +10,23 @@ import { OutboxService } from '../integration/outbox.service';
 
 type Op = 'equals' | 'contains' | 'startsWith' | 'endsWith' | 'isEmpty' | 'isNotEmpty';
 
+const BATCH = 100;
+
 @Injectable()
-export class CampaignsService {
+export class CampaignsService implements OnModuleInit, OnModuleDestroy {
+  private timer?: NodeJS.Timeout;
+  private running = false;
+  onModuleInit() {
+    if (process.env.OUTBOX_POLL_MS === '0') return; // tests call runDue() themselves
+    this.timer = setInterval(() => {
+      if (this.running) return;
+      this.running = true;
+      this.runDue().catch((e) => new Logger('Campaigns').error(e)).finally(() => (this.running = false));
+    }, 30_000);
+    this.timer.unref();
+  }
+  onModuleDestroy() { clearInterval(this.timer); }
+
   constructor(private prisma: PrismaService, private audit: AuditService, private outbox: OutboxService, private mail: MailService) {}
 
   // ───────── campaigns ─────────
@@ -37,7 +53,9 @@ export class CampaignsService {
     if (!c) throw new NotFoundException('Campaign not found');
     const sends = await this.prisma.campaignSend.groupBy({ by: ['status'], _count: { id: true }, where: { campaignId: id } });
     const events = await this.prisma.campaignEvent.groupBy({ by: ['type'], _count: { id: true }, where: { campaignId: id } });
-    return { ...c, sends, events };
+    const rows = c.subjectB ? await this.prisma.campaignSend.findMany({ where: { campaignId: id }, select: { variant: true, openedAt: true, clickedAt: true } }) : [];
+    const variants = ['A', 'B'].filter(() => !!c.subjectB).map((v) => { const x = rows.filter((r) => r.variant === v); return { variant: v, subject: v === 'A' ? c.subject : c.subjectB, sent: x.length, opened: x.filter((r) => r.openedAt).length, clicked: x.filter((r) => r.clickedAt).length }; });
+    return { ...c, sends, events, variants };
   }
 
   async create(u: AuthUser, body: d.CampaignDto) {
@@ -45,6 +63,10 @@ export class CampaignsService {
       throw new BadRequestException('templateId not found');
     if (body.segmentId && !(await this.prisma.campaignSegment.findFirst({ where: { id: body.segmentId, organizationId: u.organizationId } })))
       throw new BadRequestException('segmentId not found');
+    if (body.followUpOfId) {
+      if (!(await this.prisma.campaignCampaign.findFirst({ where: { id: body.followUpOfId, organizationId: u.organizationId } }))) throw new BadRequestException('followUpOfId not found');
+      body.status = 'SCHEDULED'; body.followUpDays ??= 3; body.followUpAudience ??= 'ALL';
+    }
     const row = await this.prisma.campaignCampaign.create({
       data: { organizationId: u.organizationId, createdById: u.id, ...body, scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : null },
     });
@@ -216,37 +238,95 @@ export class CampaignsService {
     // Consent: people who opted out are never sent to, even if a segment was built before they did.
     const withEmail = contacts.filter((c) => !!c.email && !c.marketingOptOut && !c.deletedAt);
 
+    const queued = withEmail.filter((c) => !c.emailBouncedAt);
     await this.prisma.$transaction(async (tx) => {
       // Conditional, so two concurrent requests cannot both send.
       const claimed = await tx.campaignCampaign.updateMany({ where: { id: campaign.id, status: campaign.status }, data: { status: 'SENDING', sentAt: new Date() } });
       if (!claimed.count) throw new ConflictException('Campaign is already sending');
-      const sends = withEmail.map((c) => ({
-        organizationId: u.organizationId, campaignId: campaign.id, contactId: c.id, email: c.email!, status: 'SENT', sentAt: new Date(),
-      }));
-      if (sends.length) await tx.campaignSend.createMany({ data: sends });
-      if (sends.length) await tx.campaignEvent.createMany({ data: sends.map((s) => ({ organizationId: u.organizationId, campaignId: campaign.id, contactId: s.contactId, type: 'SENT' })) });
-      await tx.campaignCampaign.update({ where: { id: campaign.id }, data: { status: 'COMPLETED', sentCount: sends.length } });
+      if (queued.length) await tx.campaignSend.createMany({ data: queued.map((c, i) => ({ organizationId: u.organizationId, campaignId: campaign.id, contactId: c.id, email: c.email!, status: 'QUEUED', variant: campaign.subjectB ? (i % 2 ? 'B' : 'A') : null })) });
     });
+    await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'campaign.sent', entity: 'campaign_campaigns', entityId: campaign.id, metadata: { recipients: queued.length } });
+    // The first batch goes out now; anything left is picked up by the queue runner.
+    await this.processQueue(campaign.id);
+    return { campaignId: campaign.id, recipients: queued.length };
+  }
 
-    const template = campaign.templateId ? await this.prisma.campaignTemplate.findFirst({ where: { id: campaign.templateId, organizationId: u.organizationId } }) : null;
-    const text = template?.textBody || (template?.htmlBody ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || campaign.subject;
-    const failed: string[] = [];
-    for (const c of withEmail) if (!(await this.mail.send({ organizationId: u.organizationId, to: c.email!, subject: campaign.subject, text: `${text}\n\n--\nUnsubscribe: ${unsubscribeUrl(c.id)}` }, { retry: false }))) failed.push(c.id);
-    if (failed.length) {
-      await this.prisma.campaignSend.updateMany({ where: { campaignId: campaign.id, contactId: { in: failed } }, data: { status: 'FAILED' } });
-      await this.prisma.campaignCampaign.update({ where: { id: campaign.id }, data: { sentCount: withEmail.length - failed.length } });
+  /** Delivers one batch of a sending campaign. Each row is claimed before mailing, so nobody is mailed twice. */
+  async processQueue(campaignId: string, limit = BATCH) {
+    const campaign = await this.prisma.campaignCampaign.findUnique({ where: { id: campaignId } });
+    if (!campaign || campaign.status !== 'SENDING') return 0;
+    const due = await this.prisma.campaignSend.findMany({ where: { campaignId, status: 'QUEUED' }, orderBy: { createdAt: 'asc' }, take: limit });
+    const template = campaign.templateId ? await this.prisma.campaignTemplate.findFirst({ where: { id: campaign.templateId, organizationId: campaign.organizationId } }) : null;
+    let done = 0;
+    for (const send of due) {
+      const claim = await this.prisma.campaignSend.updateMany({ where: { id: send.id, status: 'QUEUED' }, data: { status: 'SENT', sentAt: new Date() } });
+      if (!claim.count) continue;
+      const c = await this.prisma.crmContact.findUnique({ where: { id: send.contactId } });
+      if (!c || c.marketingOptOut || c.deletedAt || c.emailBouncedAt) { await this.prisma.campaignSend.update({ where: { id: send.id }, data: { status: 'UNSUBSCRIBED', sentAt: null } }); continue; }
+      const fill = (t: string, escape = false) => t.replace(/\{\{\s*(name|firstName|lastName)\s*\}\}/g, (_, k) => {
+        const v = k === 'name' ? `${c.firstName} ${c.lastName ?? ''}`.trim() : String((c as any)[k] ?? '');
+        return escape ? v.replace(/[&<>"]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[x]!) : v;
+      });
+      const subject = fill(send.variant === 'B' && campaign.subjectB ? campaign.subjectB : campaign.subject);
+      const text = fill(template?.textBody || (template?.htmlBody ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || campaign.subject);
+      const out = unsubscribeUrl(c.id);
+      const html = template?.htmlBody ? trackedHtml(fill(template.htmlBody, true), send.id, out) : undefined;
+      const ok = await this.mail.send({ organizationId: campaign.organizationId, to: send.email, subject, text: `${text}\n\n--\nUnsubscribe: ${out}`, html }, { retry: false });
+      if (ok) {
+        done++;
+        await this.prisma.campaignEvent.create({ data: { organizationId: campaign.organizationId, campaignId, contactId: c.id, sendId: send.id, type: 'SENT' } });
+        await this.prisma.campaignCampaign.update({ where: { id: campaignId }, data: { sentCount: { increment: 1 } } });
+      } else await this.prisma.campaignSend.update({ where: { id: send.id }, data: { status: 'FAILED' } });
     }
+    if (!(await this.prisma.campaignSend.count({ where: { campaignId, status: 'QUEUED' } }))) await this.prisma.campaignCampaign.updateMany({ where: { id: campaignId, status: 'SENDING' }, data: { status: 'COMPLETED' } });
+    return done;
+  }
 
-    await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'campaign.sent', entity: 'campaign_campaigns', entityId: campaign.id, metadata: { recipients: withEmail.length } });
-    return { campaignId: campaign.id, recipients: withEmail.length };
+  /** Starts scheduled and follow-up campaigns that are due, then drains the queues. */
+  async runDue(now = new Date()) {
+    let started = 0, sent = 0;
+    const waiting = await this.prisma.campaignCampaign.findMany({ where: { status: 'SCHEDULED', OR: [{ scheduledAt: { lte: now } }, { followUpOfId: { not: null } }] }, take: 100 });
+    for (const c of waiting) {
+      let contactIds: string[] | undefined;
+      if (c.followUpOfId) {
+        const parent = await this.prisma.campaignCampaign.findFirst({ where: { id: c.followUpOfId, organizationId: c.organizationId } });
+        if (!parent || parent.status !== 'COMPLETED' || !parent.sentAt || parent.sentAt.getTime() + (c.followUpDays ?? 0) * 86400e3 > now.getTime()) continue;
+        const rows = await this.prisma.campaignSend.findMany({ where: { campaignId: parent.id, status: 'SENT', ...(c.followUpAudience === 'UNOPENED' ? { openedAt: null } : c.followUpAudience === 'UNCLICKED' ? { clickedAt: null } : {}) }, select: { contactId: true } });
+        contactIds = rows.map((r) => r.contactId);
+        if (!contactIds.length) { await this.prisma.campaignCampaign.update({ where: { id: c.id }, data: { status: 'COMPLETED' } }); continue; }
+      }
+      try { await this.sendCampaign({ organizationId: c.organizationId, id: c.createdById! } as AuthUser, { campaignId: c.id, contactIds }); started++; }
+      catch (e) { new Logger('Campaigns').warn(`could not start ${c.id}: ${(e as Error).message}`); }
+    }
+    for (const c of await this.prisma.campaignCampaign.findMany({ where: { status: 'SENDING' }, select: { id: true }, take: 50 })) sent += await this.processQueue(c.id);
+    return { started, sent };
+  }
+
+  /** Addresses reported as undeliverable are not mailed again. */
+  async bounces(u: AuthUser, emails: string[]) {
+    let marked = 0;
+    for (const email of new Set(emails.map((e) => e.toLowerCase()))) {
+      const contacts = await this.prisma.crmContact.findMany({ where: { organizationId: u.organizationId, email: { equals: email, mode: 'insensitive' }, emailBouncedAt: null }, select: { id: true } });
+      for (const c of contacts) {
+        await this.prisma.crmContact.update({ where: { id: c.id }, data: { emailBouncedAt: new Date() } });
+        marked++;
+        const last = await this.prisma.campaignSend.findFirst({ where: { organizationId: u.organizationId, contactId: c.id, status: 'SENT' }, orderBy: { createdAt: 'desc' } });
+        if (!last) continue;
+        await this.prisma.campaignSend.update({ where: { id: last.id }, data: { status: 'BOUNCED' } });
+        await this.prisma.campaignEvent.create({ data: { organizationId: u.organizationId, campaignId: last.campaignId, contactId: c.id, sendId: last.id, type: 'BOUNCED' } });
+        await this.prisma.campaignCampaign.update({ where: { id: last.campaignId }, data: { bounceCount: { increment: 1 } } });
+      }
+    }
+    await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'campaign.bounces', entity: 'crm_contacts', metadata: { marked } });
+    return { marked };
   }
 
   // ───────── events (tracking endpoint) ─────────
 
-  async trackEvent(campaignId: string, body: d.CampaignEventDto) {
-    const campaign = await this.prisma.campaignCampaign.findFirst({ where: { id: campaignId } });
+  async trackEvent(u: AuthUser, campaignId: string, body: d.CampaignEventDto) {
+    const campaign = await this.prisma.campaignCampaign.findFirst({ where: { id: campaignId, organizationId: u.organizationId } });
     if (!campaign) throw new NotFoundException('Campaign not found');
-    // The endpoint is public: only the first OPENED / CLICKED / BOUNCED from a real recipient moves the counters.
+    // Only the first OPENED / CLICKED / BOUNCED from a real recipient moves the counters.
     const counter = ({ OPENED: 'openCount', CLICKED: 'clickCount', BOUNCED: 'bounceCount' } as const)[body.type as 'OPENED'];
     if (counter && body.contactId && (await this.prisma.campaignSend.findFirst({ where: { campaignId, contactId: body.contactId } }))
       && !(await this.prisma.campaignEvent.findFirst({ where: { campaignId, contactId: body.contactId, type: body.type } })))

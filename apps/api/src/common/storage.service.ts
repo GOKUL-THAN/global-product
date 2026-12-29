@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException, PayloadTooLargeExce
 import { createHash, randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import * as path from 'path';
+import { scan } from './scan';
 
 export interface UploadedBlob { originalname: string; buffer: Buffer; size: number; mimetype: string }
 export interface StoredFile { storageKey: string; sizeBytes: number; checksum: string; mimeType: string; name: string }
@@ -39,6 +40,8 @@ export class StorageService {
       throw new BadRequestException('This file type is not allowed');
     const mimeType = sniff(file.buffer);
     if (opts.allow && !opts.allow.includes(mimeType)) throw new BadRequestException('Only PDF, PNG or JPEG files are accepted');
+    await scan(file.buffer);
+    await this.checkQuota(organizationId, file.buffer.length);
     const storageKey = `${organizationId}/${randomUUID()}`;
     const target = this.resolve(organizationId, storageKey);
     await fs.mkdir(path.dirname(target), { recursive: true });
@@ -46,9 +49,24 @@ export class StorageService {
     return { storageKey, sizeBytes: file.buffer.length, checksum: sha256(file.buffer), mimeType, name };
   }
 
+  /** ORG_STORAGE_QUOTA_MB caps each organization's stored files. Unset means no limit. */
+  private async checkQuota(organizationId: string, adding: number) {
+    const limit = Number(process.env.ORG_STORAGE_QUOTA_MB ?? 0) * 1024 * 1024;
+    if (!limit) return;
+    const dir = path.join(this.root, organizationId);
+    const names = await fs.readdir(dir).catch(() => [] as string[]);
+    const sizes = await Promise.all(names.map((n) => fs.stat(path.join(dir, n)).then((s) => s.size, () => 0)));
+    if (sizes.reduce((a, b) => a + b, adding) > limit) throw new PayloadTooLargeException('Your organization has used all of its file storage');
+  }
+
   async get(organizationId: string, storageKey: string): Promise<Buffer> {
     try { return await fs.readFile(this.resolve(organizationId, storageKey)); }
     catch { throw new NotFoundException('No stored content for this file'); }
+  }
+
+  /** Deletes the bytes behind a record that is being removed. A missing file is not an error. */
+  async remove(organizationId: string, storageKey: string) {
+    await fs.rm(this.resolve(organizationId, storageKey), { force: true });
   }
 
   private resolve(organizationId: string, key: string) {

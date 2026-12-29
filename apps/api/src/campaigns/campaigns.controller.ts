@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CampaignsService } from './campaigns.service';
 import * as d from './campaign.dto';
 import { CurrentUser } from '../common/guards';
-import { RequirePermissions, RequireProduct, Public } from '../common/auth.types';
+import { RequirePermissions, RequireProduct } from '../common/auth.types';
 import type { AuthUser } from '../common/auth.types';
 
 const R = RequirePermissions('campaigns.read');
@@ -45,6 +45,7 @@ export class CampaignsController {
   @Delete('segments/:id') @W removeSegment(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string) { return this.s.removeSegment(u, id); }
   @Post('segments/:id/refresh') @W refreshSegment(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string) { return this.s.refreshSegmentMembers(u, id); }
 
-  // event tracking (public beacon; no auth required)
-  @Public() @Post('events/track') track(@Body() b: d.CampaignEventDto) { return this.s.trackEvent(b.campaignId, b); }
+  // Recording events by hand or from an import. Recipients' own opens and clicks use signed links (see tracking.ts).
+  @Post('events/track') @W track(@CurrentUser() u: U, @Body() b: d.CampaignEventDto) { return this.s.trackEvent(u, b.campaignId, b); }
+  @Post('bounces') @W bounces(@CurrentUser() u: U, @Body() b: d.BounceDto) { return this.s.bounces(u, b.emails); }
 }

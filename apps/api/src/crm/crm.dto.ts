@@ -1,4 +1,5 @@
-import { IsArray, IsBoolean, IsDateString, IsEmail, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+import { FIELD_TYPES } from '../common/fields';
+import { ArrayMaxSize, ArrayMinSize, Matches, ValidateNested, IsArray, IsBoolean, IsDateString, IsEmail, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export const LEAD_STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'UNQUALIFIED'] as const;
@@ -12,6 +13,7 @@ export class LeadDto {
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsString() @Length(5, 20) phone?: string;
   @IsOptional() @IsString() @Length(1, 60) source?: string;
+  @IsOptional() @IsString() @Length(2, 2) stateCode?: string;
   @IsOptional() @IsIn(LEAD_STATUSES as unknown as string[]) status?: string;
   @IsOptional() @IsUUID() ownerId?: string;
   @IsOptional() @IsObject() custom?: Record<string, unknown>;
@@ -23,6 +25,7 @@ export class LeadPatchDto {
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsString() @Length(5, 20) phone?: string;
   @IsOptional() @IsString() @Length(1, 60) source?: string;
+  @IsOptional() @IsString() @Length(2, 2) stateCode?: string;
   @IsOptional() @IsIn(LEAD_STATUSES as unknown as string[]) status?: string;
   @IsOptional() @IsUUID() ownerId?: string;
   @IsOptional() @IsObject() custom?: Record<string, unknown>;
@@ -74,7 +77,9 @@ export class AccountPatchDto {
 export class DealDto {
   @IsString() @Length(1, 160) name: string;
   @IsOptional() @IsInt() @Min(0) @Max(9_000_000_000_000_000) amountPaise?: number;
-  @IsOptional() @IsIn(['PROSPECTING', 'QUALIFICATION', 'PROPOSAL', 'NEGOTIATION']) stage?: string;
+  @IsOptional() @IsString() @Length(1, 60) stage?: string;
+  @IsOptional() @IsString() @Length(0, 120) competitor?: string;
+  @IsOptional() @IsUUID() pipelineId?: string;
   @IsOptional() @IsDateString() expectedClose?: string;
   @IsOptional() @IsUUID() accountId?: string;
   @IsOptional() @IsUUID() contactId?: string;
@@ -82,6 +87,7 @@ export class DealDto {
   @IsOptional() @IsObject() custom?: Record<string, unknown>;
 }
 export class DealPatchDto {
+  @IsOptional() @IsString() @Length(0, 120) competitor?: string;
   @IsOptional() @IsString() @Length(1, 160) name?: string;
   @IsOptional() @IsInt() @Min(0) @Max(9_000_000_000_000_000) amountPaise?: number;
   @IsOptional() @IsDateString() expectedClose?: string;
@@ -90,8 +96,18 @@ export class DealPatchDto {
   @IsOptional() @IsUUID() ownerId?: string;
   @IsOptional() @IsObject() custom?: Record<string, unknown>;
 }
+export class MergeDto { @IsUUID() keepId: string; @IsUUID() mergeId: string }
+export class PipelineStageDto {
+  @IsOptional() @Matches(/^[A-Z0-9_]{1,60}$/) key?: string;
+  @IsString() @Length(1, 60) name: string;
+  @IsInt() @Min(0) @Max(100) probability: number;
+}
+export class PipelineDto {
+  @IsString() @Length(2, 60) name: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => PipelineStageDto) stages: PipelineStageDto[];
+}
 export class StageDto {
-  @IsIn(DEAL_STAGES as unknown as string[]) stage: string;
+  @IsString() @Length(1, 60) stage: string;
   @IsOptional() @IsString() @Length(2, 200) lostReason?: string;
 }
 export class ConvertDto {
@@ -111,12 +127,19 @@ export class ActivityDto {
   @IsOptional() @IsUUID() entityId?: string;
   @IsOptional() @IsUUID() assigneeId?: string;
 }
+export class ShowWhenDto {
+  @IsString() @Length(2, 40) key: string;
+  @IsString() @Length(1, 80) equals: string;
+}
 export class CustomFieldDto {
   @IsIn(['lead', 'contact', 'account', 'deal']) entity: string;
   @IsString() @Length(2, 40) key: string;
   @IsString() @Length(1, 80) label: string;
-  @IsIn(['TEXT', 'NUMBER', 'DATE', 'BOOLEAN']) type: string;
+  @IsIn(FIELD_TYPES) type: string;
   @IsOptional() @IsBoolean() required?: boolean;
+  @IsOptional() @IsArray() @ArrayMaxSize(100) @IsString({ each: true }) options?: string[];
+  @IsOptional() defaultValue?: unknown;
+  @IsOptional() @ValidateNested() @Type(() => ShowWhenDto) showWhen?: ShowWhenDto;
 }
 export class ImportDto { @IsString() @Length(1, 2_000_000) csv: string }
 
@@ -126,6 +149,8 @@ export class ListQuery {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
   @IsOptional() @IsString() status?: string;
   @IsOptional() @IsString() stage?: string;
+  /** A pipeline id, or "default" for the built-in one. */
+  @IsOptional() @IsString() @Matches(/^(default|[0-9a-f-]{36})$/) pipelineId?: string;
   @IsOptional() @IsString() source?: string;
   @IsOptional() @IsUUID() ownerId?: string;
   @IsOptional() @IsUUID() accountId?: string;

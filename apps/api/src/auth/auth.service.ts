@@ -91,7 +91,7 @@ export class AuthService {
     return this.issue(user.id, chosen.organizationId, ctx);
   }
 
-  private async issue(userId: string, organizationId: string, ctx: Ctx, familyId: string = randomUUID()) {
+  async issue(userId: string, organizationId: string, ctx: Ctx, familyId: string = randomUUID()) {
     const refreshToken = randomToken(48);
     const session = await this.prisma.session.create({
       data: { userId, organizationId, familyId, tokenHash: sha256(refreshToken), ip: ctx.ip, userAgent: ctx.userAgent?.slice(0, 250),
@@ -155,6 +155,37 @@ export class AuthService {
     return { reset: true };
   }
 
+  /**
+   * Signed-in password change. Wrong guesses count towards the same lockout as sign-in, so a stolen
+   * access token cannot be used to guess the password. Every other session is ended.
+   */
+  async changePassword(userId: string, sessionId: string, d: dto.ChangePasswordDto, ctx: Ctx) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (user.lockedUntil && user.lockedUntil > new Date()) throw new ForbiddenException('Account temporarily locked. Try again later.');
+    if (!(await verifyPassword(user.passwordHash, d.currentPassword))) {
+      const fails = user.failedLogins + 1;
+      await this.prisma.user.update({ where: { id: userId }, data: fails >= MAX_FAILS ? { failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MIN * 60e3) } : { failedLogins: fails } });
+      await this.audit.record({ userId, action: 'auth.password_change_failed', ip: ctx.ip });
+      // 400, not 401: the session is fine, and a 401 would make the web app try to refresh it.
+      throw new BadRequestException('Current password is incorrect');
+    }
+    if (d.newPassword === d.currentPassword) throw new BadRequestException('Choose a password you are not using now');
+    const passwordHash = await hashPassword(d.newPassword);
+    const [, ended] = await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: userId }, data: { passwordHash, failedLogins: 0, lockedUntil: null } }),
+      this.prisma.session.updateMany({ where: { userId, id: { not: sessionId }, revokedAt: null }, data: { revokedAt: new Date() } }),
+      this.prisma.emailToken.updateMany({ where: { userId, type: 'RESET_PASSWORD', usedAt: null }, data: { usedAt: new Date() } }),
+    ]);
+    await this.audit.record({ userId, action: 'auth.password_changed', ip: ctx.ip });
+    return { changed: true, otherSessionsEnded: ended.count };
+  }
+
+  /** The signed-in person's own sign-in and security events. */
+  activity(userId: string) {
+    return this.prisma.auditLog.findMany({ where: { userId, action: { startsWith: 'auth.' } },
+      select: { id: true, action: true, ip: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 50 });
+  }
+
   // ───────── MFA (TOTP) ─────────
   async mfaSetup(userId: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
@@ -174,6 +205,8 @@ export class AuthService {
   async mfaDisable(userId: string, code: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     if (!user.mfaEnabled || !authenticator.check(code, decrypt(user.mfaSecret!))) throw new BadRequestException('Invalid code');
+    if (await this.prisma.organizationUser.count({ where: { userId, status: 'ACTIVE', organization: { requireMfa: true } } }))
+      throw new ForbiddenException('An organization you belong to requires two-factor authentication');
     await this.prisma.user.update({ where: { id: userId }, data: { mfaEnabled: false, mfaSecret: null } });
     await this.audit.record({ userId, action: 'auth.mfa_disabled' });
     return { mfaEnabled: false };
@@ -213,11 +246,12 @@ export class AuthService {
   // ───────── current user ─────────
   async me(userId: string, organizationId: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    const memberships = await this.prisma.organizationUser.findMany({ where: { userId, status: 'ACTIVE' }, include: { organization: { select: { id: true, name: true, slug: true, gstin: true, stateCode: true } } } });
+    const memberships = await this.prisma.organizationUser.findMany({ where: { userId, status: 'ACTIVE' }, include: { organization: { select: { id: true, name: true, slug: true, gstin: true, stateCode: true, requireMfa: true } } } });
     const roles = await this.prisma.userRole.findMany({ where: { userId, organizationId }, include: { role: { select: { key: true, name: true } } } });
     return {
       user: { id: user.id, email: user.email, fullName: user.fullName, emailVerified: !!user.emailVerifiedAt, mfaEnabled: user.mfaEnabled },
       organizationId,
+      mfaRequired: !user.mfaEnabled && !!memberships.find((m) => m.organizationId === organizationId)?.organization.requireMfa,
       organizations: memberships.map((m) => m.organization),
       roles: roles.map((r) => r.role),
       permissions: [...(await this.access.permissionsFor(userId, organizationId))].sort(),

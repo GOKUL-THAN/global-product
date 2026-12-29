@@ -1,0 +1,9 @@
+.data
+dist
+dist-e2e
+node_modules
+.env
+.env.local
+test
+tsconfig.tsbuildinfo
+tsconfig.build.tsbuildinfo

@@ -13,6 +13,9 @@ const today = () => day(iso(new Date()));
 const n = (v: bigint) => Number(v);
 
 /** Quotes raised against a deal. Accepting a quote closes the deal as won (and so feeds Books through the existing outbox event). */
+/** A quote's amounts are in its own currency; the deal and the books are in rupees. */
+const inr = (minor: bigint, fx: { toString(): string }) => BigInt(Math.round(Number(minor) * Number(fx.toString())));
+
 @Injectable()
 export class CrmQuotesService {
   constructor(private prisma: PrismaService, private audit: AuditService) {}
@@ -20,7 +23,7 @@ export class CrmQuotesService {
 
   private ser(q: any) {
     const expired = q.status === 'SENT' && q.validUntil < today();
-    return { id: q.id, number: q.number, dealId: q.dealId, dealName: q.deal?.name, status: q.status, expired, title: q.title, validUntil: iso(q.validUntil), stateCode: q.stateCode, intraState: q.intraState, notes: q.notes,
+    return { id: q.id, number: q.number, currency: q.currency, fxRate: Number(q.fxRate), dealId: q.dealId, dealName: q.deal?.name, status: q.status, expired, title: q.title, validUntil: iso(q.validUntil), stateCode: q.stateCode, intraState: q.intraState, notes: q.notes, version: q.version, rootId: q.rootId ?? q.id,
       subtotalPaise: n(q.subtotalPaise), cgstPaise: n(q.cgstPaise), sgstPaise: n(q.sgstPaise), igstPaise: n(q.igstPaise), totalPaise: n(q.totalPaise), sentAt: q.sentAt, decidedAt: q.decidedAt, decisionNote: q.decisionNote, createdAt: q.createdAt,
       lines: q.lines?.map((l: any) => ({ id: l.id, description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: n(l.ratePaise), gstRate: l.gstRate, taxablePaise: n(l.taxablePaise), taxPaise: n(l.taxPaise) })) };
   }
@@ -61,7 +64,9 @@ export class CrmQuotesService {
     const q = await this.load(u.organizationId, id);
     // Set by the Books integration once it has drafted the invoice for this accepted quote (asynchronous, via the outbox).
     const link = q.status === 'ACCEPTED' ? await this.prisma.integrationLink.findUnique({ where: { organizationId_key: { organizationId: u.organizationId, key: `crm.quote:${id}` } } }) : null;
-    return { ...this.ser(q), invoiceId: link?.entityId ?? null };
+    const rootId = q.rootId ?? q.id;
+    const newer = await this.prisma.crmQuote.count({ where: { organizationId: u.organizationId, rootId, version: { gt: q.version } } });
+    return { ...this.ser(q), invoiceId: link?.entityId ?? null, latest: newer === 0 };
   }
 
   private async openDeal(org: string, dealId: string) {
@@ -72,8 +77,11 @@ export class CrmQuotesService {
   }
 
   async create(u: AuthUser, b: d.QuoteDto) {
+    const currency = b.currency ?? 'INR';
+    if (currency !== 'INR' && !b.fxRate) throw new BadRequestException('Give fxRate for a foreign-currency quote');
+    const money = { currency, fxRate: currency === 'INR' ? 1 : b.fxRate };
     this.checkDate(b.validUntil); await this.openDeal(u.organizationId, b.dealId); const { intra, t } = await this.calc(u.organizationId, b.stateCode, b.lines);
-    const q = await this.prisma.$transaction(async (tx) => tx.crmQuote.create({ data: { organizationId: u.organizationId, number: await this.nextNumber(tx, u.organizationId), dealId: b.dealId, title: b.title, validUntil: day(b.validUntil), stateCode: b.stateCode, notes: b.notes, createdById: u.id, ...this.data(t, intra), lines: { create: this.lineRows(t) } }, include: { lines: { orderBy: { position: 'asc' } }, deal: { select: { name: true } } } }));
+    const q = await this.prisma.$transaction(async (tx) => tx.crmQuote.create({ data: { organizationId: u.organizationId, number: await this.nextNumber(tx, u.organizationId), dealId: b.dealId, title: b.title, validUntil: day(b.validUntil), stateCode: b.stateCode, notes: b.notes, createdById: u.id, ...money, ...this.data(t, intra), lines: { create: this.lineRows(t) } }, include: { lines: { orderBy: { position: 'asc' } }, deal: { select: { name: true } } } }));
     await this.log(u, 'created', q.id, { number: q.number, total: n(q.totalPaise) }); return this.ser(q);
   }
 
@@ -100,9 +108,36 @@ export class CrmQuotesService {
   async duplicate(u: AuthUser, id: string) {
     const q = await this.load(u.organizationId, id); await this.openDeal(u.organizationId, q.dealId);
     const until = day(iso(new Date(Date.now() + 30 * 86400e3)));
-    const c = await this.prisma.$transaction(async (tx) => tx.crmQuote.create({ data: { organizationId: u.organizationId, number: await this.nextNumber(tx, u.organizationId), dealId: q.dealId, title: `${q.title} (copy)`.slice(0, 150), validUntil: until, stateCode: q.stateCode, notes: q.notes, createdById: u.id, intraState: q.intraState, subtotalPaise: q.subtotalPaise, cgstPaise: q.cgstPaise, sgstPaise: q.sgstPaise, igstPaise: q.igstPaise, totalPaise: q.totalPaise,
+    const c = await this.prisma.$transaction(async (tx) => tx.crmQuote.create({ data: { organizationId: u.organizationId, number: await this.nextNumber(tx, u.organizationId), dealId: q.dealId, title: `${q.title} (copy)`.slice(0, 150), validUntil: until, stateCode: q.stateCode, notes: q.notes, createdById: u.id, currency: q.currency, fxRate: q.fxRate, intraState: q.intraState, subtotalPaise: q.subtotalPaise, cgstPaise: q.cgstPaise, sgstPaise: q.sgstPaise, igstPaise: q.igstPaise, totalPaise: q.totalPaise,
       lines: { create: q.lines.map((l) => ({ position: l.position, description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: l.ratePaise, gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise })) } }, include: { lines: { orderBy: { position: 'asc' } }, deal: { select: { name: true } } } }));
     await this.log(u, 'duplicated', c.id, { from: q.number }); return this.ser(c);
+  }
+
+  /**
+   * The next version of a quote the customer has seen. The earlier one can no longer be accepted;
+   * its record stays as it was sent.
+   */
+  async revise(u: AuthUser, id: string) {
+    const q = await this.load(u.organizationId, id);
+    if (!['SENT', 'REJECTED', 'SUPERSEDED'].includes(q.status)) throw new BadRequestException(q.status === 'DRAFT' ? 'This quote is still a draft; edit it instead' : 'An accepted quote cannot be revised');
+    await this.openDeal(u.organizationId, q.dealId);
+    const rootId = q.rootId ?? q.id;
+    const family = await this.prisma.crmQuote.findMany({ where: { organizationId: u.organizationId, OR: [{ id: rootId }, { rootId }] }, select: { version: true, number: true, id: true } });
+    const latest = Math.max(...family.map((x) => x.version));
+    if (q.version !== latest) throw new BadRequestException('Only the latest version can be revised');
+    const base = family.find((x) => x.id === rootId)?.number ?? q.number.replace(/-v\d+$/, '');
+    const until = q.validUntil > today() ? q.validUntil : day(iso(new Date(Date.now() + 30 * 86400e3)));
+    try {
+      const c = await this.prisma.$transaction(async (tx) => {
+        await tx.crmQuote.updateMany({ where: { id: q.id, organizationId: u.organizationId, status: 'SENT' }, data: { status: 'SUPERSEDED', decidedAt: new Date(), decisionNote: `Revised as ${base}-v${latest + 1}` } });
+        return tx.crmQuote.create({ data: { organizationId: u.organizationId, number: `${base}-v${latest + 1}`, version: latest + 1, rootId, dealId: q.dealId, title: q.title, validUntil: until, stateCode: q.stateCode, notes: q.notes, createdById: u.id, currency: q.currency, fxRate: q.fxRate, intraState: q.intraState, subtotalPaise: q.subtotalPaise, cgstPaise: q.cgstPaise, sgstPaise: q.sgstPaise, igstPaise: q.igstPaise, totalPaise: q.totalPaise,
+          lines: { create: q.lines.map((l) => ({ position: l.position, description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: l.ratePaise, gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise })) } }, include: { lines: { orderBy: { position: 'asc' } }, deal: { select: { name: true } } } });
+      });
+      await this.log(u, 'revised', c.id, { from: q.number, version: c.version }); return this.ser(c);
+    } catch (e: any) {
+      if (e?.code === 'P2002') throw new ConflictException('This quote was just revised by someone else');
+      throw e;
+    }
   }
 
   async send(u: AuthUser, id: string) {
@@ -122,10 +157,10 @@ export class CrmQuotesService {
     await this.prisma.$transaction(async (tx) => {
       const r = await tx.crmQuote.updateMany({ where: { id, organizationId: u.organizationId, status: 'SENT' }, data: { status: 'ACCEPTED', decidedAt: new Date(), decisionNote: b.note } });
       if (r.count !== 1) throw new ConflictException('Quote was already decided');
-      const w = await tx.crmDeal.updateMany({ where: { id: q.dealId, organizationId: u.organizationId, stage: { notIn: ['WON', 'LOST'] } }, data: { amountPaise: q.subtotalPaise, stage: 'WON', probability: STAGE_PROB.WON, closedAt: new Date(), lostReason: null } });
+      const w = await tx.crmDeal.updateMany({ where: { id: q.dealId, organizationId: u.organizationId, stage: { notIn: ['WON', 'LOST'] } }, data: { amountPaise: inr(q.subtotalPaise, q.fxRate), stage: 'WON', probability: STAGE_PROB.WON, closedAt: new Date(), lostReason: null } });
       if (w.count !== 1) throw new ConflictException('Deal was closed meanwhile');
       await tx.crmQuote.updateMany({ where: { organizationId: u.organizationId, dealId: q.dealId, id: { not: id }, status: { in: ['DRAFT', 'SENT'] } }, data: { status: 'SUPERSEDED', decidedAt: new Date(), decisionNote: `Superseded by ${q.number}` } });
-      await tx.outboxEvent.create({ data: { organizationId: u.organizationId, type: 'crm.deal.won', payload: { dealId: q.dealId, accountId: deal.accountId, contactId: deal.contactId, amountPaise: n(q.subtotalPaise), quoteId: id } } });
+      await tx.outboxEvent.create({ data: { organizationId: u.organizationId, type: 'crm.deal.won', payload: { dealId: q.dealId, accountId: deal.accountId, contactId: deal.contactId, amountPaise: Number(inr(q.subtotalPaise, q.fxRate)), quoteId: id } } });
       await tx.auditLog.create({ data: { organizationId: u.organizationId, userId: u.id, action: 'crm.deal.stage_changed', entity: 'crm_deal', entityId: q.dealId, metadata: { from: deal.stage, to: 'WON', viaQuote: q.number } } });
     });
     await this.log(u, 'accepted', id, { deal: q.dealId }); return this.get(u, id);

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, Header } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { BooksService } from './books.service';
 import { ReportsService } from './reports.service';
@@ -21,6 +21,7 @@ export class BooksController {
   constructor(private s: BooksService, private r: ReportsService, private x: BooksExtraService, private rec: BooksReconService) {}
   @Get('bank/accounts') @R bAcc(@CurrentUser() u: U) { return this.rec.accounts(u); }
   @Post('bank/import') @W bImp(@CurrentUser() u: U, @Body() b: rc.ImportDto) { return this.rec.import(u, b); }
+  @Post('bank/import-file') @W bImpFile(@CurrentUser() u: U, @Body() b: rc.StatementFileDto) { return this.rec.importFile(u, b); }
   @Get('bank/lines') @R bLines(@CurrentUser() u: U, @Query() q: rc.BankListQ) { return this.rec.list(u, q); }
   @Get('bank/summary') @R bSum(@CurrentUser() u: U, @Query() q: rc.AccountQ) { return this.rec.summary(u, q); }
   @Post('bank/auto-match') @W bAuto(@CurrentUser() u: U, @Body() b: rc.AccountQ) { return this.rec.autoMatch(u, b); }
@@ -28,6 +29,7 @@ export class BooksController {
   @Post('bank/lines/:id/match') @W bMatch(@CurrentUser() u: U, @id() i: string, @Body() b: rc.MatchDto) { return this.rec.match(u, i, b); }
   @Post('bank/lines/:id/unmatch') @W bUn(@CurrentUser() u: U, @id() i: string) { return this.rec.unmatch(u, i); }
   @Post('bank/lines/:id/entry') @W bEntry(@CurrentUser() u: U, @id() i: string, @Body() b: rc.EntryFromLineDto) { return this.rec.createEntry(u, i, b); }
+  @Post('year-close') @A closeYear(@CurrentUser() u: U, @Body() b: rc.YearCloseDto) { return this.rec.closeYear(u, b.yearEnd); }
   @Get('period-lock') @R getLock(@CurrentUser() u: U) { return this.rec.getLock(u); }
   @Put('period-lock') @A setLock(@CurrentUser() u: U, @Body() b: rc.LockDto) { return this.rec.setLock(u, b); }
   @Get('credit-notes') @R cns(@CurrentUser() u: U, @Query() q: d.ListQ) { return this.x.listNotes(u, 'CREDIT', q); }
@@ -80,6 +82,7 @@ export class BooksController {
 
   @Get('journal') @R journal(@CurrentUser() u: U, @Query() q: d.ListQ) { return this.s.listJournal(u, q); }
   @Post('journal') @A mkJe(@CurrentUser() u: U, @Body() b: d.JournalDto) { return this.s.manualJournal(u, b); }
+  @Post('journal/opening-balances') @A opening(@CurrentUser() u: U, @Body() b: d.OpeningBalancesDto) { return this.s.openingBalances(u, b); }
   @Post('journal/:id/reverse') @A revJe(@CurrentUser() u: U, @id() i: string) { return this.s.reverseJournal(u, i); }
 
   @Get('reports/trial-balance') @R tb(@CurrentUser() u: U, @Query() q: d.RangeQ) { return this.r.trialBalance(u, q.to); }
@@ -88,5 +91,6 @@ export class BooksController {
   @Get('reports/general-ledger') @R gl(@CurrentUser() u: U, @Query() q: d.RangeQ) { return this.r.generalLedger(u, q.accountId, q.from, q.to); }
   @Get('reports/receivables-aging') @R aging(@CurrentUser() u: U) { return this.r.receivablesAging(u); }
   @Get('reports/gst-summary') @R gst(@CurrentUser() u: U, @Query() q: d.RangeQ) { return this.r.gstSummary(u, q.from, q.to); }
+  @Get('reports/gstr1.csv') @R @Header('Content-Type', 'text/csv; charset=utf-8') gstr1(@CurrentUser() u: U, @Query() q: d.RangeQ) { return this.r.outwardSupplies(u, q.from, q.to); }
   @Get('reports/cash-movements') @R cf(@CurrentUser() u: U, @Query() q: d.RangeQ) { return this.r.cashFlow(u, q.from, q.to); }
 }

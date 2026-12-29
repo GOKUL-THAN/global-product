@@ -29,9 +29,14 @@ export class DriveAccess {
   ) {}
 
   static async load(prisma: PrismaService, u: AuthUser) {
+    const [roles, employee] = await Promise.all([
+      prisma.userRole.findMany({ where: { organizationId: u.organizationId, userId: u.id }, select: { roleId: true } }),
+      prisma.hrEmployee.findFirst({ where: { organizationId: u.organizationId, userId: u.id, status: 'ACTIVE' }, select: { departmentId: true } }),
+    ]);
+    const mine = [{ sharedWithId: u.id }, { roleId: { in: roles.map((r) => r.roleId) } }, ...(employee?.departmentId ? [{ departmentId: employee.departmentId }] : [])];
     const [folders, shares] = await Promise.all([
       prisma.workDriveFolder.findMany({ where: { organizationId: u.organizationId }, select: { id: true, parentId: true, createdById: true, visibility: true } }),
-      prisma.workDriveShare.findMany({ where: { organizationId: u.organizationId, sharedWithId: u.id }, select: { fileId: true, folderId: true, role: true } }),
+      prisma.workDriveShare.findMany({ where: { organizationId: u.organizationId, OR: mine }, select: { fileId: true, folderId: true, role: true } }),
     ]);
     const folderShares = new Map<string, Level>(), fileShares = new Map<string, Level>();
     for (const s of shares) {

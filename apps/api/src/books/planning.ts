@@ -49,7 +49,7 @@ export class BooksPlanningService {
     const [accounts, budgets, actual] = await Promise.all([
       this.prisma.booksAccount.findMany({ where: { organizationId: u.organizationId, type: { in: ['INCOME', 'EXPENSE'] } }, orderBy: { code: 'asc' } }),
       this.prisma.booksBudget.findMany({ where: { organizationId: u.organizationId, month } }),
-      this.prisma.booksJournalLine.groupBy({ by: ['accountId'], where: { entry: { organizationId: u.organizationId, date: range } }, _sum: { debitPaise: true, creditPaise: true } }),
+      this.prisma.booksJournalLine.groupBy({ by: ['accountId'], where: { entry: { organizationId: u.organizationId, date: range, source: { not: 'CLOSING' } } }, _sum: { debitPaise: true, creditPaise: true } }),
     ]);
     const rows = accounts.map((a) => {
       const x = actual.find((r) => r.accountId === a.id);

@@ -17,6 +17,7 @@ export class LedgerService {
     // New org, or a chart created before newer system accounts (inventory/COGS) existed: add what is missing.
     await this.prisma.booksAccount.createMany({ data: DEFAULT_COA.map((a) => ({ ...a, organizationId: orgId })), skipDuplicates: true });
     await this.prisma.booksAccount.updateMany({ where: { organizationId: orgId, code: '5000', systemKey: null }, data: { systemKey: 'COGS' } });
+    await this.prisma.booksAccount.updateMany({ where: { organizationId: orgId, code: '2200', systemKey: null }, data: { systemKey: 'TDS_PAY' } });
     // If a custom account already occupies a default code, the system account moves to the next free code instead of being skipped.
     const have = new Set((await this.prisma.booksAccount.findMany({ where: { organizationId: orgId, systemKey: { in: keys } }, select: { systemKey: true } })).map((a) => a.systemKey));
     for (const a of DEFAULT_COA.filter((x) => x.systemKey && !have.has(x.systemKey))) {

@@ -8,6 +8,9 @@ import { attachment, sha256, StorageService, type StoredFile, type UploadedBlob 
 import { loadEnv } from '../common/env';
 import type { AuthUser } from '../common/auth.types';
 import * as d from './sign.dto';
+import { releaseObjects } from '../common/storage-refs';
+import { textPdf } from '../common/pdf';
+import { DriveAccess, VIEW } from '../workdrive/drive-access';
 
 const SIGNABLE = ['application/pdf', 'image/png', 'image/jpeg'];
 type Client = { ip?: string; ua?: string };
@@ -64,7 +67,7 @@ export class SignService {
         organizationId: u.organizationId,
         status: 'SENT',
         OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-        signatures: { some: { signatoryEmail: email, status: 'PENDING' } },
+        signatures: { some: { signatoryEmail: email, status: { in: ['SENT', 'VIEWED'] } } },
       },
       include: {
         document: { select: { id: true, title: true } },
@@ -74,10 +77,6 @@ export class SignService {
       take: 50,
     });
     return reqs
-      .filter((r) => {
-        const nextPending = r.signatures.find((s) => s.status === 'PENDING');
-        return nextPending?.signatoryEmail.toLowerCase() === email;
-      })
       .map((r) => ({
         requestId: r.id,
         documentId: r.document.id,
@@ -86,6 +85,18 @@ export class SignService {
         expiresAt: r.expiresAt,
         createdAt: r.createdAt,
       }));
+  }
+
+  /** Signing from the inbox: a fresh link for the signed-in person's own turn. The emailed one stops working. */
+  async openMine(u: AuthUser, requestId: string) {
+    const mine = await this.prisma.signSignature.findFirst({
+      where: { requestId, organizationId: u.organizationId, signatoryEmail: u.email.trim().toLowerCase(), status: { in: ['SENT', 'VIEWED'] } },
+      include: { request: true },
+    });
+    if (!mine || effective(mine.request) !== 'SENT') throw new NotFoundException('There is nothing for you to sign on this request');
+    const { token, hash } = newToken();
+    await this.prisma.signSignature.update({ where: { id: mine.id }, data: { tokenHash: hash } });
+    return { token };
   }
 
   async createDocument(u: AuthUser, body: d.DocumentDto, blob?: UploadedBlob) {
@@ -97,6 +108,9 @@ export class SignService {
       // Stored objects are immutable, so the document can point at the template's object.
       const content = await this.storage.get(u.organizationId, t.storageKey);
       file = { storageKey: t.storageKey, mimeType: t.mimeType, sizeBytes: Number(t.sizeBytes), checksum: sha256(content) };
+    } else if (body.workdriveFileId) {
+      if (blob) throw new BadRequestException('Send either a file or a WorkDrive file, not both');
+      file = await this.storage.put(u.organizationId, await this.fromDrive(u, body.workdriveFileId), { allow: SIGNABLE });
     } else file = await this.storage.put(u.organizationId, blob, { allow: SIGNABLE });
     const doc = await this.prisma.$transaction(async (tx) => {
       const row = await tx.signDocument.create({ data: { organizationId: u.organizationId, title: body.title, description: body.description, templateId: body.templateId, createdById: u.id } });
@@ -105,6 +119,26 @@ export class SignService {
     });
     await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'sign.document.created', entity: 'sign_documents', entityId: doc.id });
     return doc;
+  }
+
+  private async fromDrive(u: AuthUser, fileId: string): Promise<UploadedBlob> {
+    const f = await this.prisma.workDriveFile.findFirst({ where: { id: fileId, organizationId: u.organizationId }, include: { versions: { orderBy: { versionNo: 'desc' }, take: 1 } } });
+    if (!u.permissions.has('workdrive.read') || !f || !f.versions[0] || (await DriveAccess.load(this.prisma, u)).file(f) < VIEW) throw new BadRequestException('workdriveFileId not found');
+    const buffer = await this.storage.get(u.organizationId, f.versions[0].storageKey);
+    // put() expects multer's latin1 file names.
+    return { buffer, size: buffer.length, mimetype: f.mimeType, originalname: Buffer.from(f.name, 'utf8').toString('latin1') };
+  }
+
+  /** A record of who signed what and when. The signed file itself is not altered. */
+  async certificate(u: AuthUser, id: string) {
+    const doc = await this.ownDocument(u, id);
+    if (doc.status !== 'SIGNED') throw new ConflictException('The certificate is available once everyone has signed');
+    const req = await this.prisma.signSignatureRequest.findFirst({ where: { documentId: id, organizationId: u.organizationId, status: 'SIGNED' }, orderBy: { createdAt: 'desc' }, include: { signatures: { orderBy: { order: 'asc' } } } });
+    if (!req) throw new NotFoundException('No completed signature request');
+    return textPdf('Certificate of completion', [
+      `Document: ${doc.title}`, `Document ID: ${doc.id}`, `SHA-256 of the signed file: ${req.documentSha256}`, `Completed: ${doc.completedAt?.toISOString() ?? ''}`, '',
+      ...req.signatures.flatMap((s) => [`${s.signatoryName ?? s.signatoryEmail} <${s.signatoryEmail}> (${s.role})`, `  ${s.status} ${s.signedAt?.toISOString() ?? ''}  from ${s.ipAddress ?? 'unknown address'}`, ...(s.signatureType === 'TYPED' && s.signatureData ? [`  Typed signature: ${s.signatureData}`] : [`  Signature type: ${s.signatureType}`]), '']),
+    ]);
   }
 
   async addVersion(u: AuthUser, id: string, blob?: UploadedBlob) {
@@ -135,6 +169,7 @@ export class SignService {
     const doc = await this.ownDocument(u, id);
     if (doc.requests.length) throw new ConflictException('A document that was sent for signature is kept for the audit trail');
     await this.prisma.signDocument.delete({ where: { id } });
+    await releaseObjects(this.prisma, this.storage, u.organizationId, doc.versions.map((v) => v.storageKey));
     await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'sign.document.deleted', entity: 'sign_documents', entityId: id });
     return { deleted: true };
   }
@@ -160,9 +195,11 @@ export class SignService {
   }
 
   async deleteTemplate(u: AuthUser, id: string) {
-    if (!(await this.prisma.signTemplate.findFirst({ where: { id, organizationId: u.organizationId } }))) throw new NotFoundException('Template not found');
+    const t = await this.prisma.signTemplate.findFirst({ where: { id, organizationId: u.organizationId } });
+    if (!t) throw new NotFoundException('Template not found');
     if (await this.prisma.signDocument.findFirst({ where: { templateId: id } })) throw new ConflictException('Template is used by a document and cannot be deleted');
     await this.prisma.signTemplate.delete({ where: { id } });
+    await releaseObjects(this.prisma, this.storage, u.organizationId, [t.storageKey]);
     await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'sign.template.deleted', entity: 'sign_templates', entityId: id });
     return { deleted: true };
   }
@@ -198,14 +235,14 @@ export class SignService {
     if (doc.requests.some((r) => effective(r) === 'SENT')) throw new ConflictException('This document already has an open signature request');
     const signers = body.signers.map((s) => ({ email: s.email.trim().toLowerCase(), name: s.name }));
     if (new Set(signers.map((s) => s.email)).size !== signers.length) throw new BadRequestException('Each signer email may appear only once');
-    const { token, hash } = newToken();
+    const tokens = signers.map(() => newToken());
     let request;
     try {
       request = await this.prisma.$transaction(async (tx) => {
         // An expired request still holds the one-open-per-document slot; close it first.
         await tx.signSignatureRequest.updateMany({ where: { documentId: doc.id, status: 'SENT' }, data: { status: 'CANCELLED', completedAt: new Date() } });
-        const r = await tx.signSignatureRequest.create({ data: { organizationId: u.organizationId, documentId: doc.id, title: body.title, message: body.message, status: 'SENT', createdById: u.id, documentVersionId: version.id, documentSha256: version.checksum, expiresAt: new Date(Date.now() + (body.expiresInDays ?? 30) * 86_400_000) } });
-        await tx.signSignature.createMany({ data: signers.map((s, i) => ({ organizationId: u.organizationId, requestId: r.id, signatoryEmail: s.email, signatoryName: s.name, order: i + 1, status: i === 0 ? 'SENT' : 'PENDING', tokenHash: i === 0 ? hash : null })) });
+        const r = await tx.signSignatureRequest.create({ data: { organizationId: u.organizationId, documentId: doc.id, title: body.title, message: body.message, status: 'SENT', createdById: u.id, parallel: !!body.parallel, documentVersionId: version.id, documentSha256: version.checksum, expiresAt: new Date(Date.now() + (body.expiresInDays ?? 30) * 86_400_000) } });
+        await tx.signSignature.createMany({ data: signers.map((s, i) => ({ organizationId: u.organizationId, requestId: r.id, signatoryEmail: s.email, signatoryName: s.name, order: i + 1, status: body.parallel || i === 0 ? 'SENT' : 'PENDING', tokenHash: body.parallel || i === 0 ? tokens[i].hash : null })) });
         await tx.signSignatureEvent.create({ data: { organizationId: u.organizationId, requestId: r.id, action: 'SENT', meta: { to: signers[0].email, signers: signers.length } } });
         await tx.signDocument.update({ where: { id: doc.id }, data: { status: 'SENT' } });
         return r;
@@ -215,8 +252,25 @@ export class SignService {
       throw e;
     }
     await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'sign.request.created', entity: 'sign_signature_requests', entityId: request.id });
-    await this.invite(signers[0].email, request.title, token);
+    for (const [i, s] of (body.parallel ? signers : signers.slice(0, 1)).entries()) await this.invite(s.email, request.title, tokens[i].token);
     return { ...request, status: 'SENT' };
+  }
+
+  async bulkSend(u: AuthUser, templateId: string, body: d.BulkSendDto) {
+    if (!(await this.prisma.signTemplate.findFirst({ where: { id: templateId, organizationId: u.organizationId } }))) throw new NotFoundException('Template not found');
+    const emails = body.recipients.map((r) => r.email.trim().toLowerCase());
+    if (new Set(emails).size !== emails.length) throw new BadRequestException('Each recipient may appear only once');
+    const sent: { email: string; requestId: string }[] = []; const failed: { email: string; reason: string }[] = [];
+    for (const [i, r] of body.recipients.entries()) {
+      try {
+        const doc = await this.createDocument(u, { title: `${body.title} – ${r.name ?? emails[i]}`.slice(0, 200), templateId });
+        const req = await this.createRequest(u, { documentId: doc.id, title: body.title, message: body.message, signers: [r], expiresInDays: body.expiresInDays });
+        sent.push({ email: emails[i], requestId: req.id });
+      } catch (e) {
+        failed.push({ email: emails[i], reason: (e as Error).message });
+      }
+    }
+    return { sent, failed };
   }
 
   async cancelRequest(u: AuthUser, id: string) {
@@ -234,15 +288,17 @@ export class SignService {
   /** Re-sends the link to whoever's turn it is. The previous link stops working. */
   async remind(u: AuthUser, id: string) {
     const r = await this.ownRequest(u, id);
-    const next = r.signatures.find((s) => s.status === 'SENT' || s.status === 'VIEWED');
-    if (effective(r) !== 'SENT' || !next) throw new ConflictException('There is nobody to remind on this request');
-    const { token, hash } = newToken();
-    await this.prisma.$transaction(async (tx) => {
-      await tx.signSignature.update({ where: { id: next.id }, data: { tokenHash: hash } });
-      await tx.signSignatureEvent.create({ data: { organizationId: u.organizationId, requestId: id, signatureId: next.id, action: 'REMINDER', meta: { to: next.signatoryEmail } } });
-    });
-    await this.invite(next.signatoryEmail, r.title, token);
-    return { reminded: next.signatoryEmail };
+    const waiting = r.signatures.filter((s) => s.status === 'SENT' || s.status === 'VIEWED');
+    if (effective(r) !== 'SENT' || !waiting.length) throw new ConflictException('There is nobody to remind on this request');
+    for (const next of waiting) {
+      const { token, hash } = newToken();
+      await this.prisma.$transaction(async (tx) => {
+        await tx.signSignature.update({ where: { id: next.id }, data: { tokenHash: hash } });
+        await tx.signSignatureEvent.create({ data: { organizationId: u.organizationId, requestId: id, signatureId: next.id, action: 'REMINDER', meta: { to: next.signatoryEmail } } });
+      });
+      await this.invite(next.signatoryEmail, r.title, token);
+    }
+    return { reminded: waiting.map((s) => s.signatoryEmail).join(', ') };
   }
 
   async summary(u: AuthUser) {
@@ -302,6 +358,9 @@ export class SignService {
       const base = { organizationId: sig.organizationId, requestId: sig.requestId };
       await tx.signSignatureEvent.create({ data: { ...base, signatureId: sig.id, action: 'SIGNED', meta: { email: sig.signatoryEmail, name: body.name, documentSha256: sig.request.documentSha256, consent: true }, ipAddress: c.ip, userAgent: c.ua } });
       const waiting = await tx.signSignature.findFirst({ where: { requestId: sig.requestId, status: 'PENDING' }, orderBy: { order: 'asc' } });
+      // Parallel requests: others already hold their own links, and the request stays open until all have signed.
+      if (!waiting && (await tx.signSignature.count({ where: { requestId: sig.requestId, status: { in: ['SENT', 'VIEWED'] } } })))
+        return { sig, nextEmail: null, completed: false };
       if (waiting) {
         await tx.signSignature.update({ where: { id: waiting.id }, data: { status: 'SENT', tokenHash: next.hash } });
         await tx.signSignatureEvent.create({ data: { ...base, signatureId: waiting.id, action: 'SENT', meta: { to: waiting.signatoryEmail } } });

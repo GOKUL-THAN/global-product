@@ -5,6 +5,8 @@ import { createTransport, type Transporter } from 'nodemailer';
 
 export interface MailMessage {
   to: string; subject: string; text: string;
+  html?: string;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
   /** Person the message is from: shown as the sender's name, and replies go to them. */
   sender?: { name: string; email: string };
   /** Header lines, when they differ from the one address being delivered to. */
@@ -57,7 +59,7 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
     const from = process.env.MAIL_FROM!;
     await this.transport.sendMail({
       from: m.sender ? { name: m.sender.name, address: from } : from, replyTo: m.sender?.email,
-      to: m.headers?.to ?? m.to, cc: m.headers?.cc, envelope: { from, to: m.to }, subject: m.subject, text: m.text,
+      to: m.headers?.to ?? m.to, cc: m.headers?.cc, envelope: { from, to: m.to }, subject: m.subject, text: m.text, html: m.html, attachments: m.attachments,
     });
   }
 

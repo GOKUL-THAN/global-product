@@ -6,12 +6,13 @@ import { AuditService } from '../common/audit.service';
 import { AccessService } from '../common/access.service';
 import { NotificationService } from '../common/notification.service';
 import { CurrentUser } from '../common/guards';
-import { RequirePermissions, RequireProduct } from '../common/auth.types';
+import { Public, RequirePermissions, RequireProduct } from '../common/auth.types';
 import type { AuthUser } from '../common/auth.types';
 import { BooksService } from '../books/books.service';
 import { computeTotals } from '../books/gst';
 import { nextCode } from '../common/sequence';
 import { MONTHS, periodStart } from './periods';
+import { randomToken, sha256 } from '../common/crypto.util';
 
 const MAX_CATCH_UP = 12, DUE_DAYS = 15;
 const day = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00.000Z`);
@@ -26,11 +27,16 @@ export class PlanDto {
   @IsOptional() @IsString() @Length(4, 8) hsnSac?: string;
   @IsIn(Object.keys(MONTHS)) interval: string;
   @IsOptional() @IsInt() @Min(0) @Max(365) trialDays?: number;
+  /** Metered add-on, billed in arrears with the next invoice. */
+  @IsOptional() @IsString() @Length(1, 30) usageUnit?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(1_000_000_000) usagePricePaise?: number;
 }
 export class PlanPatchDto {
   @IsOptional() @IsString() @Length(2, 120) name?: string;
   @IsOptional() @IsInt() @Min(1) @Max(1_000_000_000_00) amountPaise?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  /** Also reprice subscriptions still paying the old list price, from their next bill. */
+  @IsOptional() @IsBoolean() applyToExisting?: boolean;
 }
 export class SubscriptionDto {
   @IsUUID() customerId: string;
@@ -38,10 +44,23 @@ export class SubscriptionDto {
   @IsOptional() @IsInt() @Min(1) @Max(100000) quantity?: number;
   @IsDateString() startDate: string;
   @IsOptional() @IsBoolean() autoIssue?: boolean;
+  @IsOptional() @IsString() @Length(2, 30) couponCode?: string;
 }
 export class SubscriptionPatchDto {
   @IsOptional() @IsInt() @Min(1) @Max(100000) quantity?: number;
   @IsOptional() @IsIn(['ACTIVE', 'PAUSED', 'CANCELLED']) status?: string;
+  /** Charge or credit the unused part of the current period when the quantity changes. */
+  @IsOptional() @IsBoolean() prorate?: boolean;
+}
+export class BillCouponDto {
+  @Matches(/^[A-Z0-9_-]{2,30}$/, { message: 'code must be 2-30 capital letters, digits, - or _' }) code: string;
+  @IsOptional() @IsInt() @Min(1) @Max(100) percent?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(1_000_000_000_00) amountPaise?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(120) cycles?: number;
+}
+export class UsageDto {
+  @IsInt() @Min(1) @Max(1_000_000) quantity: number;
+  @IsOptional() @IsString() @Length(1, 200) note?: string;
 }
 
 /**
@@ -75,16 +94,24 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   plans(u: AuthUser) { return this.prisma.billPlan.findMany({ where: { organizationId: u.organizationId }, orderBy: { code: 'asc' } }); }
   async createPlan(u: AuthUser, b: PlanDto) {
     if (await this.prisma.billPlan.findUnique({ where: { organizationId_code: { organizationId: u.organizationId, code: b.code } } })) throw new ConflictException('A plan with that code already exists');
-    const p = await this.prisma.billPlan.create({ data: { ...b, organizationId: u.organizationId, amountPaise: BigInt(b.amountPaise) } });
+    const p = await this.prisma.billPlan.create({ data: { ...b, organizationId: u.organizationId, amountPaise: BigInt(b.amountPaise), usagePricePaise: BigInt(b.usagePricePaise ?? 0) } });
     await this.record(u, 'plan.created', p.id);
     return p;
   }
   /** A new price applies to new subscriptions; existing ones keep the price they signed up at. */
   async patchPlan(u: AuthUser, id: string, b: PlanPatchDto) {
-    if (!(await this.prisma.billPlan.findFirst({ where: { id, organizationId: u.organizationId } }))) throw new NotFoundException('Plan not found');
-    const p = await this.prisma.billPlan.update({ where: { id }, data: { name: b.name, isActive: b.isActive, amountPaise: b.amountPaise === undefined ? undefined : BigInt(b.amountPaise) } });
+    const old = await this.prisma.billPlan.findFirst({ where: { id, organizationId: u.organizationId } });
+    if (!old) throw new NotFoundException('Plan not found');
+    const { p, repriced } = await this.prisma.$transaction(async (tx) => {
+      const p = await tx.billPlan.update({ where: { id }, data: { name: b.name, isActive: b.isActive, amountPaise: b.amountPaise === undefined ? undefined : BigInt(b.amountPaise) } });
+      // Negotiated rates differ from the old list price and are left alone.
+      const r = b.applyToExisting && b.amountPaise !== undefined && p.amountPaise !== old.amountPaise
+        ? await tx.billSubscription.updateMany({ where: { organizationId: u.organizationId, planId: id, status: { not: 'CANCELLED' }, ratePaise: old.amountPaise }, data: { ratePaise: p.amountPaise } })
+        : { count: 0 };
+      return { p, repriced: r.count };
+    });
     await this.record(u, 'plan.updated', id);
-    return p;
+    return { ...p, repriced };
   }
 
   // ───────── subscriptions ─────────
@@ -117,9 +144,11 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     const requested = day(b.startDate);
     if (requested < addDays(today(), -366)) throw new BadRequestException('startDate cannot be more than a year ago');
     const start = addDays(requested, plan.trialDays);
+    const coupon = b.couponCode ? await this.prisma.billCoupon.findFirst({ where: { organizationId: u.organizationId, code: b.couponCode, isActive: true } }) : null;
+    if (b.couponCode && !coupon) throw new BadRequestException('Coupon not found or inactive');
     const s = await this.prisma.$transaction(async (tx) => tx.billSubscription.create({ data: {
       organizationId: u.organizationId, code: await nextCode(tx, u.organizationId, 'SUB'), customerId: b.customerId, planId: plan.id, quantity: b.quantity ?? 1,
-      ratePaise: plan.amountPaise, startDate: start, nextBillingDate: start, autoIssue: !!b.autoIssue, createdById: u.id,
+      ratePaise: plan.amountPaise, startDate: start, nextBillingDate: start, autoIssue: !!b.autoIssue, createdById: u.id, couponId: coupon?.id, couponCyclesLeft: coupon?.cycles,
     } }));
     await this.record(u, 'subscription.created', s.id);
     return this.subscription(u, s.id);
@@ -133,10 +162,66 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       let { cycle, nextBillingDate } = s;
       if (s.status === 'PAUSED' && b.status === 'ACTIVE') // paused periods are never billed afterwards
         while (nextBillingDate < today()) nextBillingDate = periodStart(s.startDate, s.plan.interval, ++cycle);
-      await tx.billSubscription.update({ where: { id }, data: { quantity: b.quantity, status: b.status, cycle, nextBillingDate, cancelledAt: b.status === 'CANCELLED' ? new Date() : undefined } });
+      // The unused days of the period already billed, at the difference in quantity.
+      let adjustment = 0n;
+      if (b.prorate && b.quantity !== undefined && b.quantity !== s.quantity && s.cycle > 0 && s.status === 'ACTIVE' && s.nextBillingDate > today()) {
+        const from = periodStart(s.startDate, s.plan.interval, s.cycle - 1);
+        const days = BigInt(Math.round((s.nextBillingDate.getTime() - from.getTime()) / 86400e3));
+        const left = BigInt(Math.round((s.nextBillingDate.getTime() - today().getTime()) / 86400e3));
+        adjustment = (s.ratePaise * BigInt(b.quantity - s.quantity) * left) / days;
+      }
+      await tx.billSubscription.update({ where: { id }, data: { adjustmentPaise: { increment: adjustment }, quantity: b.quantity, status: b.status, cycle, nextBillingDate, cancelledAt: b.status === 'CANCELLED' ? new Date() : undefined } });
     });
     await this.record(u, 'subscription.updated', id, { ...b });
     return this.subscription(u, id);
+  }
+
+  // ───────── coupons, usage, customer portal ─────────
+  coupons(u: AuthUser) { return this.prisma.billCoupon.findMany({ where: { organizationId: u.organizationId }, orderBy: { code: 'asc' } }); }
+  async createCoupon(u: AuthUser, b: BillCouponDto) {
+    if (!b.percent === !b.amountPaise) throw new BadRequestException('Give either a percentage or an amount');
+    if (await this.prisma.billCoupon.findUnique({ where: { organizationId_code: { organizationId: u.organizationId, code: b.code } } })) throw new ConflictException('That coupon code exists');
+    const c = await this.prisma.billCoupon.create({ data: { organizationId: u.organizationId, code: b.code, percent: b.percent, amountPaise: b.amountPaise ? BigInt(b.amountPaise) : null, cycles: b.cycles } });
+    await this.record(u, 'coupon.created', c.id);
+    return c;
+  }
+  async addUsage(u: AuthUser, id: string, b: UsageDto) {
+    const s = await this.prisma.billSubscription.findFirst({ where: { id, organizationId: u.organizationId }, include: { plan: true } });
+    if (!s) throw new NotFoundException('Subscription not found');
+    if (s.status === 'CANCELLED') throw new ConflictException('This subscription is cancelled');
+    if (s.plan.usagePricePaise <= 0n) throw new BadRequestException('This plan has no usage price');
+    return this.prisma.billUsage.create({ data: { organizationId: u.organizationId, subscriptionId: id, quantity: b.quantity, note: b.note } });
+  }
+  usage(u: AuthUser, id: string) { return this.prisma.billUsage.findMany({ where: { organizationId: u.organizationId, subscriptionId: id }, orderBy: { createdAt: 'desc' }, take: 200 }); }
+  /** A new link replaces the old one; only its hash is stored. */
+  async portalLink(u: AuthUser, id: string) {
+    const token = randomToken();
+    const r = await this.prisma.billSubscription.updateMany({ where: { id, organizationId: u.organizationId }, data: { portalTokenHash: sha256(token) } });
+    if (!r.count) throw new NotFoundException('Subscription not found');
+    await this.record(u, 'portal.link', id);
+    return { token };
+  }
+  private async byToken(token: string) {
+    const s = await this.prisma.billSubscription.findUnique({ where: { portalTokenHash: sha256(token) }, include: { plan: true, charges: { orderBy: { periodStart: 'desc' }, take: 36 } } });
+    if (!s) throw new NotFoundException('This link is not valid');
+    return s;
+  }
+  async portal(token: string) {
+    const s = await this.byToken(token);
+    const [org, invoices] = await Promise.all([
+      this.prisma.organization.findUnique({ where: { id: s.organizationId }, select: { name: true } }),
+      this.prisma.booksInvoice.findMany({ where: { id: { in: s.charges.map((c) => c.invoiceId!).filter(Boolean) }, organizationId: s.organizationId, status: { notIn: ['DRAFT', 'VOID'] } }, orderBy: { issueDate: 'desc' }, select: { number: true, status: true, issueDate: true, dueDate: true, totalPaise: true, paidPaise: true } }),
+    ]);
+    return { seller: org?.name, code: s.code, plan: s.plan.name, interval: s.plan.interval, quantity: s.quantity, ratePaise: s.ratePaise, status: s.status, nextBillingDate: s.status === 'ACTIVE' ? s.nextBillingDate : null, cancelRequested: !!s.cancelRequestedAt, invoices };
+  }
+  /** The customer asks; staff decide, since cancellation terms are the seller's. */
+  async requestCancel(token: string) {
+    const s = await this.byToken(token);
+    if (s.status !== 'CANCELLED' && !s.cancelRequestedAt) {
+      await this.prisma.billSubscription.update({ where: { id: s.id }, data: { cancelRequestedAt: new Date() } });
+      await this.notices.notify(s.organizationId, [s.createdById], { title: `Cancellation requested for ${s.code}`, link: `/billing/${s.id}` });
+    }
+    return { requested: true };
   }
 
   // ───────── billing run ─────────
@@ -176,7 +261,24 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       const from = s.nextBillingDate, next = periodStart(s.startDate, s.plan.interval, s.cycle + 1), to = addDays(next, -1);
       const pos = party.stateCode ?? org.stateCode;
       const iso = (d: Date) => d.toISOString().slice(0, 10);
-      const t = computeTotals([{ description: `${s.plan.name} (${iso(from)} to ${iso(to)})`, hsn: s.plan.hsnSac ?? undefined, quantity: s.quantity, ratePaise: Number(s.ratePaise), gstRate: s.plan.gstRate }], pos === org.stateCode);
+      const item = (description: string, quantity: number, ratePaise: number) => ({ description, hsn: s.plan.hsnSac ?? undefined, quantity, ratePaise, gstRate: s.plan.gstRate });
+      const usage = await tx.billUsage.findMany({ where: { subscriptionId: s.id, invoiceId: null } });
+      const used = usage.reduce((n, x) => n + x.quantity, 0);
+      // Discounts and credits come off the subscription line, which cannot go below zero; what is left of a credit is carried forward.
+      let base = s.ratePaise * BigInt(s.quantity);
+      const coupon = s.couponId && s.couponCyclesLeft !== 0 ? await tx.billCoupon.findUnique({ where: { id: s.couponId } }) : null;
+      let discount = 0n;
+      if (coupon) discount = coupon.percent ? (base * BigInt(coupon.percent)) / 100n : coupon.amountPaise!;
+      if (discount > base) discount = base;
+      base -= discount;
+      let adjust = s.adjustmentPaise, carried = 0n;
+      if (base + adjust < 0n) { carried = base + adjust; adjust = -base; }
+      base += adjust;
+      const notes = [discount ? `discount ${coupon!.code}` : '', adjust ? 'quantity change adjustment' : ''].filter(Boolean).join(', ');
+      const plain = !discount && !adjust;
+      const items = [item(`${s.plan.name} (${iso(from)} to ${iso(to)})${notes ? ` – ${notes}` : ''}`, plain ? s.quantity : 1, Number(plain ? s.ratePaise : base))];
+      if (used && s.plan.usagePricePaise > 0n) items.push(item(`Usage: ${used} ${s.plan.usageUnit ?? 'units'}`, used, Number(s.plan.usagePricePaise)));
+      const t = computeTotals(items, pos === org.stateCode);
       const invoice = await tx.booksInvoice.create({ data: {
         organizationId: s.organizationId, customerId: party.id, issueDate: today(), dueDate: addDays(today(), DUE_DAYS), placeOfSupply: pos, notes: `Subscription ${s.code}`,
         subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, totalPaise: t.total,
@@ -184,7 +286,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       } });
       if (s.autoIssue) await this.books.issueTx(tx, s.organizationId, 'invoice', invoice.id);
       const charge = await tx.billCharge.create({ data: { organizationId: s.organizationId, subscriptionId: s.id, periodStart: from, periodEnd: to, invoiceId: invoice.id, amountPaise: t.total } });
-      await tx.billSubscription.update({ where: { id }, data: { cycle: s.cycle + 1, nextBillingDate: next, lastError: null } });
+      await tx.billUsage.updateMany({ where: { id: { in: usage.map((x) => x.id) } }, data: { invoiceId: invoice.id } });
+      await tx.billSubscription.update({ where: { id }, data: { cycle: s.cycle + 1, nextBillingDate: next, lastError: null, adjustmentPaise: carried, couponCyclesLeft: coupon && s.couponCyclesLeft ? s.couponCyclesLeft - 1 : undefined } });
       await tx.outboxEvent.create({ data: { organizationId: s.organizationId, type: 'billing.invoice.created', payload: { chargeId: charge.id } } });
       return true;
     }, { timeout: 30000 });
@@ -216,4 +319,17 @@ export class BillingController {
   @Get('subscriptions/:id') @R get(@CurrentUser() u: AuthUser, @Id() id: string) { return this.s.subscription(u, id); }
   @Patch('subscriptions/:id') @W patch(@CurrentUser() u: AuthUser, @Id() id: string, @Body() b: SubscriptionPatchDto) { return this.s.patchSubscription(u, id, b); }
   @Post('run') @A @HttpCode(200) run(@CurrentUser() u: AuthUser) { return this.s.runDue(u.organizationId); }
+  @Get('coupons') @R coupons(@CurrentUser() u: AuthUser) { return this.s.coupons(u); }
+  @Post('coupons') @A coupon(@CurrentUser() u: AuthUser, @Body() b: BillCouponDto) { return this.s.createCoupon(u, b); }
+  @Get('subscriptions/:id/usage') @R usage(@CurrentUser() u: AuthUser, @Id() id: string) { return this.s.usage(u, id); }
+  @Post('subscriptions/:id/usage') @W addUsage(@CurrentUser() u: AuthUser, @Id() id: string, @Body() b: UsageDto) { return this.s.addUsage(u, id, b); }
+  @Post('subscriptions/:id/portal-link') @W @HttpCode(200) link(@CurrentUser() u: AuthUser, @Id() id: string) { return this.s.portalLink(u, id); }
+}
+
+@ApiTags('billing (public)')
+@Controller('public/subscriptions')
+export class BillingPortalController {
+  constructor(private s: BillingService) {}
+  @Public() @Get(':token') get(@Param('token') token: string) { return this.s.portal(token); }
+  @Public() @Post(':token/cancel-request') @HttpCode(200) cancel(@Param('token') token: string) { return this.s.requestCancel(token); }
 }

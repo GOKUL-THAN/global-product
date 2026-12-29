@@ -8,6 +8,8 @@ import * as d from './projects.dto';
 
 type Tx = Prisma.TransactionClient;
 const dayOf = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00.000Z`);
+/** Same day next month, or that month's last day. */
+const nextMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, Math.min(d.getUTCDate(), new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 2, 0)).getUTCDate())));
 const clean = (o: any) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 const pg = (q: d.ListQ, def = 20) => ({ page: q.page ?? 1, pageSize: q.pageSize ?? def });
 const ser = (p: any) => p;
@@ -67,7 +69,7 @@ export class ProjectsService {
   async get(u: AuthUser, id: string) {
     const { p, me, manage } = await this.load(u, id);
     const users = await this.names(p.members.map((m) => m.userId));
-    return { ...p, members: p.members.map((m) => ({ ...m, fullName: users.find((x) => x.id === m.userId)?.fullName, email: users.find((x) => x.id === m.userId)?.email })), myRole: me?.role ?? null, canManage: manage };
+    return { ...p, members: p.members.map(({ costPaise, ...m }) => ({ ...m, ...(manage ? { costPaise } : {}), fullName: users.find((x) => x.id === m.userId)?.fullName, email: users.find((x) => x.id === m.userId)?.email })), myRole: me?.role ?? null, canManage: manage };
   }
   async patch(u: AuthUser, id: string, b: d.ProjectPatchDto) {
     const { p } = await this.needManage(u, id);
@@ -84,14 +86,14 @@ export class ProjectsService {
   }
   async addMember(u: AuthUser, id: string, b: d.MemberDto) {
     await this.needManage(u, id); await this.orgUser(u.organizationId, b.userId);
-    try { const m = await this.prisma.projMember.create({ data: { projectId: id, userId: b.userId, role: b.role ?? 'MEMBER', ratePaise: b.ratePaise === undefined ? null : BigInt(b.ratePaise) } }); await this.log(u, 'member.added', id, { userId: b.userId }); return m; }
+    try { const m = await this.prisma.projMember.create({ data: { projectId: id, userId: b.userId, role: b.role ?? 'MEMBER', ratePaise: b.ratePaise === undefined ? null : BigInt(b.ratePaise), costPaise: b.costPaise === undefined ? null : BigInt(b.costPaise) } }); await this.log(u, 'member.added', id, { userId: b.userId }); return m; }
     catch (e) { this.uniq(e, 'User is already a member'); }
   }
   async updateMember(u: AuthUser, id: string, userId: string, b: d.MemberPatchDto) {
     const { p } = await this.needManage(u, id);
     const m = p.members.find((x) => x.userId === userId); if (!m) throw new NotFoundException('Member not found');
     if (b.role === 'MEMBER' && m.role === 'MANAGER' && p.members.filter((x) => x.role === 'MANAGER').length === 1) throw new ConflictException('A project needs at least one manager');
-    return this.prisma.projMember.update({ where: { id: m.id }, data: { role: b.role, ratePaise: b.ratePaise === undefined ? undefined : BigInt(b.ratePaise) } });
+    return this.prisma.projMember.update({ where: { id: m.id }, data: { role: b.role, ratePaise: b.ratePaise === undefined ? undefined : BigInt(b.ratePaise), costPaise: b.costPaise === undefined ? undefined : BigInt(b.costPaise) } });
   }
   async removeMember(u: AuthUser, id: string, userId: string) {
     const { p } = await this.needManage(u, id);
@@ -123,6 +125,7 @@ export class ProjectsService {
     if (b.assigneeId && !p.members.some((m) => m.userId === b.assigneeId)) throw new BadRequestException('Assignee must be a project member');
     if (b.startDate && b.dueDate && dayOf(b.dueDate) < dayOf(b.startDate)) throw new BadRequestException('dueDate cannot be before startDate');
     await this.checkMilestone(id, b.milestoneId);
+    if (b.repeatEvery && (b.parentId || !b.dueDate)) throw new BadRequestException('Only a task with a due date, and not a subtask, can repeat');
     if (b.parentId) {
       const parent = await this.prisma.projTask.findFirst({ where: { id: b.parentId, projectId: id } });
       if (!parent) throw new BadRequestException('Parent task does not belong to this project');
@@ -132,7 +135,7 @@ export class ProjectsService {
     const t = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM proj_projects WHERE id = ${id}::uuid FOR UPDATE`; // serialises numbering per project
       const n = await tx.$queryRaw<{ n: number }[]>`SELECT COALESCE(MAX(number), 0) + 1 AS n FROM proj_tasks WHERE "projectId" = ${id}::uuid`;
-      return tx.projTask.create({ data: { organizationId: u.organizationId, projectId: id, number: n[0].n, title: b.title, description: b.description, priority: b.priority ?? 'MEDIUM', assigneeId: b.assigneeId, dueDate: b.dueDate ? dayOf(b.dueDate) : undefined, estimateMinutes: b.estimateMinutes, startDate: b.startDate ? dayOf(b.startDate) : undefined, parentId: b.parentId, milestoneId: b.milestoneId, createdById: u.id } });
+      return tx.projTask.create({ data: { repeatEvery: b.repeatEvery, organizationId: u.organizationId, projectId: id, number: n[0].n, title: b.title, description: b.description, priority: b.priority ?? 'MEDIUM', assigneeId: b.assigneeId, dueDate: b.dueDate ? dayOf(b.dueDate) : undefined, estimateMinutes: b.estimateMinutes, startDate: b.startDate ? dayOf(b.startDate) : undefined, parentId: b.parentId, milestoneId: b.milestoneId, createdById: u.id } });
     }).catch((e) => this.uniq(e, 'Concurrent task creation — please retry'));
     await this.log(u, 'task.created', t.id, { projectId: id });
     await this.notices.notify(u.organizationId, [t.assigneeId], { title: 'A task was assigned to you', body: t.title, link: `/projects/${id}` }, u.id);
@@ -174,7 +177,25 @@ export class ProjectsService {
       if (b.status === 'DONE' && (await this.prisma.projTask.count({ where: { parentId: taskId, status: { not: 'DONE' } } }))) throw new ConflictException('Finish the subtasks first');
     }
     if (b.status) data.completedAt = b.status === 'DONE' ? t.completedAt ?? new Date() : null;
-    const row = await this.prisma.projTask.update({ where: { id: taskId }, data });
+    if (data.repeatEvery === 'NEVER') data.repeatEvery = null;
+    const repeat = data.repeatEvery === undefined ? t.repeatEvery : data.repeatEvery;
+    if (data.repeatEvery && (t.parentId || !to)) throw new BadRequestException('Only a task with a due date, and not a subtask, can repeat');
+    const row = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM proj_projects WHERE id = ${t.projectId}::uuid FOR UPDATE`; // serialises numbering and the hand-over below
+      if (b.status !== 'DONE' || !repeat) return tx.projTask.update({ where: { id: taskId }, data });
+      // The completed task stops repeating and its copy takes over, so reopening it can never make a second copy.
+      const fresh = await tx.projTask.findUniqueOrThrow({ where: { id: taskId } });
+      const done = await tx.projTask.update({ where: { id: taskId }, data: { ...data, repeatEvery: null } });
+      if (fresh.status !== 'DONE' && done.dueDate) {
+        const due = repeat === 'MONTHLY' ? nextMonth(done.dueDate) : new Date(done.dueDate.getTime() + (repeat === 'WEEKLY' ? 7 : 1) * 86400e3);
+        const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT COALESCE(MAX(number), 0) + 1 AS n FROM proj_tasks WHERE "projectId" = ${t.projectId}::uuid`;
+        await tx.projTask.create({ data: {
+          organizationId: done.organizationId, projectId: done.projectId, number: Number(n), title: done.title, description: done.description, priority: done.priority, assigneeId: done.assigneeId,
+          estimateMinutes: done.estimateMinutes, dueDate: due, startDate: done.startDate ? new Date(due.getTime() - (done.dueDate.getTime() - done.startDate.getTime())) : null, repeatEvery: repeat, createdById: done.createdById,
+        } });
+      }
+      return done;
+    });
     if (row.assigneeId !== t.assigneeId) await this.notices.notify(u.organizationId, [row.assigneeId], { title: 'A task was assigned to you', body: row.title, link: `/projects/${row.projectId}` }, u.id);
     return row;
   }
@@ -184,7 +205,16 @@ export class ProjectsService {
     if (await this.prisma.projTask.count({ where: { parentId: taskId } })) throw new ConflictException('Delete the subtasks first');
     await this.prisma.projTask.delete({ where: { id: taskId } }); await this.log(u, 'task.deleted', taskId, { projectId: t.projectId }); return { deleted: true };
   }
-  async comment(u: AuthUser, taskId: string, b: d.CommentDto) { await this.loadTask(u, taskId); return this.prisma.projTaskComment.create({ data: { taskId, userId: u.id, body: b.body } }); }
+  async comment(u: AuthUser, taskId: string, b: d.CommentDto) {
+    const { t } = await this.loadTask(u, taskId);
+    const c = await this.prisma.projTaskComment.create({ data: { taskId, userId: u.id, body: b.body } });
+    // "@Full Name" or "@email" notifies that project member; anyone else cannot see the task, so is ignored.
+    const text = b.body.toLowerCase();
+    const members = await this.prisma.user.findMany({ where: { id: { in: t.project.members.map((m) => m.userId) } }, select: { id: true, fullName: true, email: true } });
+    const mentioned = members.filter((m) => [m.fullName, m.email].some((v) => text.includes(`@${v.toLowerCase()}`))).map((m) => m.id);
+    await this.notices.notify(u.organizationId, mentioned, { title: 'You were mentioned on a task', body: t.title, link: `/projects/${t.projectId}` }, u.id);
+    return c;
+  }
 
   // ───────── time tracking ─────────
   async timeList(u: AuthUser, q: d.ListQ) {
@@ -310,7 +340,7 @@ export class ProjectsService {
 
   // ───────── summaries ─────────
   async summary(u: AuthUser, id: string) {
-    const { p } = await this.load(u, id);
+    const { p, manage } = await this.load(u, id);
     const byStatus = await this.prisma.projTimeEntry.groupBy({ by: ['status', 'billable'], where: { projectId: id }, _sum: { minutes: true } });
     const sum = (f: (s: (typeof byStatus)[number]) => boolean) => byStatus.filter(f).reduce((a, s) => a + (s._sum.minutes ?? 0), 0);
     const tasks = await this.prisma.projTask.groupBy({ by: ['status'], where: { projectId: id }, _count: true });
@@ -320,7 +350,15 @@ export class ProjectsService {
     const approvedBillable = await this.prisma.projTimeEntry.findMany({ where: { projectId: id, status: { in: ['APPROVED', 'INVOICED'] }, billable: true } });
     const amount = (st: string) => approvedBillable.filter((e) => e.status === st).reduce((s, e) => s + lineAmount(e.minutes, e.ratePaise ?? 0n), 0n);
     const claims = await this.prisma.expClaim.aggregate({ where: { projectId: id, organizationId: u.organizationId, status: { in: ['APPROVED', 'REIMBURSED'] } }, _sum: { totalPaise: true }, _count: true });
+    // Margin: what was billed or is ready to bill, less time at each person's cost rate and approved expenses.
+    let profit: { costPaise: bigint; marginPaise: bigint; peopleWithoutCost: number } | undefined;
+    if (manage) {
+      const rate = new Map(p.members.map((m) => [m.userId, m.costPaise]));
+      const costPaise = perUser.reduce((s, x) => s + lineAmount(x._sum.minutes ?? 0, rate.get(x.userId) ?? 0n), claims._sum.totalPaise ?? 0n);
+      profit = { costPaise, marginPaise: amount('APPROVED') + amount('INVOICED') - costPaise, peopleWithoutCost: perUser.filter((x) => rate.get(x.userId) == null).length };
+    }
     return {
+      ...profit,
       expensesPaise: claims._sum.totalPaise ?? 0n, expenseClaims: claims._count,
       project: { id: p.id, code: p.code, name: p.name, status: p.status, budgetMinutes: p.budgetMinutes },
       loggedMinutes: logged, billableMinutes: sum((s) => s.billable), nonBillableMinutes: sum((s) => !s.billable),

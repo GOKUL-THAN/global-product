@@ -1,4 +1,4 @@
-import { IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ArrayMaxSize } from 'class-validator';
+import { IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ArrayMaxSize, IsBoolean } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class UpdateOrgDto {
@@ -6,6 +6,7 @@ export class UpdateOrgDto {
   @IsOptional() @IsString() @Length(15, 15) gstin?: string;
   @IsOptional() @IsString() @Length(3, 3) currency?: string;
   @IsOptional() @IsString() @Length(2, 2) stateCode?: string;
+  @IsOptional() @IsBoolean() requireMfa?: boolean;
 }
 export class CreateRoleDto {
   @IsString() @Length(2, 60) name: string;

@@ -66,8 +66,8 @@ export class ShareLinkService {
     const { u, q } = await this.quoteFor(token);
     const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: u.organizationId }, select: { name: true, gstin: true } });
     // Only what the customer is meant to see: no deal name, internal ids or decision history.
-    const { number, title, status, expired, validUntil, notes, subtotalPaise, cgstPaise, sgstPaise, igstPaise, totalPaise } = q;
-    return { from: org.name, gstin: org.gstin, number, title, status, expired, validUntil, notes, subtotalPaise, cgstPaise, sgstPaise, igstPaise, totalPaise,
+    const { number, currency, title, status, expired, validUntil, notes, subtotalPaise, cgstPaise, sgstPaise, igstPaise, totalPaise } = q;
+    return { from: org.name, gstin: org.gstin, number, currency, title, status, expired, validUntil, notes, subtotalPaise, cgstPaise, sgstPaise, igstPaise, totalPaise,
       lines: q.lines!.map((x: any) => ({ description: x.description, hsn: x.hsn, quantity: x.quantity, ratePaise: x.ratePaise, gstRate: x.gstRate, taxablePaise: x.taxablePaise })) };
   }
   async answerQuote(token: string, accept: boolean, b: QuoteAnswerDto) {

@@ -27,6 +27,14 @@ const monthRange = (m: string) => { const [y, mo] = m.split('-').map(Number); re
 const SAFE = ['id', 'code', 'fullName', 'email', 'phone', 'designation', 'workLocation', 'employmentType', 'status', 'joinDate', 'departmentId', 'managerId'] as const;
 const pick = (e: any, keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, e[k]]));
 
+/** Half-days earned by now: a twelfth of the yearly figure for each month of the year the person has worked, the current month included. */
+function earned(annual: number, joinDate: Date, year: number, now = new Date()) {
+  if (year > now.getUTCFullYear()) return 0;
+  const last = year < now.getUTCFullYear() ? 11 : now.getUTCMonth();
+  const first = joinDate.getUTCFullYear() === year ? joinDate.getUTCMonth() : joinDate.getUTCFullYear() > year ? 12 : 0;
+  return Math.floor((annual * Math.max(0, last - first + 1)) / 12);
+}
+
 @Injectable()
 export class PeopleService {
   constructor(private prisma: PrismaService, private audit: AuditService, private notices: NotificationService) {}
@@ -42,8 +50,23 @@ export class PeopleService {
     if (!e && required) throw new NotFoundException('No employee profile is linked to your account — ask HR to link it');
     return e;
   }
-  private async holidaySet(org: string, from: Date, to: Date) {
-    return new Set((await this.prisma.hrHoliday.findMany({ where: { organizationId: org, date: { gte: from, lte: to } } })).map((h) => iso(h.date)));
+  private async holidayRows(org: string, from: Date, to: Date) {
+    return this.prisma.hrHoliday.findMany({ where: { organizationId: org, date: { gte: from, lte: to } } });
+  }
+  /** Company-wide holidays plus those of one work location. */
+  private holidaysAt(rows: { date: Date; location: string }[], location?: string | null) {
+    const here = (location ?? '').trim().toLowerCase();
+    return new Set(rows.filter((h) => !h.location || h.location === here).map((h) => iso(h.date)));
+  }
+  private async holidaySet(org: string, from: Date, to: Date, location?: string | null) {
+    return this.holidaysAt(await this.holidayRows(org, from, to), location);
+  }
+  async updateMe(u: AuthUser, b: d.SelfPatchDto) {
+    const e = await this.meEmp(u);
+    const data = { phone: b.phone, personalPhone: b.personalPhone, address: b.address };
+    await this.prisma.hrEmployee.update({ where: { id: e!.id }, data });
+    await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'people.employee.self_updated', entity: 'hr_employee', entityId: e!.id, metadata: { fields: Object.entries(data).filter(([, v]) => v !== undefined).map(([k]) => k) } });
+    return this.me(u);
   }
   private async nextCode(tx: Tx, org: string) {
     const r = await tx.$queryRaw<{ n: number }[]>`INSERT INTO hr_sequences ("organizationId", key, next) VALUES (${org}::uuid, 'EMP', 2) ON CONFLICT ("organizationId", key) DO UPDATE SET next = hr_sequences.next + 1 RETURNING next - 1 AS n`;
@@ -162,22 +185,61 @@ export class PeopleService {
 
   // ───────── leave: types, balances ─────────
   leaveTypes(u: AuthUser) { return this.prisma.hrLeaveType.findMany({ where: { organizationId: u.organizationId }, orderBy: { code: 'asc' } }); }
-  async createLeaveType(u: AuthUser, b: d.LeaveTypeDto) { try { return await this.prisma.hrLeaveType.create({ data: { organizationId: u.organizationId, code: b.code, name: b.name, paid: b.paid ?? true, annualHalfDays: (b.paid ?? true) ? b.annualHalfDays ?? 0 : 0 } }); } catch (e) { this.uniq(e, 'Leave type code already exists'); } }
+  async createLeaveType(u: AuthUser, b: d.LeaveTypeDto) { try { return await this.prisma.hrLeaveType.create({ data: { organizationId: u.organizationId, code: b.code, name: b.name, paid: b.paid ?? true, annualHalfDays: (b.paid ?? true) ? b.annualHalfDays ?? 0 : 0, accrual: b.accrual, carryForwardHalfDays: (b.paid ?? true) ? b.carryForwardHalfDays ?? 0 : 0 } }); } catch (e) { this.uniq(e, 'Leave type code already exists'); } }
   async patchLeaveType(u: AuthUser, id: string, b: d.LeaveTypePatchDto) {
     const t = await this.prisma.hrLeaveType.findFirst({ where: { id, organizationId: u.organizationId } }); if (!t) throw new NotFoundException('Leave type not found');
-    if (!t.paid && b.annualHalfDays) throw new BadRequestException('Unpaid leave has no entitlement');
+    if (!t.paid && (b.annualHalfDays || b.carryForwardHalfDays)) throw new BadRequestException('Unpaid leave has no entitlement');
     return this.prisma.hrLeaveType.update({ where: { id }, data: clean(b) });
   }
   private async allocateTx(tx: Tx, org: string, year: number, by: string, onlyEmployee?: string) {
     const types = await tx.hrLeaveType.findMany({ where: { organizationId: org, isActive: true, paid: true, annualHalfDays: { gt: 0 } } });
-    const emps = await tx.hrEmployee.findMany({ where: { organizationId: org, status: 'ACTIVE', ...(onlyEmployee ? { id: onlyEmployee } : {}) }, select: { id: true } });
+    const emps = await tx.hrEmployee.findMany({ where: { organizationId: org, status: 'ACTIVE', ...(onlyEmployee ? { id: onlyEmployee } : {}) }, select: { id: true, joinDate: true } });
     let created = 0;
     for (const e of emps) for (const t of types) {
-      const n = await tx.$executeRaw`INSERT INTO hr_leave_balances (id, "organizationId", "employeeId", "leaveTypeId", year, "allottedHalfDays") VALUES (gen_random_uuid(), ${org}::uuid, ${e.id}::uuid, ${t.id}::uuid, ${year}::int, ${t.annualHalfDays}::int) ON CONFLICT ("employeeId", "leaveTypeId", year) DO NOTHING`;
-      if (n) { created++; await tx.hrLeaveLedger.create({ data: { organizationId: org, employeeId: e.id, leaveTypeId: t.id, year, deltaHalfDays: t.annualHalfDays, reason: 'ALLOCATION', createdById: by } }); }
+      const entitled = t.accrual === 'MONTHLY' ? earned(t.annualHalfDays, e.joinDate, year) : t.annualHalfDays;
+      const n = await tx.$executeRaw`INSERT INTO hr_leave_balances (id, "organizationId", "employeeId", "leaveTypeId", year, "allottedHalfDays") VALUES (gen_random_uuid(), ${org}::uuid, ${e.id}::uuid, ${t.id}::uuid, ${year}::int, ${entitled}::int) ON CONFLICT ("employeeId", "leaveTypeId", year) DO NOTHING`;
+      if (!n) continue;
+      created++;
+      await tx.hrLeaveLedger.create({ data: { organizationId: org, employeeId: e.id, leaveTypeId: t.id, year, deltaHalfDays: entitled, reason: 'ALLOCATION', createdById: by } });
+      if (!t.carryForwardHalfDays) continue;
+      // Unused means neither taken nor still awaiting a decision. Added once, with the year's own allocation.
+      const last = await tx.hrLeaveBalance.findFirst({ where: { organizationId: org, employeeId: e.id, leaveTypeId: t.id, year: year - 1 } });
+      const carried = last ? Math.min(t.carryForwardHalfDays, Math.max(0, last.allottedHalfDays - last.usedHalfDays - last.pendingHalfDays)) : 0;
+      if (!carried) continue;
+      await tx.hrLeaveBalance.updateMany({ where: { employeeId: e.id, leaveTypeId: t.id, year }, data: { allottedHalfDays: { increment: carried } } });
+      await tx.hrLeaveLedger.create({ data: { organizationId: org, employeeId: e.id, leaveTypeId: t.id, year, deltaHalfDays: carried, reason: 'CARRY_FORWARD', createdById: by } });
     }
     return created;
   }
+  /** Tops up monthly-earned leave to what is due by now. Safe to run any number of times. */
+  async accrueDue(organizationId?: string, now = new Date()) {
+    const year = now.getUTCFullYear();
+    const types = await this.prisma.hrLeaveType.findMany({ where: { organizationId, accrual: 'MONTHLY', isActive: true, paid: true } });
+    let topped = 0;
+    for (const t of types) {
+      const balances = await this.prisma.hrLeaveBalance.findMany({ where: { organizationId: t.organizationId, leaveTypeId: t.id, year } });
+      const emps = await this.prisma.hrEmployee.findMany({ where: { id: { in: balances.map((b) => b.employeeId) }, status: 'ACTIVE' }, select: { id: true, joinDate: true } });
+      for (const e of emps) {
+        topped += await this.prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'accrual' + e.id + t.id}))`;
+          const had = await tx.hrLeaveLedger.aggregate({ where: { employeeId: e.id, leaveTypeId: t.id, year, reason: { in: ['ALLOCATION', 'ACCRUAL'] } }, _sum: { deltaHalfDays: true } });
+          const due = earned(t.annualHalfDays, e.joinDate, year, now) - (had._sum.deltaHalfDays ?? 0);
+          if (due <= 0) return 0;
+          await tx.hrLeaveBalance.updateMany({ where: { employeeId: e.id, leaveTypeId: t.id, year }, data: { allottedHalfDays: { increment: due } } });
+          await tx.hrLeaveLedger.create({ data: { organizationId: t.organizationId, employeeId: e.id, leaveTypeId: t.id, year, deltaHalfDays: due, reason: 'ACCRUAL' } });
+          return 1;
+        });
+      }
+    }
+    return topped;
+  }
+  private accrualTimer?: NodeJS.Timeout;
+  onModuleInit() {
+    if (process.env.NODE_ENV === 'test') return;
+    this.accrualTimer = setInterval(() => void this.accrueDue().catch(() => undefined), 6 * 3_600_000);
+    this.accrualTimer.unref();
+  }
+  onModuleDestroy() { clearInterval(this.accrualTimer); }
   async allocate(u: AuthUser, b: d.AllocateDto) { const created = await this.prisma.$transaction((tx) => this.allocateTx(tx, u.organizationId, b.year, u.id)); await this.log(u, 'leave.allocated', undefined, { year: b.year, created }); return { created }; }
   async adjust(u: AuthUser, b: d.AdjustDto) {
     const [e, t] = await Promise.all([this.prisma.hrEmployee.findFirst({ where: { id: b.employeeId, organizationId: u.organizationId } }), this.prisma.hrLeaveType.findFirst({ where: { id: b.leaveTypeId, organizationId: u.organizationId, paid: true } })]);
@@ -214,7 +276,7 @@ export class PeopleService {
     if (s.getUTCFullYear() !== e.getUTCFullYear()) throw new BadRequestException('A request cannot span two calendar years — split it');
     if (e.getTime() - s.getTime() > 120 * 86400e3) throw new BadRequestException('A single request cannot exceed 120 days');
     if (b.halfDay && s.getTime() !== e.getTime()) throw new BadRequestException('A half day is a single date');
-    const days = workingDays(s, e, await this.holidaySet(u.organizationId, s, e));
+    const days = workingDays(s, e, await this.holidaySet(u.organizationId, s, e, emp.workLocation));
     if (!days.length) throw new BadRequestException('The selected dates contain no working days (weekends and holidays are excluded)');
     const halfDays = b.halfDay ? 1 : days.length * 2; const year = s.getUTCFullYear();
     const r = await this.prisma.$transaction(async (tx) => {
@@ -287,15 +349,29 @@ export class PeopleService {
 
   // ───────── holidays ─────────
   holidays(u: AuthUser, q: d.ListQ) { const y = q.year ?? new Date().getUTCFullYear(); return this.prisma.hrHoliday.findMany({ where: { organizationId: u.organizationId, date: { gte: new Date(Date.UTC(y, 0, 1)), lte: new Date(Date.UTC(y, 11, 31)) } }, orderBy: { date: 'asc' } }); }
-  async createHoliday(u: AuthUser, b: d.HolidayDto) { try { return await this.prisma.hrHoliday.create({ data: { organizationId: u.organizationId, date: dayOf(b.date), name: b.name } }); } catch (e) { this.uniq(e, 'There is already a holiday on that date'); } }
+  async createHoliday(u: AuthUser, b: d.HolidayDto) { try { return await this.prisma.hrHoliday.create({ data: { organizationId: u.organizationId, date: dayOf(b.date), name: b.name, location: (b.location ?? '').trim().toLowerCase() } }); } catch (e) { this.uniq(e, 'There is already a holiday on that date'); } }
   async deleteHoliday(u: AuthUser, id: string) { const r = await this.prisma.hrHoliday.deleteMany({ where: { id, organizationId: u.organizationId } }); if (!r.count) throw new NotFoundException('Holiday not found'); return { deleted: true }; }
 
   // ───────── attendance ─────────
-  async checkIn(u: AuthUser) {
+  async checkIn(u: AuthUser, at: { ip?: string; latitude?: number; longitude?: number } = {}) {
     const emp = await this.meEmp(u); if (emp.status !== 'ACTIVE') throw new ConflictException('Employee is not active');
+    await this.allowedPlace(u.organizationId, at);
     const date = dayOf(todayStr());
-    try { return await this.prisma.hrAttendance.create({ data: { organizationId: u.organizationId, employeeId: emp.id, date, checkInAt: new Date(), source: 'SELF' } }); }
+    try { return await this.prisma.hrAttendance.create({ data: { organizationId: u.organizationId, employeeId: emp.id, date, checkInAt: new Date(), source: 'SELF', inIp: at.ip, inLatitude: at.latitude, inLongitude: at.longitude } }); }
     catch (e) { this.uniq(e, 'You have already checked in today'); }
+  }
+  /** When the organization enforces it, check-in needs an office network or to be near the office. */
+  private async allowedPlace(org: string, at: { ip?: string; latitude?: number; longitude?: number }) {
+    const rule = await this.prisma.hrAttendanceRule.findUnique({ where: { organizationId: org } });
+    if (!rule?.enforce) return;
+    const ip = (at.ip ?? '').replace(/^::ffff:/, '');
+    if (ip && rule.allowedIps.includes(ip)) return;
+    if (rule.latitude !== null && rule.longitude !== null && at.latitude !== undefined && at.longitude !== undefined) {
+      const rad = Math.PI / 180;
+      const a = Math.sin(((at.latitude - rule.latitude) * rad) / 2) ** 2 + Math.cos(at.latitude * rad) * Math.cos(rule.latitude * rad) * Math.sin(((at.longitude - rule.longitude) * rad) / 2) ** 2;
+      if (2 * 6371000 * Math.asin(Math.sqrt(a)) <= rule.radiusM) return;
+    }
+    throw new ConflictException('You can only check in from the office. Ask HR to record your attendance if you are working elsewhere.');
   }
   async checkOut(u: AuthUser) {
     const emp = await this.meEmp(u); const date = dayOf(todayStr());
@@ -326,7 +402,7 @@ export class PeopleService {
     const me = await this.meEmp(u, !q.employeeId); const employeeId = q.employeeId ?? me!.id; if (employeeId !== me?.id && !this.isHr(u)) throw new NotFoundException('Employee not found');
     const emp = await this.prisma.hrEmployee.findFirst({ where: { id: employeeId, organizationId: u.organizationId } }); if (!emp) throw new NotFoundException('Employee not found');
     const month = q.month ?? todayStr().slice(0, 7); const { from, to } = monthRange(month);
-    const [recs, leaves, hol] = await Promise.all([this.prisma.hrAttendance.findMany({ where: { employeeId, date: { gte: from, lte: to } } }), this.prisma.hrLeaveRequest.findMany({ where: { employeeId, status: 'APPROVED', startDate: { lte: to }, endDate: { gte: from } } }), this.holidaySet(u.organizationId, from, to)]);
+    const [recs, leaves, hol] = await Promise.all([this.prisma.hrAttendance.findMany({ where: { employeeId, date: { gte: from, lte: to } } }), this.prisma.hrLeaveRequest.findMany({ where: { employeeId, status: 'APPROVED', startDate: { lte: to }, endDate: { gte: from } } }), this.holidaySet(u.organizationId, from, to, emp.workLocation)]);
     const days: Date[] = []; for (let t = from < emp.joinDate ? emp.joinDate : from; t <= (emp.exitDate && emp.exitDate < to ? emp.exitDate : to); t = addDays(t, 1)) days.push(t);
     const rows = this.classify(days, hol, new Map(recs.map((r) => [iso(r.date), r])), leaves, todayStr());
     const count = (s: string) => rows.filter((r) => r.status === s).length;
@@ -334,10 +410,10 @@ export class PeopleService {
   }
   async attendanceSummary(u: AuthUser, q: d.ListQ) {
     const month = q.month ?? todayStr().slice(0, 7); const { from, to } = monthRange(month); const org = u.organizationId;
-    const [emps, recs, leaves, hol] = await Promise.all([this.prisma.hrEmployee.findMany({ where: { organizationId: org, joinDate: { lte: to }, OR: [{ exitDate: null }, { exitDate: { gte: from } }] }, orderBy: { code: 'asc' } }), this.prisma.hrAttendance.findMany({ where: { organizationId: org, date: { gte: from, lte: to } } }), this.prisma.hrLeaveRequest.findMany({ where: { organizationId: org, status: 'APPROVED', startDate: { lte: to }, endDate: { gte: from } } }), this.holidaySet(org, from, to)]);
+    const [emps, recs, leaves, hol] = await Promise.all([this.prisma.hrEmployee.findMany({ where: { organizationId: org, joinDate: { lte: to }, OR: [{ exitDate: null }, { exitDate: { gte: from } }] }, orderBy: { code: 'asc' } }), this.prisma.hrAttendance.findMany({ where: { organizationId: org, date: { gte: from, lte: to } } }), this.prisma.hrLeaveRequest.findMany({ where: { organizationId: org, status: 'APPROVED', startDate: { lte: to }, endDate: { gte: from } } }), this.holidayRows(org, from, to)]);
     const rows = emps.map((e) => {
       const days: Date[] = []; for (let t = from < e.joinDate ? e.joinDate : from; t <= (e.exitDate && e.exitDate < to ? e.exitDate : to); t = addDays(t, 1)) days.push(t);
-      const c = this.classify(days, hol, new Map(recs.filter((r) => r.employeeId === e.id).map((r) => [iso(r.date), r])), leaves.filter((l) => l.employeeId === e.id), todayStr()); const n = (s: string) => c.filter((r) => r.status === s).length;
+      const c = this.classify(days, this.holidaysAt(hol, e.workLocation), new Map(recs.filter((r) => r.employeeId === e.id).map((r) => [iso(r.date), r])), leaves.filter((l) => l.employeeId === e.id), todayStr()); const n = (s: string) => c.filter((r) => r.status === s).length;
       return { employeeId: e.id, code: e.code, fullName: e.fullName, present: n('PRESENT') + n('PRESENT_HALF_LEAVE'), absent: n('ABSENT'), leave: n('LEAVE') + n('HALF_LEAVE') / 2, workedMinutes: c.reduce((s, r) => s + r.workedMinutes, 0) };
     });
     return { month, rows };
@@ -345,18 +421,26 @@ export class PeopleService {
 
   // ───────── payroll ─────────
   private async computeSlips(org: string, month: string) {
-    const { from, to } = monthRange(month); const hol = await this.holidaySet(org, from, to); const WD = workingDays(from, to, hol).length;
+    const { from, to } = monthRange(month); const allHolidays = await this.holidayRows(org, from, to); const WD = workingDays(from, to, this.holidaysAt(allHolidays)).length;
     if (!WD) throw new BadRequestException('That month has no working days');
     const [emps, leaves] = await Promise.all([this.prisma.hrEmployee.findMany({ where: { organizationId: org, joinDate: { lte: to }, monthlyGrossPaise: { gt: 0 }, OR: [{ exitDate: null }, { exitDate: { gte: from } }] } }), this.prisma.hrLeaveRequest.findMany({ where: { organizationId: org, status: 'APPROVED', startDate: { lte: to }, endDate: { gte: from }, leaveTypeId: { in: (await this.prisma.hrLeaveType.findMany({ where: { organizationId: org, paid: false }, select: { id: true } })).map((t) => t.id) } } })]);
     const components = await this.prisma.hrPayComponent.findMany({ where: { organizationId: org, isActive: true } });
+    const extras = await this.prisma.hrPayExtra.findMany({ where: { organizationId: org, runId: null }, orderBy: { createdAt: 'asc' } });
     const slips = emps.map((e) => {
       const s = e.joinDate > from ? e.joinDate : from, en = e.exitDate && e.exitDate < to ? e.exitDate : to;
+      // Divisor and days worked use the same location calendar, so a local holiday never changes a full month's pay.
+      const hol = this.holidaysAt(allHolidays, e.workLocation); const own = workingDays(from, to, hol).length;
       const payable = workingDays(s, en, hol).length * 2; let lop = 0;
       for (const l of leaves.filter((x) => x.employeeId === e.id)) { const ls = l.startDate > s ? l.startDate : s, le = l.endDate < en ? l.endDate : en; if (ls <= le) lop += l.halfDay ? (workingDays(ls, le, hol).length ? 1 : 0) : workingDays(ls, le, hol).length * 2; }
       lop = Math.min(lop, payable);
-      const den = BigInt(WD * 2); const net = (e.monthlyGrossPaise * BigInt(payable - lop) + den / 2n) / den;
-      const pay = applyComponents(net, components, payable - lop, WD * 2);
-      return { employeeId: e.id, grossPaise: e.monthlyGrossPaise, payableHalfDays: payable, lopHalfDays: lop, componentPaise: pay.deducted, deductionPaise: e.monthlyGrossPaise - net + pay.deducted, netPaise: net - pay.deducted, lines: pay.lines as unknown as Prisma.InputJsonValue };
+      const den = BigInt(own * 2); const net = (e.monthlyGrossPaise * BigInt(payable - lop) + den / 2n) / den;
+      const pay = applyComponents(net, components, payable - lop, own * 2);
+      // Income tax is whatever the organization's adviser set for this person; it is not computed here.
+      const tds = e.monthlyTdsPaise > net - pay.deducted ? net - pay.deducted : e.monthlyTdsPaise;
+      if (tds > 0n) { pay.lines.push({ code: 'TDS', name: 'Income tax (TDS)', kind: 'DEDUCTION', amountPaise: Number(tds) }); pay.deducted += tds; }
+      let extra = 0n;
+      for (const x of extras.filter((x) => x.employeeId === e.id)) { pay.lines.push({ code: x.code, name: x.name, kind: 'EARNING', amountPaise: Number(x.amountPaise), extraId: x.id } as any); extra += x.amountPaise; }
+      return { employeeId: e.id, employerPaise: pay.employer, grossPaise: e.monthlyGrossPaise, payableHalfDays: payable, lopHalfDays: lop, componentPaise: pay.deducted, deductionPaise: e.monthlyGrossPaise - net + pay.deducted, extraPaise: extra, netPaise: net - pay.deducted + extra, lines: pay.lines as unknown as Prisma.InputJsonValue };
     });
     return { WD, slips };
   }
@@ -368,8 +452,8 @@ export class PeopleService {
       const ex = await tx.hrPayrollRun.findUnique({ where: { organizationId_month: { organizationId: u.organizationId, month: b.month } } });
       if (ex?.status === 'FINALIZED') throw new ConflictException('This month is already finalized');
       if (ex) await tx.hrPayslip.deleteMany({ where: { runId: ex.id } });
-      const gross = slips.reduce((s, x) => s + x.grossPaise, 0n), net = slips.reduce((s, x) => s + x.netPaise, 0n), ded = slips.reduce((s, x) => s + x.componentPaise, 0n);
-      const r = ex ? await tx.hrPayrollRun.update({ where: { id: ex.id }, data: { workingDays: WD, totalGrossPaise: gross, totalNetPaise: net, totalDeductionsPaise: ded } }) : await tx.hrPayrollRun.create({ data: { organizationId: u.organizationId, month: b.month, workingDays: WD, totalGrossPaise: gross, totalNetPaise: net, totalDeductionsPaise: ded } });
+      const gross = slips.reduce((s, x) => s + x.grossPaise, 0n), net = slips.reduce((s, x) => s + x.netPaise, 0n), ded = slips.reduce((s, x) => s + x.componentPaise, 0n), emp = slips.reduce((s, x) => s + x.employerPaise, 0n);
+      const r = ex ? await tx.hrPayrollRun.update({ where: { id: ex.id }, data: { workingDays: WD, totalGrossPaise: gross, totalNetPaise: net, totalDeductionsPaise: ded, totalEmployerPaise: emp } }) : await tx.hrPayrollRun.create({ data: { organizationId: u.organizationId, month: b.month, workingDays: WD, totalGrossPaise: gross, totalNetPaise: net, totalDeductionsPaise: ded, totalEmployerPaise: emp } });
       await tx.hrPayslip.createMany({ data: slips.map((s) => ({ ...s, runId: r.id, organizationId: u.organizationId })) });
       return r;
     });
@@ -387,10 +471,29 @@ export class PeopleService {
       const n = await tx.hrPayrollRun.updateMany({ where: { id, status: 'DRAFT' }, data: { status: 'FINALIZED', finalizedById: u.id, finalizedAt: new Date() } });
       if (!n.count) throw new ConflictException('This payroll run is already finalized');
       if (!(await tx.hrPayslip.count({ where: { runId: id } }))) throw new BadRequestException('The run has no payslips');
+      const slips = await tx.hrPayslip.findMany({ where: { runId: id }, select: { lines: true } });
+      const ids = slips.flatMap((s) => ((s.lines as unknown as { extraId?: string }[] | null) ?? []).flatMap((l) => (l.extraId ? [l.extraId] : [])));
+      if (ids.length) {
+        const paid = await tx.hrPayExtra.updateMany({ where: { organizationId: u.organizationId, id: { in: ids }, runId: null }, data: { runId: id } });
+        if (paid.count !== ids.length) throw new ConflictException('A one-off pay item changed since this run was calculated; run it again');
+      }
       await tx.outboxEvent.create({ data: { organizationId: u.organizationId, type: 'people.payroll.finalized', payload: { runId: id, month: r.month, totalNetPaise: Number(r.totalNetPaise) } } });
       return r;
     });
     await this.log(u, 'payroll.finalized', id, { month: run.month }); return this.payrollRun(u, id);
+  }
+  /** Reopens a finalized month that has not been paid: the journal is reversed and the run can be recalculated. */
+  async reversePayroll(u: AuthUser, id: string, reason: string) {
+    const month = await this.prisma.$transaction(async (tx) => {
+      const r = await tx.hrPayrollRun.findFirst({ where: { id, organizationId: u.organizationId } }); if (!r) throw new NotFoundException('Payroll run not found');
+      if (await tx.booksSalaryPayment.findUnique({ where: { runId: id } })) throw new ConflictException('Salaries for this run have been paid; it cannot be reversed');
+      const n = await tx.hrPayrollRun.updateMany({ where: { id, status: 'FINALIZED' }, data: { status: 'DRAFT', finalizedById: null, finalizedAt: null } });
+      if (!n.count) throw new ConflictException('Only a finalized run can be reversed');
+      await tx.hrPayExtra.updateMany({ where: { organizationId: u.organizationId, runId: id }, data: { runId: null } });
+      await tx.outboxEvent.create({ data: { organizationId: u.organizationId, type: 'people.payroll.reversed', payload: { runId: id, month: r.month } } });
+      return r.month;
+    });
+    await this.log(u, 'payroll.reversed', id, { month, reason }); return this.payrollRun(u, id);
   }
   async myPayslips(u: AuthUser) {
     const me = await this.meEmp(u); const slips = await this.prisma.hrPayslip.findMany({ where: { employeeId: me.id, run: { status: 'FINALIZED' } }, include: { run: { select: { month: true, workingDays: true } } }, orderBy: { run: { month: 'desc' } } });
@@ -400,6 +503,8 @@ export class PeopleService {
   // ───────── pay components ─────────
   components(u: AuthUser) { return this.prisma.hrPayComponent.findMany({ where: { organizationId: u.organizationId }, orderBy: [{ kind: 'desc' }, { code: 'asc' }] }); }
   private async checkComponent(u: AuthUser, c: { code: string; kind: string; calc: string; value: number }) {
+    if (c.calc === 'SLAB' && (c.kind === 'EARNING' || !(c as { slabs?: unknown[] }).slabs?.length)) throw new BadRequestException('A slab component is a deduction or employer charge with at least one band');
+    if (c.calc !== 'SLAB' && c.value < 1) throw new BadRequestException('value must be at least 1');
     if (c.calc !== 'FIXED' && c.value > 10000) throw new BadRequestException('A percentage cannot exceed 100%');
     if (c.code === 'OTHER') throw new BadRequestException('OTHER is reserved for the unallocated part of the salary');
     if (c.code === 'BASIC' && (c.kind !== 'EARNING' || c.calc === 'PERCENT_BASIC')) throw new BadRequestException('BASIC must be an earning based on the salary or a fixed amount');
@@ -408,7 +513,7 @@ export class PeopleService {
   async createComponent(u: AuthUser, b: d.ComponentDto) {
     await this.checkComponent(u, b);
     try {
-      const c = await this.prisma.hrPayComponent.create({ data: { ...b, organizationId: u.organizationId, wageCeilingPaise: b.wageCeilingPaise === undefined ? null : BigInt(b.wageCeilingPaise) } });
+      const c = await this.prisma.hrPayComponent.create({ data: { ...b, organizationId: u.organizationId, wageCeilingPaise: b.wageCeilingPaise === undefined ? null : BigInt(b.wageCeilingPaise), eligibilityMaxPaise: b.eligibilityMaxPaise === undefined ? null : BigInt(b.eligibilityMaxPaise), slabs: b.slabs ? JSON.parse(JSON.stringify(b.slabs.map((x) => ({ uptoPaise: x.uptoPaise ?? null, amountPaise: x.amountPaise })))) : undefined } });
       await this.log(u, 'payroll.component_created', c.id, { code: c.code }); return c;
     } catch (e) { this.uniq(e, 'A component with that code already exists'); }
   }

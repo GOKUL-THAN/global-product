@@ -10,10 +10,11 @@ const n = (v: bigint | null | undefined) => Number(v ?? 0n);
 export class ReportsService {
   constructor(private prisma: PrismaService, private ledger: LedgerService) {}
 
-  private async totals(orgId: string, from?: string, to?: string) {
+  /** `closing: false` leaves out year-end closing entries, so profit and loss keeps showing what was earned. */
+  private async totals(orgId: string, from?: string, to?: string, closing = true) {
     await this.ledger.ensureChart(orgId);
     const date: any = {}; if (from) date.gte = day(from); if (to) date.lte = day(to);
-    const g = await this.prisma.booksJournalLine.groupBy({ by: ['accountId'], where: { entry: { organizationId: orgId, ...(from || to ? { date } : {}) } }, _sum: { debitPaise: true, creditPaise: true } });
+    const g = await this.prisma.booksJournalLine.groupBy({ by: ['accountId'], where: { entry: { organizationId: orgId, ...(from || to ? { date } : {}), ...(closing ? {} : { source: { not: 'CLOSING' } }) } }, _sum: { debitPaise: true, creditPaise: true } });
     const accounts = await this.prisma.booksAccount.findMany({ where: { organizationId: orgId }, orderBy: { code: 'asc' } });
     return accounts.map((a) => {
       const x = g.find((r) => r.accountId === a.id);
@@ -31,7 +32,7 @@ export class ReportsService {
   }
 
   async profitAndLoss(u: AuthUser, from?: string, to?: string) {
-    const rows = await this.totals(u.organizationId, from, to);
+    const rows = await this.totals(u.organizationId, from, to, false);
     const income = rows.filter((r) => r.type === 'INCOME' && r.balance !== 0n).map((r) => ({ code: r.code, name: r.name, amountPaise: n(r.balance) }));
     const expenses = rows.filter((r) => r.type === 'EXPENSE' && r.balance !== 0n).map((r) => ({ code: r.code, name: r.name, amountPaise: n(r.balance) }));
     const totalIncome = income.reduce((s, r) => s + r.amountPaise, 0), totalExpenses = expenses.reduce((s, r) => s + r.amountPaise, 0);
@@ -63,17 +64,24 @@ export class ReportsService {
   }
 
   async receivablesAging(u: AuthUser) {
-    const open = await this.prisma.booksInvoice.findMany({ where: { organizationId: u.organizationId, status: { in: ['SENT', 'PARTIAL'] } }, include: { customer: { select: { id: true, name: true } } } });
-    const today = Date.now(); const buckets = ['current', 'd1_30', 'd31_60', 'd61_90', 'd90plus'] as const;
-    const by = new Map<string, any>();
-    for (const i of open) {
-      const out = i.totalPaise - i.paidPaise - i.creditedPaise; const late = Math.floor((today - i.dueDate.getTime()) / 86400000);
-      const b = late <= 0 ? 'current' : late <= 30 ? 'd1_30' : late <= 60 ? 'd31_60' : late <= 90 ? 'd61_90' : 'd90plus';
-      const row = by.get(i.customerId) ?? { customerId: i.customerId, customer: i.customer.name, current: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90plus: 0, totalPaise: 0 };
-      row[b] += n(out); row.totalPaise += n(out); by.set(i.customerId, row);
-    }
-    const rows = [...by.values()].sort((a, b) => b.totalPaise - a.totalPaise);
-    const totals: any = { totalPaise: rows.reduce((s, r) => s + r.totalPaise, 0) }; for (const b of buckets) totals[b] = rows.reduce((s, r) => s + r[b], 0);
+    const buckets = ['current', 'd1_30', 'd31_60', 'd61_90', 'd90plus'] as const;
+    const today = new Date().toISOString().slice(0, 10);
+    // Added up in the database: an organization can have far more open invoices than are worth loading.
+    const found = await this.prisma.$queryRaw<Record<string, any>[]>`
+      SELECT c.id AS "customerId", c.name AS customer,
+        COALESCE(SUM(out) FILTER (WHERE late <= 0), 0)::bigint AS current,
+        COALESCE(SUM(out) FILTER (WHERE late BETWEEN 1 AND 30), 0)::bigint AS d1_30,
+        COALESCE(SUM(out) FILTER (WHERE late BETWEEN 31 AND 60), 0)::bigint AS d31_60,
+        COALESCE(SUM(out) FILTER (WHERE late BETWEEN 61 AND 90), 0)::bigint AS d61_90,
+        COALESCE(SUM(out) FILTER (WHERE late > 90), 0)::bigint AS d90plus,
+        SUM(out)::bigint AS "totalPaise"
+      FROM (SELECT "customerId", "totalPaise" - "paidPaise" - "creditedPaise" AS out, ${today}::date - "dueDate" AS late
+            FROM books_invoices WHERE "organizationId" = ${u.organizationId}::uuid AND status IN ('SENT', 'PARTIAL')) i
+      JOIN books_parties c ON c.id = i."customerId"
+      GROUP BY c.id, c.name ORDER BY SUM(out) DESC, c.name`;
+    const rows = found.map((r) => ({ customerId: r.customerId as string, customer: r.customer as string, ...(Object.fromEntries([...buckets, 'totalPaise'].map((k) => [k, n(r[k])])) as Record<string, number>) }));
+    const totals: Record<string, number> = {};
+    for (const k of ['totalPaise', ...buckets]) totals[k] = rows.reduce((s, r) => s + (r as any)[k], 0);
     return { rows, totals };
   }
 
@@ -84,6 +92,21 @@ export class ReportsService {
     const inp = { cgst: get('GST_IN_CGST', 'in'), sgst: get('GST_IN_SGST', 'in'), igst: get('GST_IN_IGST', 'in') };
     const so = out.cgst + out.sgst + out.igst, si = inp.cgst + inp.sgst + inp.igst;
     return { from: from ?? null, to: to ?? null, outputPaise: out, inputPaise: inp, totalOutputPaise: so, totalInputPaise: si, netPayablePaise: so - si };
+  }
+
+  /** Invoice-wise outward supplies for preparing GSTR-1. It is a working list, not a filing. */
+  async outwardSupplies(u: AuthUser, from?: string, to?: string) {
+    const rows = await this.prisma.booksInvoice.findMany({
+      where: { organizationId: u.organizationId, status: { in: ['SENT', 'PARTIAL', 'PAID'] }, issueDate: { gte: from ? new Date(from) : undefined, lte: to ? new Date(to) : undefined } },
+      include: { customer: { select: { name: true, gstin: true } }, lines: true }, orderBy: { issueDate: 'asc' }, take: 10000,
+    });
+    // A cell starting with = + - @ would run as a formula in a spreadsheet.
+    const cell = (v: unknown) => { const t = String(v ?? ''); return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
+    const money = (x: number) => (x / 100).toFixed(2);
+    const out = [['Type', 'GSTIN', 'Customer', 'Invoice', 'Date', 'Place of supply', 'HSN/SAC', 'GST rate', 'Taxable value', 'Tax'].map(cell).join(',')];
+    for (const i of rows) for (const l of i.lines)
+      out.push([i.customer.gstin ? 'B2B' : 'B2C', i.customer.gstin, i.customer.name, i.number, i.issueDate.toISOString().slice(0, 10), i.placeOfSupply, l.hsn, l.gstRate, money(n(l.taxablePaise)), money(n(l.taxPaise))].map(cell).join(','));
+    return out.join('\r\n');
   }
 
   async dashboard(u: AuthUser) {

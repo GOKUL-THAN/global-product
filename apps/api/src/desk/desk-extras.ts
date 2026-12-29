@@ -43,7 +43,7 @@ export class DeskExtrasService {
   async settings(org: string) {
     const s = await this.prisma.deskSettings.findUnique({ where: { organizationId: org } });
     if (!s) return { ...DESK_DEFAULTS };
-    const { organizationId, ...rest } = s; return rest;
+    const { organizationId, inboundKeyHash, widgetKey, widgetEnabled, ...rest } = s; return rest;
   }
   async saveSettings(u: AuthUser, b: DeskSettingsDto) {
     if (b.endMinute <= b.startMinute) throw new BadRequestException('Closing time must be after opening time');

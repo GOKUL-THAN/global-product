@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import { InsightsService } from '../insights/insights';
 import type { AuthUser } from '../common/auth.types';
 import { AccessService } from '../common/access.service';
 import { AnalyticsService } from '../analytics/analytics.service';
@@ -15,6 +16,11 @@ import { InventoryService } from '../inventory/inventory.service';
 import { ListQ as StockList } from '../inventory/inventory.dto';
 import { ProjectsService } from '../projects/projects.service';
 import { ListQ as ProjectList, TaskDto } from '../projects/projects.dto';
+import { PeopleService } from '../people/people.service';
+import { ListQ as PeopleList } from '../people/people.dto';
+import { ExpenseService } from '../expense/expense.service';
+import { ClaimQuery } from '../expense/expense.dto';
+import { RecruitService } from '../recruit/recruit.service';
 
 export interface Tool {
   name: string; product: string; permission: string; description: string;
@@ -48,7 +54,8 @@ export function forModel(value: unknown): unknown {
 @Injectable()
 export class AiTools {
   constructor(private access: AccessService, private analytics: AnalyticsService, private books: BooksService, private crm: CrmService,
-    private desk: DeskService, private inventory: InventoryService, private projects: ProjectsService) {}
+    private desk: DeskService, private inventory: InventoryService, private projects: ProjectsService, private insights: InsightsService,
+    private people: PeopleService, private expense: ExpenseService, private recruit: RecruitService) {}
 
   private all(metrics: string): Tool[] {
     return [
@@ -68,6 +75,16 @@ export class AiTools {
       { name: 'list_projects', product: 'projects', permission: 'projects.read', description: 'Projects the user can see, with their ids.', properties: { q: str() },
         run: async (u, i) => this.projects.list(u, await checked(ProjectList, { ...i, pageSize: 50 })) },
       { name: 'my_tasks', product: 'projects', permission: 'projects.read', description: 'Tasks assigned to the user.', properties: {}, run: (u) => this.projects.myTasks(u) },
+      { name: 'list_employees', product: 'people', permission: 'people.read', description: 'Search active employee directory (safe public fields only).', properties: { q: str('name or designation') },
+        run: async (u, i) => this.people.directory(u, await checked(PeopleList, { ...i, pageSize: 25 })) },
+      { name: 'list_expenses', product: 'expense', permission: 'expense.read', description: 'List expense claims (mine or team/all depending on role).', properties: { scope: oneOf('mine', 'team', 'all'), status: str() },
+        run: async (u, i) => this.expense.list(u, await checked(ClaimQuery, { ...i, pageSize: 25 })) },
+      { name: 'list_jobs', product: 'recruit', permission: 'recruit.read', description: 'List job openings and application counts.', properties: {},
+        run: (u) => this.recruit.jobs(u) },
+      { name: 'cash_forecast', product: 'books', permission: 'books.read', description: 'Expected money in and out by week, from open invoices, bills and payroll.', properties: {}, run: (u) => this.insights.cashFlow(u, {}) },
+      { name: 'payment_risk', product: 'books', permission: 'books.read', description: 'Unpaid invoices ranked by the risk of late payment, with reasons.', properties: {}, run: (u) => this.insights.latePayments(u) },
+      { name: 'restock_suggestions', product: 'inventory', permission: 'inventory.read', description: 'Products likely to run out, with suggested order quantities.', properties: {}, run: (u) => this.insights.restock(u) },
+      { name: 'deal_likelihood', product: 'crm', permission: 'crm.read', description: 'Open deals with an estimated likelihood of winning, with reasons.', properties: {}, run: (u) => this.insights.deals(u) },
       { name: 'create_lead', product: 'crm', permission: 'crm.write', description: 'Create a CRM lead. The user is asked to confirm before it is saved.',
         properties: { firstName: str(), lastName: str(), company: str(), email: str(), phone: str(), source: str() }, required: ['firstName', 'lastName'],
         summary: (i) => `Create a CRM lead for ${i.firstName} ${i.lastName}`, run: async (u, i) => this.crm.create(u, 'lead', await checked(LeadDto, i)) },

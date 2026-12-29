@@ -36,6 +36,8 @@ export class WorkDriveController {
   @Get('files/:id/download') @R download(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string, @Query() q: d.DownloadQuery) { return this.s.download(u, id, q.versionId); }
   @Get('people') @R people(@CurrentUser() u: U) { return this.s.people(u); }
 
+  @Get('groups') @W groups(@CurrentUser() u: U) { return this.s.groups(u); }
+
   @Get('shared-with-me') @R sharedWithMe(@CurrentUser() u: U) { return this.s.sharedWithMe(u); }
 
   // shares

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Ip, Headers, Param, ParseUUIDPipe, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Ip, Headers, Param, ParseUUIDPipe, Post, Query, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { SignService } from './sign.service';
@@ -20,6 +20,7 @@ export class SignController {
 
   @Get('documents') @R documents(@CurrentUser() u: U, @Query() q: d.ListQuery) { return this.s.listDocuments(u, q); }
   @Get('documents/:id') @R document(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string) { return this.s.getDocument(u, id); }
+  @Get('documents/:id/certificate') @R async certificate(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string) { return new StreamableFile(await this.s.certificate(u, id), { type: 'application/pdf', disposition: 'attachment; filename="certificate.pdf"' }); }
   @Get('documents/:id/file') @R file(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string) { return this.s.documentFile(u, id); }
   @Post('documents') @W @ApiConsumes('multipart/form-data') @File() createDocument(@CurrentUser() u: U, @Body() b: d.DocumentDto, @UploadedFile() f?: UploadedBlob) { return this.s.createDocument(u, b, f); }
   @Post('documents/:id/version') @W @ApiConsumes('multipart/form-data') @File() version(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string, @UploadedFile() f?: UploadedBlob) { return this.s.addVersion(u, id, f); }
@@ -28,10 +29,12 @@ export class SignController {
 
   @Get('templates') @R templates(@CurrentUser() u: U, @Query() q: d.ListQuery) { return this.s.listTemplates(u, q); }
   @Post('templates') @W @ApiConsumes('multipart/form-data') @File() createTemplate(@CurrentUser() u: U, @Body() b: d.TemplateDto, @UploadedFile() f?: UploadedBlob) { return this.s.createTemplate(u, b, f); }
+  @Post('templates/:id/bulk-send') @W bulkSend(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string, @Body() b: d.BulkSendDto) { return this.s.bulkSend(u, id, b); }
   @Delete('templates/:id') @W deleteTemplate(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string) { return this.s.deleteTemplate(u, id); }
 
   @Get('requests') @R requests(@CurrentUser() u: U, @Query() q: d.ListQuery) { return this.s.listRequests(u, q); }
   @Get('awaiting-me') @R awaitingMe(@CurrentUser() u: U) { return this.s.awaitingMe(u); }
+  @Post('awaiting-me/:id/open') @R @HttpCode(200) openMine(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string) { return this.s.openMine(u, id); }
   @Get('requests/:id') @R request(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string) { return this.s.getRequest(u, id); }
   @Post('requests') @W createRequest(@CurrentUser() u: U, @Body() b: d.RequestDto) { return this.s.createRequest(u, b); }
   @Post('requests/:id/cancel') @W cancel(@CurrentUser() u: U, @Param('id', ParseUUIDPipe) id: string) { return this.s.cancelRequest(u, id); }

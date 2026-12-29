@@ -1,4 +1,9 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, HttpException, HttpStatus, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, HttpException, HttpStatus, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { richHtml } from './rich';
+import { applyRules } from './rules';
+import { releaseObjects } from '../common/storage-refs';
+import { attachment, MAX_UPLOAD_BYTES, StorageService, type UploadedBlob } from '../common/storage.service';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Transform, Type } from 'class-transformer';
@@ -31,7 +36,10 @@ export class EntryPatchDto {
   @IsOptional() @IsBoolean() isStarred?: boolean;
   @IsOptional() @IsIn(['INBOX', 'ARCHIVE', 'TRASH', 'SENT']) folder?: string;
 }
+export class LabelsDto { @IsArray() @ArrayMaxSize(10) @IsString({ each: true }) @Length(1, 30, { each: true }) labels: string[] }
+export class SignatureDto { @IsString() @Length(0, 2000) text: string }
 export class MailQuery {
+  @IsOptional() @IsString() @Length(1, 30) label?: string;
   @IsOptional() @IsIn(FOLDERS as unknown as string[]) folder?: string;
   @IsOptional() @IsString() @Length(0, 80) q?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
@@ -41,7 +49,48 @@ export class MailQuery {
 /** Each person has their own mailbox; every query is scoped to the signed-in user, administrators included. */
 @Injectable()
 export class MailboxService {
-  constructor(private prisma: PrismaService, private audit: AuditService, private mail: MailService, private notices: NotificationService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private mail: MailService, private notices: NotificationService, private storage: StorageService) {}
+
+  private files(messageId: string) {
+    return this.prisma.mailAttachment.findMany({ where: { messageId }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, sizeBytes: true, mimeType: true } });
+  }
+  private async draftOf(u: AuthUser, id: string) {
+    const e = await this.entry(u, id);
+    if (e.message.sentAt || e.message.senderId !== u.id) throw new ConflictException('Only an unsent draft can be changed');
+    return e;
+  }
+  async attach(u: AuthUser, id: string, file?: UploadedBlob) {
+    const e = await this.draftOf(u, id);
+    const have = await this.files(e.messageId);
+    if (have.length >= 10) throw new BadRequestException('At most 10 attachments');
+    if (have.reduce((n, f) => n + f.sizeBytes, file?.size ?? 0) > MAX_UPLOAD_BYTES) throw new BadRequestException('Attachments are too large together');
+    const s = await this.storage.put(u.organizationId, file);
+    const a = await this.prisma.mailAttachment.create({ data: { organizationId: u.organizationId, messageId: e.messageId, name: s.name, mimeType: s.mimeType, sizeBytes: s.sizeBytes, storageKey: s.storageKey } });
+    return { id: a.id, name: a.name, sizeBytes: a.sizeBytes };
+  }
+  async detach(u: AuthUser, id: string, attachmentId: string) {
+    const e = await this.draftOf(u, id);
+    const n = await this.prisma.mailAttachment.deleteMany({ where: { id: attachmentId, messageId: e.messageId } });
+    if (!n.count) throw new NotFoundException('Attachment not found');
+    return { deleted: true };
+  }
+  async attachmentFile(u: AuthUser, id: string, attachmentId: string) {
+    const e = await this.entry(u, id);
+    const a = await this.prisma.mailAttachment.findFirst({ where: { id: attachmentId, messageId: e.messageId } });
+    if (!a) throw new NotFoundException('Attachment not found');
+    return attachment(await this.storage.get(u.organizationId, a.storageKey), a.name, a.mimeType);
+  }
+  async labels(u: AuthUser, id: string, b: LabelsDto) {
+    await this.entry(u, id);
+    const labels = [...new Set(b.labels.map((l) => l.trim()).filter(Boolean))];
+    await this.prisma.mailEntry.update({ where: { id }, data: { labels } });
+    return { id, labels };
+  }
+  async setSignature(u: AuthUser, b: SignatureDto) {
+    const key = { organizationId: u.organizationId, userId: u.id };
+    await this.prisma.mailSignature.upsert({ where: { organizationId_userId: key }, create: { ...key, text: b.text }, update: { text: b.text } });
+    return { signature: b.text };
+  }
 
   private record(u: AuthUser, action: string, entityId: string) {
     return this.audit.record({ organizationId: u.organizationId, userId: u.id, action: `mail.${action}`, entity: 'mail', entityId });
@@ -66,19 +115,23 @@ export class MailboxService {
 
   async status(u: AuthUser) {
     const [unread, people] = await Promise.all([this.prisma.mailEntry.count({ where: { organizationId: u.organizationId, userId: u.id, folder: 'INBOX', isRead: false } }), this.mailboxes(u.organizationId)]);
-    return { externalDelivery: this.mail.delivers, unread, people: people.map((p) => ({ email: p.email, name: p.fullName })) };
+    const [sig, labelled] = await Promise.all([
+      this.prisma.mailSignature.findUnique({ where: { organizationId_userId: { organizationId: u.organizationId, userId: u.id } } }),
+      this.prisma.mailEntry.findMany({ where: { organizationId: u.organizationId, userId: u.id, NOT: { labels: { isEmpty: true } } }, select: { labels: true } }),
+    ]);
+    return { signature: sig?.text ?? '', labels: [...new Set(labelled.flatMap((e) => e.labels))].sort(), externalDelivery: this.mail.delivers, unread, people: people.map((p) => ({ email: p.email, name: p.fullName })) };
   }
 
   async list(u: AuthUser, q: MailQuery) {
     const page = q.page ?? 1, pageSize = q.pageSize ?? 25;
-    const where: Prisma.MailEntryWhereInput = { organizationId: u.organizationId, userId: u.id, folder: q.folder ?? 'INBOX',
+    const where: Prisma.MailEntryWhereInput = { organizationId: u.organizationId, userId: u.id, ...(q.label ? { labels: { has: q.label } } : { folder: q.folder ?? 'INBOX' }),
       ...(q.q ? { message: { OR: [{ subject: { contains: q.q, mode: 'insensitive' } }, { body: { contains: q.q, mode: 'insensitive' } }] } } : {}) };
     const [total, rows] = await Promise.all([
       this.prisma.mailEntry.count({ where }),
       this.prisma.mailEntry.findMany({ where, include: { message: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize }),
     ]);
     const senders = await this.prisma.user.findMany({ where: { id: { in: rows.map((r) => r.message.senderId) } }, select: { id: true, fullName: true } });
-    return { total, page, pageSize, items: rows.map((r) => ({ id: r.id, folder: r.folder, isRead: r.isRead, isStarred: r.isStarred, subject: r.message.subject, from: senders.find((s) => s.id === r.message.senderId)?.fullName ?? 'Unknown', to: r.message.to, at: r.message.sentAt ?? r.message.updatedAt })) };
+    return { total, page, pageSize, items: rows.map((r) => ({ id: r.id, labels: r.labels, folder: r.folder, isRead: r.isRead, isStarred: r.isStarred, subject: r.message.subject, from: senders.find((s) => s.id === r.message.senderId)?.fullName ?? 'Unknown', to: r.message.to, at: r.message.sentAt ?? r.message.updatedAt })) };
   }
 
   async get(u: AuthUser, id: string) {
@@ -89,7 +142,7 @@ export class MailboxService {
     const own = m.senderId === u.id && !e.inbound;
     return {
       id: e.id, folder: e.folder, inbound: e.inbound, isRead: e.isRead || e.inbound, isStarred: e.isStarred,
-      from: { name: sender?.fullName, email: sender?.email }, to: m.to, cc: m.cc, subject: m.subject, body: m.body, at: m.sentAt ?? m.updatedAt,
+      from: { name: sender?.fullName, email: sender?.email }, to: m.to, cc: m.cc, subject: m.subject, body: m.body, html: richHtml(m.body), at: m.sentAt ?? m.updatedAt, labels: e.labels, attachments: await this.files(m.id),
       ...(own ? { bcc: m.bcc, deliveries: await this.prisma.mailDelivery.findMany({ where: { messageId: m.id }, select: { email: true, status: true, error: true }, orderBy: { email: 'asc' } }) } : {}),
     };
   }
@@ -117,8 +170,12 @@ export class MailboxService {
     if (!all.length) throw new BadRequestException('Add at least one recipient');
     if (all.length > MAX_RECIPIENTS) throw new BadRequestException(`At most ${MAX_RECIPIENTS} recipients`);
     if (!b.subject.trim() && !b.body.trim()) throw new BadRequestException('The message is empty');
-    const inside = await this.mailboxes(u.organizationId, all);
-    const outside = all.filter((a) => !inside.some((p) => p.email === a));
+    // A shared address stands for its members.
+    const groups = await this.prisma.mailGroup.findMany({ where: { organizationId: u.organizationId, address: { in: all } } });
+    const direct = await this.mailboxes(u.organizationId, all);
+    const viaGroup = groups.length ? (await this.mailboxes(u.organizationId)).filter((p) => groups.some((g) => g.memberIds.includes(p.id)) && !direct.some((d) => d.id === p.id)) : [];
+    const inside = [...direct, ...viaGroup];
+    const outside = all.filter((a) => !direct.some((p) => p.email === a) && !groups.some((g) => g.address === a));
     const me = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
     if (outside.length) {
       if (!this.mail.delivers) throw new BadRequestException(`No mail server is configured, so these cannot be reached: ${outside.join(', ')}`);
@@ -142,7 +199,8 @@ export class MailboxService {
         const m = await tx.mailMessage.create({ data: { ...data, organizationId: u.organizationId, senderId: u.id, threadId, entries: { create: { organizationId: u.organizationId, userId: u.id, inbound: false, folder: 'SENT', isRead: true } } }, include: { entries: true } });
         messageId = m.id; entryId = m.entries[0].id;
       }
-      if (inside.length) await tx.mailEntry.createMany({ data: inside.map((p) => ({ organizationId: u.organizationId, userId: p.id, messageId, inbound: true, folder: 'INBOX' })) });
+      if (inside.length) await tx.mailEntry.createMany({ data: inside.map((p) => ({ organizationId: u.organizationId, userId: p.id, messageId, inbound: true, folder: 'INBOX', labels: groups.filter((g) => g.memberIds.includes(p.id)).map((g) => g.name) })) });
+      if (inside.length) await applyRules(tx, u.organizationId, messageId, { from: `${me.fullName} <${me.email}>`, subject: b.subject, body: b.body });
       if (outside.length) await tx.mailDelivery.createMany({ data: outside.map((email) => ({ organizationId: u.organizationId, messageId, email })) });
       return { entryId, messageId };
     });
@@ -157,12 +215,14 @@ export class MailboxService {
     const m = await this.prisma.mailMessage.findUniqueOrThrow({ where: { id: messageId }, include: { deliveries: true } });
     let external = 0; const failed: string[] = [];
     const stale = new Date(Date.now() - 10 * 60_000);
+    const attachments = await Promise.all((await this.prisma.mailAttachment.findMany({ where: { messageId } }))
+      .map(async (a) => ({ filename: a.name, contentType: a.mimeType, content: await this.storage.get(u.organizationId, a.storageKey) })));
     for (const d of m.deliveries) {
       // Claimed first, so two retries cannot send the same copy twice.
       const claim = await this.prisma.mailDelivery.updateMany({ where: { id: d.id, OR: [{ status: { in: ['PENDING', 'FAILED'] } }, { status: 'SENDING', attemptedAt: { lt: stale } }] }, data: { status: 'SENDING', attemptedAt: new Date() } });
       if (!claim.count) continue;
       try {
-        await this.mail.deliver({ to: d.email, subject: m.subject, text: m.body, sender, headers: { to: m.to, cc: m.cc } });
+        await this.mail.deliver({ to: d.email, subject: m.subject, text: m.body, html: richHtml(m.body), attachments, sender, headers: { to: m.to, cc: m.cc } });
         await this.prisma.mailDelivery.update({ where: { id: d.id }, data: { status: 'SENT', error: null } });
         external++;
       } catch (e) {
@@ -196,10 +256,13 @@ export class MailboxService {
       await this.prisma.mailEntry.update({ where: { id }, data: { folder: 'TRASH' } });
       return { deleted: false };
     }
+    let files: string[] = [];
     await this.prisma.$transaction(async (tx) => {
       await tx.mailEntry.delete({ where: { id } });
-      await tx.mailMessage.deleteMany({ where: { id: e.messageId, entries: { none: {} } } });
+      files = (await tx.mailAttachment.findMany({ where: { messageId: e.messageId } })).map((a) => a.storageKey);
+      if (!(await tx.mailMessage.deleteMany({ where: { id: e.messageId, entries: { none: {} } } })).count) files = [];
     });
+    await releaseObjects(this.prisma, this.storage, u.organizationId, files);
     await this.record(u, 'message.deleted', e.messageId);
     return { deleted: true };
   }
@@ -219,6 +282,12 @@ export class MailboxController {
   @Patch('messages/:id') @R patch(@CurrentUser() u: AuthUser, @Id() id: string, @Body() b: EntryPatchDto) { return this.s.patch(u, id, b); }
   @Delete('messages/:id') @R remove(@CurrentUser() u: AuthUser, @Id() id: string) { return this.s.remove(u, id); }
   @Post('messages/:id/retry') @W @Limit @HttpCode(200) retry(@CurrentUser() u: AuthUser, @Id() id: string) { return this.s.retry(u, id); }
+  @Put('signature') @W signature(@CurrentUser() u: AuthUser, @Body() b: SignatureDto) { return this.s.setSignature(u, b); }
+  @Put('messages/:id/labels') @R labels(@CurrentUser() u: AuthUser, @Id() id: string, @Body() b: LabelsDto) { return this.s.labels(u, id, b); }
+  @Get('messages/:id/attachments/:attachmentId') @R file(@CurrentUser() u: AuthUser, @Id() id: string, @Param('attachmentId', ParseUUIDPipe) a: string) { return this.s.attachmentFile(u, id, a); }
+  @Post('drafts/:id/attachments') @W @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
+  attach(@CurrentUser() u: AuthUser, @Id() id: string, @UploadedFile() f?: UploadedBlob) { return this.s.attach(u, id, f); }
+  @Delete('drafts/:id/attachments/:attachmentId') @W detach(@CurrentUser() u: AuthUser, @Id() id: string, @Param('attachmentId', ParseUUIDPipe) a: string) { return this.s.detach(u, id, a); }
   @Post('send') @W @Limit send(@CurrentUser() u: AuthUser, @Body() b: ComposeDto) { return this.s.send(u, b); }
   @Post('drafts') @W draft(@CurrentUser() u: AuthUser, @Body() b: ComposeDto) { return this.s.saveDraft(u, b); }
   @Put('drafts/:id') @W update(@CurrentUser() u: AuthUser, @Id() id: string, @Body() b: ComposeDto) { return this.s.saveDraft(u, b, id); }

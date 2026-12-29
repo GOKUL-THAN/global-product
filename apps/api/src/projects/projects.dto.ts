@@ -32,8 +32,10 @@ export class MemberDto {
   @IsUUID() userId: string;
   @IsOptional() @IsIn(['MANAGER', 'MEMBER']) role?: string;
   @IsOptional() @IsInt() @Min(0) @Max(RATE) ratePaise?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(RATE) costPaise?: number;
 }
 export class MemberPatchDto {
+  @IsOptional() @IsInt() @Min(0) @Max(RATE) costPaise?: number;
   @IsOptional() @IsIn(['MANAGER', 'MEMBER']) role?: string;
   @IsOptional() @IsInt() @Min(0) @Max(RATE) ratePaise?: number;
 }
@@ -47,8 +49,10 @@ export class TaskDto {
   @IsOptional() @IsDateString() startDate?: string;
   @IsOptional() @IsUUID() parentId?: string;
   @IsOptional() @IsUUID() milestoneId?: string;
+  @IsOptional() @IsIn(['DAILY', 'WEEKLY', 'MONTHLY']) repeatEvery?: string;
 }
 export class TaskPatchDto {
+  @IsOptional() @IsIn(['DAILY', 'WEEKLY', 'MONTHLY', 'NEVER']) repeatEvery?: string;
   @IsOptional() @IsDateString() startDate?: string;
   @IsOptional() @IsUUID() milestoneId?: string;
   @IsOptional() @IsString() @Length(1, 200) title?: string;

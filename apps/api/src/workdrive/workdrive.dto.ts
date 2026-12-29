@@ -43,7 +43,10 @@ export class FilePatchDto {
 }
 
 export class ShareDto {
-  @IsUUID() sharedWithId: string;
+  /** Give exactly one of sharedWithId, roleId, departmentId. */
+  @IsOptional() @IsUUID() sharedWithId?: string;
+  @IsOptional() @IsUUID() roleId?: string;
+  @IsOptional() @IsUUID() departmentId?: string;
   @IsOptional() @IsIn(SHARE_ROLES) role?: string;
   @IsOptional() @IsUUID() fileId?: string;
   @IsOptional() @IsUUID() folderId?: string;

@@ -1,3 +1,4 @@
+import { breachedWhere, resumeClock } from './sla';
 import { NotificationService } from '../common/notification.service';
 import { ForbiddenException, BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -17,7 +18,7 @@ const OPEN_STATES = ['OPEN', 'PENDING', 'ON_HOLD'];
 const DEFAULT_SLA: Record<string, [number, number]> = { URGENT: [30, 240], HIGH: [60, 480], MEDIUM: [240, 1440], LOW: [480, 4320] };
 /** Allowed manual status moves. CLOSED is final; RESOLVED can be reopened or closed. */
 const MOVES: Record<string, string[]> = { OPEN: ['PENDING', 'ON_HOLD', 'RESOLVED'], PENDING: ['OPEN', 'ON_HOLD', 'RESOLVED'], ON_HOLD: ['OPEN', 'PENDING', 'RESOLVED'], RESOLVED: ['OPEN', 'CLOSED'], CLOSED: [] };
-const slaState = (due: Date | null, doneAt: Date | null, now: Date) => !due ? { state: 'NONE', dueAt: null } : doneAt ? { state: doneAt <= due ? 'MET' : 'BREACHED', dueAt: due } : { state: now > due ? 'BREACHED' : 'PENDING', dueAt: due };
+const slaState = (due: Date | null, doneAt: Date | null, now: Date, pausedAt: Date | null) => !due ? { state: 'NONE', dueAt: null } : doneAt ? { state: doneAt <= due ? 'MET' : 'BREACHED', dueAt: due } : { state: (pausedAt ?? now) > due ? 'BREACHED' : pausedAt ? 'PAUSED' : 'PENDING', dueAt: due };
 
 @Injectable()
 export class DeskService {
@@ -41,15 +42,16 @@ export class DeskService {
     const s = await this.extras.settings(org);
     let after = (m: number) => new Date(from.getTime() + m * 60000);
     if (s.businessHoursOnly) {
-      const days = await this.prisma.hrHoliday.findMany({ where: { organizationId: org, date: { gte: new Date(from.getTime() - 86400e3) } }, select: { date: true } });
+      const days = await this.prisma.hrHoliday.findMany({ where: { organizationId: org, location: '', date: { gte: new Date(from.getTime() - 86400e3) } }, select: { date: true } });
       const hours = { days: s.businessDays, startMinute: s.startMinute, endMinute: s.endMinute, timeZone: process.env.ORG_TIMEZONE || 'Asia/Kolkata', holidays: new Set(days.map((x) => x.date.toISOString().slice(0, 10))) };
       after = (m: number) => addBusinessMinutes(from, m, hours);
     }
     return { firstResponseDueAt: after(p.firstResponseMinutes), resolutionDueAt: after(p.resolutionMinutes) };
   }
   /** The agent with the fewest open tickets, or nobody if the desk has no agents. */
-  private async leastBusy(u: AuthUser) {
-    const agents = await this.agents(u);
+  private async leastBusy(u: AuthUser, among?: string[]) {
+    let agents = await this.agents(u);
+    if (among?.length && agents.some((a) => among.includes(a.id))) agents = agents.filter((a) => among.includes(a.id));
     if (!agents.length) return undefined;
     const load = await this.prisma.deskTicket.groupBy({ by: ['assigneeId'], where: { organizationId: u.organizationId, status: { in: OPEN_STATES }, assigneeId: { in: agents.map((a) => a.id) } }, _count: true });
     const count = (id: string) => load.find((l) => l.assigneeId === id)?._count ?? 0;
@@ -57,7 +59,7 @@ export class DeskService {
   }
   private view(t: any, names?: Map<string, string>) {
     const now = new Date();
-    return { ...t, assignee: t.assigneeId ? names?.get(t.assigneeId) ?? null : null, sla: { firstResponse: slaState(t.firstResponseDueAt, t.firstRespondedAt, now), resolution: slaState(t.resolutionDueAt, t.resolvedAt, now) } };
+    return { ...t, assignee: t.assigneeId ? names?.get(t.assigneeId) ?? null : null, sla: { firstResponse: slaState(t.firstResponseDueAt, t.firstRespondedAt, now, t.pausedAt), resolution: slaState(t.resolutionDueAt, t.resolvedAt, now, t.pausedAt) } };
   }
   private async names(org: string, ids: (string | null)[]) {
     const uids = [...new Set(ids.filter(Boolean) as string[])];
@@ -90,17 +92,19 @@ export class DeskService {
   }
 
   /** Used by Automation, inside its transaction. The caller has checked the flow owner may create tickets. */
-  async createFromFlow(tx: Tx, org: string, createdById: string, b: { subject: string; description: string; priority: string; requesterName: string; requesterEmail: string }) {
+  async createFromFlow(tx: Tx, org: string, createdById: string | null, b: { subject: string; description: string; priority: string; requesterName: string; requesterEmail: string }, channel = 'WEB') {
     const now = new Date();
-    return tx.deskTicket.create({ data: { organizationId: org, code: await this.nextCode(tx, org), subject: b.subject, description: b.description || null, priority: b.priority, channel: 'WEB', requesterName: b.requesterName, requesterEmail: b.requesterEmail, createdById, createdAt: now, ...(await this.dues(org, b.priority, now)) } });
+    return tx.deskTicket.create({ data: { organizationId: org, code: await this.nextCode(tx, org), subject: b.subject, description: b.description || null, priority: b.priority, channel, requesterName: b.requesterName, requesterEmail: b.requesterEmail, createdById, createdAt: now, ...(await this.dues(org, b.priority, now)) } });
   }
 
   async create(u: AuthUser, b: d.TicketDto) {
     if (b.assigneeId) await this.assertAgent(u.organizationId, b.assigneeId);
-    const assigneeId = b.assigneeId ?? ((await this.extras.settings(u.organizationId)).autoAssign ? await this.leastBusy(u) : undefined);
+    // A team that owns this category gets the ticket, and auto-assignment then stays within the team.
+    const team = b.category ? await this.prisma.deskTeam.findFirst({ where: { organizationId: u.organizationId, categories: { has: b.category.trim().toLowerCase() } } }) : null;
+    const assigneeId = b.assigneeId ?? ((await this.extras.settings(u.organizationId)).autoAssign ? await this.leastBusy(u, team?.memberIds) : undefined);
     const priority = b.priority ?? 'MEDIUM'; const now = new Date(); const dues = await this.dues(u.organizationId, priority, now);
     const t = await this.prisma.$transaction(async (tx) => {
-      const t = await tx.deskTicket.create({ data: { organizationId: u.organizationId, code: await this.nextCode(tx, u.organizationId), subject: b.subject, description: b.description, priority, channel: b.channel ?? 'WEB', category: b.category, requesterName: b.requesterName, requesterEmail: b.requesterEmail.toLowerCase(), assigneeId, createdById: u.id, createdAt: now, ...dues } });
+      const t = await tx.deskTicket.create({ data: { organizationId: u.organizationId, code: await this.nextCode(tx, u.organizationId), subject: b.subject, description: b.description, priority, channel: b.channel ?? 'WEB', category: b.category, teamId: team?.id, requesterName: b.requesterName, requesterEmail: b.requesterEmail.toLowerCase(), assigneeId, createdById: u.id, createdAt: now, ...dues } });
       await tx.outboxEvent.create({ data: { organizationId: u.organizationId, type: 'desk.ticket.created', payload: { ticketId: t.id } } });
       if (b.description) await tx.deskMessage.create({ data: { organizationId: u.organizationId, ticketId: t.id, kind: 'CUSTOMER', authorName: b.requesterName, body: b.description } });
       return t;
@@ -113,7 +117,7 @@ export class DeskService {
     const { page, pageSize } = pg(q); const now = new Date(); const w: Prisma.DeskTicketWhereInput = { organizationId: u.organizationId };
     if (q.status) w.status = q.status; if (q.priority) w.priority = q.priority; if (q.assigneeId) w.assigneeId = q.assigneeId;
     if (q.view === 'open') w.status = { in: OPEN_STATES }; else if (q.view === 'mine') { w.assigneeId = u.id; w.status = { in: OPEN_STATES }; } else if (q.view === 'unassigned') { w.assigneeId = null; w.status = { in: OPEN_STATES }; }
-    else if (q.view === 'breached') { w.status = { in: OPEN_STATES }; w.OR = [{ resolutionDueAt: { lt: now } }, { firstRespondedAt: null, firstResponseDueAt: { lt: now } }]; }
+    else if (q.view === 'breached') { w.status = { in: OPEN_STATES }; w.OR = breachedWhere(this.prisma.deskTicket.fields, now); }
     if (q.q) w.AND = [{ OR: [{ subject: { contains: q.q, mode: 'insensitive' } }, { code: { contains: q.q, mode: 'insensitive' } }, { requesterEmail: { contains: q.q, mode: 'insensitive' } }, { requesterName: { contains: q.q, mode: 'insensitive' } }] }];
     const [total, items] = await Promise.all([this.prisma.deskTicket.count({ where: w }), this.prisma.deskTicket.findMany({ where: w, orderBy: { createdAt: 'desc' }, skip: (page - 1) * pageSize, take: pageSize })]);
     const names = await this.names(u.organizationId, items.map((i) => i.assigneeId));
@@ -128,7 +132,10 @@ export class DeskService {
   async patch(u: AuthUser, id: string, b: d.TicketPatchDto) {
     const t = await this.load(u, id); if (t.status === 'CLOSED') throw new ConflictException('Closed tickets cannot be changed');
     const data: any = clean(b);
-    if (b.priority && b.priority !== t.priority) Object.assign(data, await this.dues(u.organizationId, b.priority, t.createdAt)); // SLA targets follow the new priority, measured from creation
+    if (b.priority && b.priority !== t.priority) { // SLA targets follow the new priority, measured from creation plus the time spent waiting on the customer
+      const next = await this.dues(u.organizationId, b.priority, new Date(t.createdAt.getTime() + t.pausedSeconds * 1000));
+      Object.assign(data, next);
+    }
     const r = await this.prisma.deskTicket.updateMany({ where: { id, status: { not: 'CLOSED' } }, data });
     if (!r.count) throw new ConflictException('Closed tickets cannot be changed');
     await this.log(u, 'ticket.updated', id, { fields: Object.keys(b) }); return this.get(u, id);
@@ -154,12 +161,34 @@ export class DeskService {
     const now = new Date(); const data: any = { status: to };
     if (to === 'RESOLVED') data.resolvedAt = now; if (to === 'CLOSED') data.closedAt = now;
     if (t.status === 'RESOLVED' && to === 'OPEN') { data.resolvedAt = null; data.reopenCount = { increment: 1 }; }
+    if (to === 'PENDING') data.pausedAt = now;
+    else if (t.status === 'PENDING') Object.assign(data, resumeClock(t, now));
     const r = await tx.deskTicket.updateMany({ where: { id, status: t.status }, data });
     if (!r.count) throw new ConflictException('The ticket was changed by someone else — refresh and try again');
     return t;
   }
 
   // ───────── conversation ─────────
+  /** A second issue raised inside a ticket becomes its own ticket. The original conversation stays as it was. */
+  async split(u: AuthUser, id: string, b: d.SplitDto) {
+    const source = await this.load(u, id);
+    const m = await this.prisma.deskMessage.findFirst({ where: { id: b.messageId, ticketId: id, organizationId: u.organizationId, kind: { not: 'NOTE' } } });
+    if (!m) throw new BadRequestException('Choose a customer message or reply from this ticket');
+    const author = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { fullName: true } });
+    const now = new Date(); const dues = await this.dues(u.organizationId, source.priority, now);
+    const t = await this.prisma.$transaction(async (tx) => {
+      const t = await tx.deskTicket.create({ data: { organizationId: u.organizationId, code: await this.nextCode(tx, u.organizationId), subject: b.subject, description: m.body, priority: source.priority, channel: source.channel, category: source.category, requesterName: source.requesterName, requesterEmail: source.requesterEmail, assigneeId: source.assigneeId, createdById: u.id, createdAt: now, ...dues } });
+      await tx.outboxEvent.create({ data: { organizationId: u.organizationId, type: 'desk.ticket.created', payload: { ticketId: t.id } } });
+      const add = (ticketId: string, kind: string, authorId: string | null, authorName: string, body: string) => tx.deskMessage.create({ data: { organizationId: u.organizationId, ticketId, kind, authorId, authorName, body } });
+      await add(t.id, m.kind, m.authorId, m.authorName, m.body);
+      await add(t.id, 'NOTE', u.id, author.fullName, `Split from ${source.code}.`);
+      await add(source.id, 'NOTE', u.id, author.fullName, `Split into ${t.code}: ${b.subject}`);
+      return t;
+    });
+    await this.log(u, 'ticket.split', id, { into: t.id });
+    return { id: t.id, code: t.code };
+  }
+
   async addMessage(u: AuthUser, id: string, b: d.MessageDto) {
     if (b.kind === 'NOTE' && b.setStatus) throw new BadRequestException('Internal notes cannot change status');
     if (b.kind === 'CUSTOMER' && b.setStatus) throw new BadRequestException('A logged customer reply sets the status itself');
@@ -214,7 +243,7 @@ export class DeskService {
     const o = u.organizationId; const now = new Date(); const open = { organizationId: o, status: { in: OPEN_STATES } };
     const [openN, unassigned, mine, breached, byPriority, byStatus] = await Promise.all([
       this.prisma.deskTicket.count({ where: open }), this.prisma.deskTicket.count({ where: { ...open, assigneeId: null } }), this.prisma.deskTicket.count({ where: { ...open, assigneeId: u.id } }),
-      this.prisma.deskTicket.count({ where: { ...open, OR: [{ resolutionDueAt: { lt: now } }, { firstRespondedAt: null, firstResponseDueAt: { lt: now } }] } }),
+      this.prisma.deskTicket.count({ where: { ...open, OR: breachedWhere(this.prisma.deskTicket.fields, now) } }),
       this.prisma.deskTicket.groupBy({ by: ['priority'], where: open, _count: true }), this.prisma.deskTicket.groupBy({ by: ['status'], where: { organizationId: o }, _count: true }),
     ]);
     return { open: openN, unassigned, mine, breached, byPriority: Object.fromEntries(byPriority.map((r) => [r.priority, r._count])), byStatus: Object.fromEntries(byStatus.map((r) => [r.status, r._count])) };

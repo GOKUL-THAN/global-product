@@ -1,11 +1,13 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsOptional, IsString, IsUUID, Length, Matches, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsOptional, IsString, IsUUID, Length, Matches, ValidateNested } from 'class-validator';
 import { LineDto } from './books.dto';
 
 export class NoteDto {
   @IsUUID() documentId: string; // the invoice (credit note) or bill (debit note) being adjusted
   @IsDateString() date: string;
   @IsString() @Length(3, 300) reason: string;
+  /** Credit notes only: anything beyond what is still owed becomes customer credit that can be applied or refunded. */
+  @IsOptional() @IsBoolean() keepExcessAsCredit?: boolean;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => LineDto) lines: LineDto[];
 }
 export class PoBillDto {

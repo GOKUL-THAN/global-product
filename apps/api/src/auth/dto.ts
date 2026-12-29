@@ -22,6 +22,10 @@ export class ResetPasswordDto {
   @IsString() @Length(10, 200) token: string;
   @Matches(PW, { message: PW_MSG }) password: string;
 }
+export class ChangePasswordDto {
+  @IsString() @Length(1, 128) currentPassword: string;
+  @Matches(PW, { message: PW_MSG }) newPassword: string;
+}
 export class SwitchOrgDto { @IsUUID() organizationId: string }
 export class MfaCodeDto { @IsString() @Length(6, 6) code: string }
 export class AcceptInviteDto {

@@ -30,6 +30,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       'inventory.value': (tx, org, p, id) => books.onInventoryValue(tx, org, p, id),
       'projects.time.billed': (tx, org, p, id) => books.onTimeBilled(tx, org, p, id),
       'people.payroll.finalized': (tx, org, p, id) => books.onPayrollFinalized(tx, org, p, id),
+      'people.payroll.reversed': (tx, org, p, id) => books.onPayrollReversed(tx, org, p, id),
       'expense.claim.approved': (tx, org, p, id) => books.onClaimApproved(tx, org, p, id),
       'sign.request.completed': (tx, org, p) => drive.onSignCompleted(tx, org, p),
       'forms.submitted': (tx, org, p) => crm.onFormSubmitted(tx, org, p),
@@ -60,7 +61,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       return await this.prisma.$transaction(async (tx) => {
         const rows = await tx.$queryRaw<{ id: string; org: string; type: string; payload: any; attempts: number }[]>`
           SELECT id, "organizationId" AS org, type, payload, attempts FROM outbox_events
-          WHERE "publishedAt" IS NULL AND "failedAt" IS NULL AND "nextAttemptAt" <= now()
+          WHERE "publishedAt" IS NULL AND "failedAt" IS NULL AND "nextAttemptAt" <= timezone('utc', now())
           ORDER BY "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED`;
         if (!rows.length) return false;
         const ev = rows[0]; claimed = { id: ev.id, org: ev.org, type: ev.type, attempts: ev.attempts, payload: ev.payload };
@@ -69,7 +70,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         // Only queued here; flows run in their own transactions so they can never undo an integration.
         await this.flows.enqueue(tx, ev.org, ev.type, ev.id, ev.payload);
         await this.hooks.enqueue(tx, ev.org, ev.type, ev.id, ev.payload);
-        await tx.$executeRaw`UPDATE outbox_events SET "publishedAt" = now(), "lastError" = NULL WHERE id = ${ev.id}::uuid`;
+        await tx.$executeRaw`UPDATE outbox_events SET "publishedAt" = timezone('utc', now()), "lastError" = NULL WHERE id = ${ev.id}::uuid`;
         return true;
       }, { timeout: 30000 });
     } catch (e: any) {
@@ -83,7 +84,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       this.log.warn(`event ${c.id} (${c.type}) failed attempt ${attempts}: ${msg}`);
       const delaySec = Math.min(3600, 5 * 2 ** attempts);
       await this.prisma.$executeRaw`UPDATE outbox_events SET attempts = ${attempts}::int, "lastError" = ${msg},
-        "failedAt" = ${dead ? new Date() : null}::timestamp, "nextAttemptAt" = now() + (${delaySec}::int * interval '1 second') WHERE id = ${c.id}::uuid`;
+        "failedAt" = ${dead ? new Date() : null}::timestamp, "nextAttemptAt" = timezone('utc', now()) + (${delaySec}::int * interval '1 second') WHERE id = ${c.id}::uuid`;
       if (dead) await this.notices.notify(c.org, await this.notices.usersWithPermission(c.org, 'admin.audit.read'), { title: 'An integration event failed', body: `${c.type}: ${msg}`, link: '/admin/integration' });
       return true;
     }

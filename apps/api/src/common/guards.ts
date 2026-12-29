@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import * as jwt from 'jsonwebtoken';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccessService } from './access.service';
-import { AuthUser, IS_PUBLIC, PERMS, PRODUCT } from './auth.types';
+import { AuthUser, IS_PUBLIC, NO_MFA_NEEDED, PERMS, PRODUCT } from './auth.types';
 import { loadEnv } from './env';
 import { sha256 } from './crypto.util';
 
@@ -32,8 +32,11 @@ export class JwtAuthGuard implements CanActivate {
     // Tenant isolation: the org comes from the signed token and the user must be an ACTIVE member.
     const m = await this.prisma.organizationUser.findUnique({
       where: { organizationId_userId: { organizationId: payload.org, userId: payload.sub } },
+      include: { organization: { select: { requireMfa: true } } },
     });
     if (!m || m.status !== 'ACTIVE') throw new ForbiddenException('Not a member of this organization');
+    if (m.organization.requireMfa && !session.user.mfaEnabled && !this.reflector.getAllAndOverride<boolean>(NO_MFA_NEEDED, [ctx.getHandler(), ctx.getClass()]))
+      throw new ForbiddenException({ message: 'Your organization requires two-factor authentication. Set it up under Security.', mfaEnrollmentRequired: true });
 
     const permissions = await this.access.permissionsFor(payload.sub, payload.org);
     req.user = { id: payload.sub, email: session.user.email, isSuperAdmin: session.user.isSuperAdmin, organizationId: payload.org, sessionId: payload.sid, permissions } as AuthUser;

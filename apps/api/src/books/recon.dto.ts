@@ -13,6 +13,11 @@ export class ImportDto {
   @IsUUID() accountId: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => BankLineInDto) lines: BankLineInDto[];
 }
+export class StatementFileDto {
+  @IsUUID() accountId: string;
+  @IsIn(['ofx', 'mt940']) format: 'ofx' | 'mt940';
+  @IsString() @Length(10, 90_000) content: string;
+}
 export class BankListQ {
   @IsUUID() accountId: string;
   @IsOptional() @IsIn(['matched', 'unmatched']) status?: string;
@@ -24,6 +29,9 @@ export class MatchDto { @IsUUID() journalLineId: string; }
 export class EntryFromLineDto {
   @IsUUID() counterAccountId: string;
   @IsOptional() @IsString() @Length(2, 200) memo?: string;
+}
+export class YearCloseDto {
+  @Matches(DATE, { message: 'yearEnd must be YYYY-MM-DD' }) yearEnd: string;
 }
 export class LockDto {
   @Matches(DATE, { message: 'lockedThrough must be YYYY-MM-DD' }) lockedThrough: string;

@@ -37,22 +37,36 @@ export class BooksExtraService {
     const note = await this.prisma.$transaction(async (tx) => {
       const doc: any = await ((credit ? tx.booksInvoice : tx.booksBill) as any).findFirst({ where: { id: b.documentId, organizationId: u.organizationId } as any });
       if (!doc) throw new NotFoundException(credit ? 'Invoice not found' : 'Bill not found');
-      if (!['SENT', 'OPEN', 'PARTIAL'].includes(doc.status)) throw new ConflictException(`A ${credit ? 'credit' : 'debit'} note needs an open ${credit ? 'invoice' : 'bill'} (this one is ${doc.status.toLowerCase()})`);
+      const keep = credit && !!b.keepExcessAsCredit;
+      if (!['SENT', 'OPEN', 'PARTIAL', ...(keep ? ['PAID'] : [])].includes(doc.status)) throw new ConflictException(`A ${credit ? 'credit' : 'debit'} note needs an open ${credit ? 'invoice' : 'bill'} (this one is ${doc.status.toLowerCase()})`);
+      if (doc.reverseCharge) throw new ConflictException('Void a reverse-charge bill and enter it again; debit notes are not supported on it');
+      if (doc.currency !== 'INR') throw new ConflictException('Credit and debit notes are not supported on foreign-currency documents');
       if (day(b.date) < doc.issueDate) throw new BadRequestException('Note date cannot be before the document date');
       const t = computeTotals(b.lines, doc.placeOfSupply === org); if (t.total <= 0n) throw new BadRequestException('Note total must be greater than zero');
       const table = credit ? 'books_invoices' : 'books_bills'; const base = credit ? 'SENT' : 'OPEN';
       // Atomic guard: a note can never exceed what is still outstanding, even with concurrent requests.
-      const n = await tx.$executeRawUnsafe(`UPDATE ${table} SET "creditedPaise" = "creditedPaise" + $1,
-        status = CASE WHEN "paidPaise" + "creditedPaise" + $1 = "totalPaise" THEN (CASE WHEN "paidPaise" > 0 THEN 'PAID' ELSE 'CREDITED' END) ELSE 'PARTIAL' END, "updatedAt" = now()
-        WHERE id = $2::uuid AND "organizationId" = $3::uuid AND status IN ('${base}','PARTIAL') AND "totalPaise" - "paidPaise" - "creditedPaise" >= $1`, t.total, doc.id, u.organizationId);
+      let applied = t.total, excess = 0n;
+      if (keep) {
+        await tx.$queryRawUnsafe(`SELECT id FROM ${table} WHERE id = $1::uuid FOR UPDATE`, doc.id);
+        const fresh: any = await tx.booksInvoice.findUniqueOrThrow({ where: { id: doc.id } });
+        const before = await tx.booksNote.aggregate({ where: { invoiceId: doc.id, status: 'ISSUED' }, _sum: { totalPaise: true } });
+        if ((before._sum.totalPaise ?? 0n) + t.total > fresh.totalPaise) throw new ConflictException('Credit notes cannot exceed the invoice');
+        const open: bigint = (fresh.totalPaise as bigint) - (fresh.paidPaise as bigint) - (fresh.creditedPaise as bigint);
+        applied = t.total < open ? t.total : open; excess = t.total - applied;
+      }
+      const n = !applied ? 1 : await tx.$executeRawUnsafe(`UPDATE ${table} SET "creditedPaise" = "creditedPaise" + $1,
+        status = CASE WHEN "paidPaise" + "creditedPaise" + $1 = "totalPaise" THEN (CASE WHEN "paidPaise" > 0 THEN 'PAID' ELSE 'CREDITED' END) ELSE 'PARTIAL' END, "updatedAt" = timezone('utc', now())
+        WHERE id = $2::uuid AND "organizationId" = $3::uuid AND status IN ('${base}','PARTIAL') AND "totalPaise" - "paidPaise" - "creditedPaise" >= $1`, applied, doc.id, u.organizationId);
       if (!n) throw new ConflictException(`Note exceeds the outstanding amount of the ${credit ? 'invoice' : 'bill'}`);
       const L = (k: string) => this.ledger.sys(tx, u.organizationId, k); const partyId = credit ? doc.customerId : doc.vendorId;
       const number = await this.ledger.nextNumber(tx, u.organizationId, credit ? 'CREDITNOTE' : 'DEBITNOTE', credit ? 'CN' : 'DN');
       const je = await this.ledger.post(tx, u.organizationId, { date: day(b.date), memo: `${credit ? 'Credit' : 'Debit'} note ${number} against ${doc.number}`, source: credit ? 'CREDIT_NOTE' : 'DEBIT_NOTE', userId: u.id,
-        lines: credit ? [{ accountId: await L('SALES'), debit: t.subtotal }, { accountId: await L('GST_OUT_CGST'), debit: t.cgst }, { accountId: await L('GST_OUT_SGST'), debit: t.sgst }, { accountId: await L('GST_OUT_IGST'), debit: t.igst }, { accountId: await L('AR'), credit: t.total, partyId }]
-          : [{ accountId: await L('AP'), debit: t.total, partyId }, { accountId: doc.expenseAccountId, credit: t.subtotal }, { accountId: await L('GST_IN_CGST'), credit: t.cgst }, { accountId: await L('GST_IN_SGST'), credit: t.sgst }, { accountId: await L('GST_IN_IGST'), credit: t.igst }] });
-      return tx.booksNote.create({ data: { organizationId: u.organizationId, kind, number, invoiceId: credit ? doc.id : undefined, billId: credit ? undefined : doc.id, partyId, date: day(b.date), reason: b.reason, subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, totalPaise: t.total, journalEntryId: je.id, createdById: u.id,
-        lines: { create: t.lines.map((l) => ({ description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: BigInt(l.ratePaise), gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise })) } }, include: { lines: true } });
+        lines: credit ? [{ accountId: await L('SALES'), debit: t.subtotal }, { accountId: await L('GST_OUT_CGST'), debit: t.cgst }, { accountId: await L('GST_OUT_SGST'), debit: t.sgst }, { accountId: await L('GST_OUT_IGST'), debit: t.igst }, { accountId: await L('CESS_OUT'), debit: t.cess }, { accountId: await L('AR'), credit: applied, partyId }, { accountId: await L('CUST_ADV'), credit: excess, partyId }]
+          : [{ accountId: await L('AP'), debit: t.total, partyId }, { accountId: doc.expenseAccountId, credit: t.subtotal }, { accountId: await L('GST_IN_CGST'), credit: t.cgst }, { accountId: await L('GST_IN_SGST'), credit: t.sgst }, { accountId: await L('GST_IN_IGST'), credit: t.igst }, { accountId: await L('CESS_IN'), credit: t.cess }] });
+      const made = await tx.booksNote.create({ data: { organizationId: u.organizationId, kind, number, invoiceId: credit ? doc.id : undefined, billId: credit ? undefined : doc.id, partyId, date: day(b.date), reason: b.reason, subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, cessPaise: t.cess, totalPaise: t.total, journalEntryId: je.id, createdById: u.id,
+        lines: { create: t.lines.map((l) => ({ description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: BigInt(l.ratePaise), gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise, cessRate: l.cessRate ?? 0, cessPaise: l.cessPaise })) } }, include: { lines: true } });
+      if (excess) await tx.booksCredit.create({ data: { organizationId: u.organizationId, partyId, kind: 'NOTE', noteId: made.id, amountPaise: excess, date: day(b.date), reference: number, journalEntryId: je.id, createdById: u.id } });
+      return made;
     });
     await this.log(u, `${kind.toLowerCase()}note.issued`, note.id, { number: note.number, totalPaise: Number(note.totalPaise) }); return note;
   }
@@ -62,9 +76,12 @@ export class BooksExtraService {
       const n = await tx.booksNote.findFirst({ where: { id, organizationId: u.organizationId, kind } }); if (!n) throw new NotFoundException('Note not found');
       const r = await tx.booksNote.updateMany({ where: { id, status: 'ISSUED' }, data: { status: 'VOID' } }); if (!r.count) throw new ConflictException('Note is already void');
       const table = credit ? 'books_invoices' : 'books_bills'; const base = credit ? 'SENT' : 'OPEN'; const docId = (credit ? n.invoiceId : n.billId)!;
+      const kept = await tx.booksCredit.findFirst({ where: { noteId: id, voided: false } });
+      if (kept && (kept.usedPaise > 0n || kept.refundedPaise > 0n)) throw new ConflictException('The credit from this note has already been used or refunded');
+      if (kept) await tx.booksCredit.update({ where: { id: kept.id }, data: { voided: true } });
       await tx.$executeRawUnsafe(`UPDATE ${table} SET "creditedPaise" = "creditedPaise" - $1,
-        status = CASE WHEN "paidPaise" + "creditedPaise" - $1 = "totalPaise" THEN (CASE WHEN "paidPaise" > 0 THEN 'PAID' ELSE 'CREDITED' END) WHEN "paidPaise" + "creditedPaise" - $1 > 0 THEN 'PARTIAL' ELSE '${base}' END, "updatedAt" = now()
-        WHERE id = $2::uuid AND status <> 'VOID'`, n.totalPaise, docId);
+        status = CASE WHEN "paidPaise" + "creditedPaise" - $1 = "totalPaise" THEN (CASE WHEN "paidPaise" > 0 THEN 'PAID' ELSE 'CREDITED' END) WHEN "paidPaise" + "creditedPaise" - $1 > 0 THEN 'PARTIAL' ELSE '${base}' END, "updatedAt" = timezone('utc', now())
+        WHERE id = $2::uuid AND status <> 'VOID'`, n.totalPaise - (kept?.amountPaise ?? 0n), docId);
       await this.ledger.reverse(tx, u.organizationId, n.journalEntryId!, u.id, `Void ${n.number}`);
     });
     await this.log(u, `${kind.toLowerCase()}note.voided`, id); return this.getNote(u, kind, id);

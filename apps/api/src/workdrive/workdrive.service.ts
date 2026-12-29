@@ -4,6 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/audit.service';
 import type { AuthUser } from '../common/auth.types';
 import * as d from './workdrive.dto';
+import { extractText } from './extract';
+import { releaseObjects } from '../common/storage-refs';
 import { attachment, StorageService, type UploadedBlob } from '../common/storage.service';
 import { assertLevel, DriveAccess, EDIT, MANAGE, VIEW, type Level } from './drive-access';
 
@@ -162,7 +164,21 @@ export class WorkDriveService {
       this.destination(a, dto.folderId, 'folderId');
     }
     const stored = await this.storage.put(u.organizationId, blob);
-    return this.addVersion(u, { folderId: dto.folderId, name: dto.name ?? stored.name }, stored.storageKey, stored.sizeBytes, stored.mimeType, stored.checksum);
+    const saved = await this.addVersion(u, { folderId: dto.folderId, name: dto.name ?? stored.name }, stored.storageKey, stored.sizeBytes, stored.mimeType, stored.checksum);
+    const searchText = extractText(dto.name ?? stored.name, blob!.buffer);
+    if (searchText) await this.prisma.workDriveFileVersion.updateMany({ where: { storageKey: stored.storageKey }, data: { searchText } });
+    await this.prune(u, saved.id);
+    return saved;
+  }
+
+  /** Applies the "keep the newest N versions" rule. */
+  private async prune(u: AuthUser, fileId: string) {
+    const rule = await this.prisma.workDriveRetention.findUnique({ where: { organizationId: u.organizationId } });
+    if (!rule?.keepVersions) return;
+    const old = await this.prisma.workDriveFileVersion.findMany({ where: { fileId, organizationId: u.organizationId }, orderBy: { versionNo: 'desc' }, skip: rule.keepVersions });
+    if (!old.length) return;
+    await this.prisma.workDriveFileVersion.deleteMany({ where: { id: { in: old.map((v) => v.id) } } });
+    await releaseObjects(this.prisma, this.storage, u.organizationId, old.map((v) => v.storageKey));
   }
 
   private async addVersion(u: AuthUser, body: { folderId: string; name: string }, storageKey: string, sizeBytes: number, mimeType: string, checksum: string) {
@@ -209,8 +225,11 @@ export class WorkDriveService {
   }
 
   async deleteFile(u: AuthUser, id: string) {
-    await this.fileFor(u, id, MANAGE);
+    const f = await this.fileFor(u, id, MANAGE);
+    const rule = await this.prisma.workDriveRetention.findUnique({ where: { organizationId: u.organizationId } });
+    if (rule?.keepDays && Date.now() - f.createdAt.getTime() < rule.keepDays * 86_400_000) throw new ConflictException(`Files are kept for at least ${rule.keepDays} days and cannot be deleted yet`);
     await this.prisma.workDriveFile.delete({ where: { id } });
+    await releaseObjects(this.prisma, this.storage, u.organizationId, f.versions.map((v) => v.storageKey));
     await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'workdrive.file.deleted', entity: 'wd_files', entityId: id });
     return { deleted: true };
   }
@@ -222,6 +241,15 @@ export class WorkDriveService {
     const content = await this.storage.get(u.organizationId, v.storageKey);
     await this.prisma.workDriveActivity.create({ data: { organizationId: u.organizationId, fileId: f.id, userId: u.id, action: 'DOWNLOAD', meta: { name: f.name, versionNo: v.versionNo } } });
     return attachment(content, f.name, v.mimeType);
+  }
+
+  /** Roles and departments something can be shared with. */
+  async groups(u: AuthUser) {
+    const [roles, departments] = await Promise.all([
+      this.prisma.role.findMany({ where: { OR: [{ organizationId: u.organizationId }, { organizationId: null }] }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      this.prisma.hrDepartment.findMany({ where: { organizationId: u.organizationId }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    ]);
+    return { roles, departments };
   }
 
   /** Active members of the organization, for the share picker. */
@@ -248,13 +276,17 @@ export class WorkDriveService {
     if (!body.fileId && !body.folderId) throw new BadRequestException('fileId or folderId required');
     if (body.fileId && body.folderId) throw new BadRequestException('share either a file or a folder, not both');
     await this.assertManages(u, body);
-    if (!(await this.prisma.organizationUser.findFirst({ where: { organizationId: u.organizationId, userId: body.sharedWithId, status: 'ACTIVE' } })))
+    if ([body.sharedWithId, body.roleId, body.departmentId].filter(Boolean).length !== 1) throw new BadRequestException('Share with one person, one role or one department');
+    const org = u.organizationId;
+    if (body.sharedWithId && !(await this.prisma.organizationUser.findFirst({ where: { organizationId: org, userId: body.sharedWithId, status: 'ACTIVE' } })))
       throw new BadRequestException('That user is not a member of this organization');
-    const exists = await this.prisma.workDriveShare.findFirst({ where: { organizationId: u.organizationId, fileId: body.fileId ?? null, folderId: body.folderId ?? null, sharedWithId: body.sharedWithId } });
-    if (exists) throw new ConflictException('Already shared with this user');
+    if (body.roleId && !(await this.prisma.role.findFirst({ where: { id: body.roleId, OR: [{ organizationId: org }, { organizationId: null }] } }))) throw new BadRequestException('Role not found');
+    if (body.departmentId && !(await this.prisma.hrDepartment.findFirst({ where: { id: body.departmentId, organizationId: org } }))) throw new BadRequestException('Department not found');
+    const exists = await this.prisma.workDriveShare.findFirst({ where: { organizationId: u.organizationId, fileId: body.fileId ?? null, folderId: body.folderId ?? null, sharedWithId: body.sharedWithId ?? null, roleId: body.roleId ?? null, departmentId: body.departmentId ?? null } });
+    if (exists) throw new ConflictException('Already shared with them');
     const row = await this.prisma.workDriveShare.create({ data: { organizationId: u.organizationId, ...body, sharedById: u.id } });
     await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'workdrive.share.created', entity: 'wd_shares', entityId: row.id });
-    await this.notices.notify(u.organizationId, [body.sharedWithId], { title: `A ${body.fileId ? 'file' : 'folder'} was shared with you`, link: body.fileId ? `/workdrive/files/${body.fileId}` : `/workdrive?folderId=${body.folderId}` }, u.id);
+    if (body.sharedWithId) await this.notices.notify(u.organizationId, [body.sharedWithId], { title: `A ${body.fileId ? 'file' : 'folder'} was shared with you`, link: body.fileId ? `/workdrive/files/${body.fileId}` : `/workdrive?folderId=${body.folderId}` }, u.id);
     return row;
   }
 
@@ -304,8 +336,20 @@ export class WorkDriveService {
     const name = { contains: q, mode: 'insensitive' as const };
     const [folders, files] = await Promise.all([
       this.prisma.workDriveFolder.findMany({ where: { organizationId: u.organizationId, id: { in: a.folderIds() }, name }, take: 10 }),
-      this.prisma.workDriveFile.findMany({ where: { organizationId: u.organizationId, name, OR: [{ folderId: { in: a.folderIds() } }, { id: { in: a.sharedFileIds() } }] }, take: 10 }),
+      this.prisma.workDriveFile.findMany({
+        where: {
+          organizationId: u.organizationId,
+          AND: [
+            { OR: [{ folderId: { in: a.folderIds() } }, { id: { in: a.sharedFileIds() } }] },
+            // Content of the newest version only is compared below, so old text does not match.
+            { OR: [{ name }, { versions: { some: { searchText: name } } }] },
+          ],
+        },
+        include: { versions: { orderBy: { versionNo: 'desc' }, take: 1, select: { searchText: true } } }, take: 30,
+      }),
     ]);
-    return { folders: folders.map((f) => ({ ...f, type: 'folder' })), files: files.map((f) => ({ ...f, type: 'file', sizeBytes: Number(f.sizeBytes) })) };
+    return { folders: folders.map((f) => ({ ...f, type: 'folder' })), files: files
+      .filter((f) => [f.name, f.versions[0]?.searchText ?? ''].some((t) => t.toLowerCase().includes(q.toLowerCase())))
+      .slice(0, 10).map(({ versions, ...f }) => ({ ...f, type: 'file', sizeBytes: Number(f.sizeBytes) })) };
   }
 }

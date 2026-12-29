@@ -1,7 +1,8 @@
+import { randomUUID } from 'crypto';
 import { isIP } from 'net';
 import { isPublicIp } from '../platform/net-guard';
 import { checkTarget, send } from '../platform/webhooks';
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
@@ -10,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/audit.service';
 import { AccessService } from '../common/access.service';
 import { NotificationService } from '../common/notification.service';
+import { MailService } from '../common/mail.service';
 import { CurrentUser } from '../common/guards';
 import { RequirePermissions, RequireProduct } from '../common/auth.types';
 import type { AuthUser } from '../common/auth.types';
@@ -17,7 +19,7 @@ import { DeskService } from '../desk/desk.service';
 import { fill, matches, OPERATORS, placeholders, TRIGGERS, type Condition, type Loaded, type Trigger } from './triggers';
 
 type Tx = Prisma.TransactionClient;
-const ACTION_TYPES = ['notify', 'crm_task', 'desk_ticket', 'project_task', 'webhook'] as const;
+const ACTION_TYPES = ['notify', 'crm_task', 'desk_ticket', 'project_task', 'webhook', 'email', 'delay', 'approval'] as const;
 const MAX_FLOWS = 50, MAX_ATTEMPTS = 5;
 
 /** Cheap checks for the save form. The address itself is resolved and checked again at send time by checkTarget. */
@@ -47,6 +49,12 @@ export class ActionDto {
   @IsOptional() @IsIn(['LOW', 'MEDIUM', 'HIGH', 'URGENT']) priority?: string;
   @IsOptional() @IsInt() @Min(0) @Max(365) dueInDays?: number;
   @IsOptional() @IsString() @Length(0, 500) webhookUrl?: string;
+  /** delay: how long to wait before the next action. */
+  @IsOptional() @IsInt() @Min(1) @Max(43200) minutes?: number;
+  /** Run this action only when these also hold — how a flow branches. */
+  @IsOptional() @IsArray() @ArrayMaxSize(5) @ValidateNested({ each: true }) @Type(() => ConditionDto) when?: ConditionDto[];
+  /** Steps in different paths run independently of each other: a wait or approval in one does not hold up another. */
+  @IsOptional() @IsIn(['A', 'B', 'C']) lane?: string;
 }
 export class FlowDto {
   @IsString() @Length(2, 120) name: string;
@@ -54,10 +62,11 @@ export class FlowDto {
   /** Cron-style interval in minutes for scheduled flows (e.g. "15", "60", "1440"). Null = event-driven. */
   @IsOptional() @IsString() @Matches(/^\d+$/) cron?: string;
   @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => ConditionDto) conditions: ConditionDto[];
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5) @ValidateNested({ each: true }) @Type(() => ActionDto) actions: ActionDto[];
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => ActionDto) actions: ActionDto[];
 }
 export class FlowActiveDto { @IsBoolean() isActive: boolean }
 
+const laneOf = (actions: unknown, lane: string) => (actions as ActionDto[]).filter((a) => (a.lane ?? '') === lane);
 const due = (days?: number) => (days === undefined ? undefined : new Date(new Date(Date.now() + days * 86400e3).toISOString().slice(0, 10)));
 
 /**
@@ -68,7 +77,7 @@ const due = (days?: number) => (days === undefined ? undefined : new Date(new Da
 export class FlowService {
   private log = new Logger('Flows');
   constructor(private prisma: PrismaService, private audit: AuditService, private access: AccessService,
-    private notices: NotificationService, private desk: DeskService) {}
+    private notices: NotificationService, private desk: DeskService, private mail: MailService) {}
 
   // ───────── access ─────────
   private async rights(userId: string, org: string) {
@@ -89,8 +98,17 @@ export class FlowService {
     if (!me.can('automation', 'automation.write')) throw new ForbiddenException('The flow owner no longer has Automation access');
     if (!scheduled && !me.can(t.product, t.permission)) throw new ForbiddenException(`This trigger needs ${t.permission} access`);
     for (const a of f.actions) {
+      if (a.type === 'delay') { if (!a.minutes) throw new BadRequestException('A wait step needs a number of minutes'); continue; }
       if (scheduled && a.type !== 'notify' && a.type !== 'webhook') throw new BadRequestException('Scheduled flows only support notify and webhook actions');
-      if (a.type === 'notify') {
+      if (a.type === 'approval') {
+        const who = await this.rights(a.userId ?? ownerId, org);
+        // The approver is shown the record's data, so needs to be allowed to see it.
+        if (!who.can('automation', 'automation.read') || !who.can(t.product, t.permission)) throw new ForbiddenException(`The approver needs Automation access and ${t.permission}`);
+      } else if (a.type === 'email') {
+        // Only the record's own contact or a colleague: never an address typed into the flow.
+        if (a.userId) { const to = await this.rights(a.userId, org); if (!to.can(t.product, t.permission)) throw new ForbiddenException(`The person to email needs ${t.permission} access`); }
+        else if (!t.hasContact) throw new BadRequestException('Choose who to email: this trigger has no contact address');
+      } else if (a.type === 'notify') {
         const to = await this.rights(a.userId ?? ownerId, org);
         // The message can carry the record's data, so the recipient must be allowed to see it too.
         if (!scheduled && !to.can(t.product, t.permission)) throw new ForbiddenException(`The person to notify needs ${t.permission} access`);
@@ -118,7 +136,7 @@ export class FlowService {
     const t = this.trigger(f.trigger);
     const scheduled = f.trigger === 'schedule.interval';
     if (!scheduled) {
-      for (const c of f.conditions) {
+      for (const c of [...f.conditions, ...f.actions.flatMap((a) => a.when ?? [])]) {
         if (!(c.field in t.fields)) throw new BadRequestException(`Unknown field "${c.field}"`);
         if (['greater_than', 'less_than'].includes(c.op) && (t.fields[c.field] !== 'number' || !Number.isFinite(Number(c.value || NaN)))) throw new BadRequestException(`${c.op} needs a number field and a number`);
         if (!['is_empty', 'is_not_empty'].includes(c.op) && !c.value) throw new BadRequestException('A condition value is required');
@@ -149,7 +167,7 @@ export class FlowService {
       users: await this.prisma.user.findMany({ where: { id: { in: members.map((m) => m.userId) } }, select: { id: true, fullName: true }, orderBy: { fullName: 'asc' } }),
       triggers: Object.entries(TRIGGERS).filter(([, t]) => me.can(t.product, t.permission)).map(([key, t]: [string, Trigger]) => ({
         key, label: t.label, fields: t.fields,
-        actions: ['notify', 'webhook', ...(t.hasCrmRecord && me.can('crm', 'crm.write') ? ['crm_task'] : []), ...(t.hasContact && me.can('desk', 'desk.write') ? ['desk_ticket'] : []), ...(me.can('projects', 'projects.write') ? ['project_task'] : [])],
+        actions: ['notify', 'webhook', 'delay', 'email', 'approval', ...(t.hasCrmRecord && me.can('crm', 'crm.write') ? ['crm_task'] : []), ...(t.hasContact && me.can('desk', 'desk.write') ? ['desk_ticket'] : []), ...(me.can('projects', 'projects.write') ? ['project_task'] : [])],
       })),
     };
   }
@@ -176,7 +194,7 @@ export class FlowService {
     this.check(b); await this.authorize(u.organizationId, u.id, b);
     if ((await this.prisma.flowDef.count({ where: { organizationId: u.organizationId } })) >= MAX_FLOWS) throw new BadRequestException(`An organization can have at most ${MAX_FLOWS} flows`);
     const data: any = { organizationId: u.organizationId, ownerId: u.id, name: b.name, trigger: b.trigger, conditions: b.conditions as unknown as Prisma.InputJsonValue, actions: b.actions as unknown as Prisma.InputJsonValue };
-    if (b.cron) data.nextRunAt = new Date(Date.now() + Number(b.cron) * 60_000);
+    if (b.cron) { data.cron = b.cron; data.nextRunAt = new Date(Date.now() + Number(b.cron) * 60_000); }
     const f = await this.prisma.flowDef.create({ data });
     await this.log_(u, 'flow.created', f.id);
     return f;
@@ -191,7 +209,11 @@ export class FlowService {
       data.cron = b.cron;
       data.nextRunAt = b.cron ? new Date(Date.now() + Number(b.cron) * 60_000) : null;
     }
-    const f = await this.prisma.flowDef.update({ where: { id }, data });
+    const f = await this.prisma.$transaction(async (tx) => {
+      // A run part-way through would otherwise continue into steps nobody approved.
+      await tx.flowRun.updateMany({ where: { flowId: id, OR: [{ status: 'WAITING' }, { status: 'PENDING', step: { gt: 0 } }] }, data: { status: 'SKIPPED', approverId: null, detail: 'The flow was changed before this run finished', finishedAt: new Date() } });
+      return tx.flowDef.update({ where: { id }, data });
+    });
     await this.log_(u, 'flow.updated', id);
     return f;
   }
@@ -211,12 +233,41 @@ export class FlowService {
     return { deleted: true };
   }
 
+  // ───────── approvals ─────────
+  /** Runs waiting on the current user. */
+  async approvals(u: AuthUser) {
+    const rows = await this.prisma.flowRun.findMany({ where: { organizationId: u.organizationId, status: 'WAITING', approverId: u.id }, include: { flow: true }, orderBy: { createdAt: 'asc' }, take: 100 });
+    const me = await this.rights(u.id, u.organizationId);
+    const out: { id: string; flowName: string; title: string; message: string; createdAt: Date }[] = [];
+    for (const r of rows) {
+      const t = this.trigger(r.flow.trigger);
+      if (!me.can(t.product, t.permission)) continue;
+      const a = laneOf(r.flow.actions, r.lane)[r.step];
+      const data = (await this.prisma.$transaction((tx) => t.load(tx, r.organizationId, r.payload)))?.data ?? {};
+      out.push({ id: r.id, flowName: r.flow.name, title: fill(a?.title ?? '', data), message: fill(a?.message ?? '', data), createdAt: r.createdAt });
+    }
+    return out;
+  }
+  async decide(u: AuthUser, id: string, approve: boolean) {
+    const run = await this.prisma.flowRun.findFirst({ where: { id, organizationId: u.organizationId, status: 'WAITING', approverId: u.id }, include: { flow: true } });
+    if (!run) throw new NotFoundException('Nothing is waiting for your approval here');
+    const t = this.trigger(run.flow.trigger);
+    if (!(await this.rights(u.id, u.organizationId)).can(t.product, t.permission)) throw new ForbiddenException(`Approving this needs ${t.permission} access`);
+    const who = await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { fullName: true } });
+    const detail = `${run.detail ?? ''}; ${approve ? 'Approved' : 'Rejected'} by ${who.fullName}`.slice(0, 500);
+    const r = await this.prisma.flowRun.updateMany({ where: { id, status: 'WAITING', approverId: u.id }, data: approve ? { status: 'PENDING', step: run.step + 1, nextAttemptAt: new Date(), approverId: null, detail } : { status: 'REJECTED', finishedAt: new Date(), approverId: null, detail } });
+    if (!r.count) throw new ConflictException('This was already decided');
+    await this.log_(u, approve ? 'run.approved' : 'run.rejected', id);
+    return { approved: approve };
+  }
+
   // ───────── execution ─────────
   /** Records which flows an event should start. Safe to call more than once for the same event. */
   async enqueue(db: Tx | PrismaService, org: string, type: string, eventId: string, payload: unknown) {
     if (!Object.prototype.hasOwnProperty.call(TRIGGERS, type)) return;
-    const flows = await db.flowDef.findMany({ where: { organizationId: org, trigger: type, isActive: true }, select: { id: true } });
-    if (flows.length) await db.flowRun.createMany({ data: flows.map((f) => ({ organizationId: org, flowId: f.id, eventId, payload: payload as Prisma.InputJsonValue })), skipDuplicates: true });
+    const flows = await db.flowDef.findMany({ where: { organizationId: org, trigger: type, isActive: true }, select: { id: true, actions: true } });
+    // One run for each path.
+    if (flows.length) await db.flowRun.createMany({ data: flows.flatMap((f) => [...new Set((f.actions as unknown as ActionDto[]).map((a) => a.lane ?? ''))].map((lane) => ({ organizationId: org, flowId: f.id, eventId, lane, payload: payload as Prisma.InputJsonValue }))), skipDuplicates: true });
   }
 
   /** Creates flow runs for scheduled flows whose nextRunAt is due, and advances their nextRunAt. */
@@ -224,7 +275,7 @@ export class FlowService {
     const now = new Date();
     const flows = await db.flowDef.findMany({
       where: { trigger: 'schedule.interval', isActive: true, cron: { not: null }, nextRunAt: { lte: now } },
-      select: { id: true, organizationId: true, cron: true },
+      select: { id: true, organizationId: true, cron: true, actions: true },
     });
     if (!flows.length) return 0;
     const created: string[] = [];
@@ -234,32 +285,45 @@ export class FlowService {
       await db.flowDef.update({ where: { id: f.id }, data: { nextRunAt: nextRun } });
       const existing = await db.flowRun.findFirst({ where: { flowId: f.id, status: 'PENDING' } });
       if (existing) continue; // don't double-queue a pending run
-      await db.flowRun.create({
-        data: { organizationId: f.organizationId, flowId: f.id, eventId: f.id, payload: { scheduled: true } as Prisma.InputJsonValue },
+      const eventId = randomUUID();
+      await db.flowRun.createMany({
+        data: [...new Set((f.actions as unknown as ActionDto[]).map((a) => a.lane ?? ''))].map((lane) => ({ organizationId: f.organizationId, flowId: f.id, eventId, lane, payload: { scheduled: true } as Prisma.InputJsonValue })),
       });
       created.push(f.id);
     }
     return created.length;
   }
 
+  private purgedAt = 0;
+  /** Deletes finished runs older than FLOW_RUN_RETENTION_DAYS. Unset (the default) keeps history for ever. */
+  async purgeRuns(force = false) {
+    const days = Number(process.env.FLOW_RUN_RETENTION_DAYS);
+    if (!(days >= 1) || (!force && Date.now() - this.purgedAt < 3_600_000)) return 0;
+    this.purgedAt = Date.now();
+    const r = await this.prisma.flowRun.deleteMany({ where: { status: { notIn: ['PENDING', 'WAITING'] }, createdAt: { lt: new Date(Date.now() - days * 86400e3) } } });
+    return r.count;
+  }
+
   async runPending(max = 200) {
+    await this.purgeRuns();
     let n = 0;
     while (n < max && (await this.runOne())) n++;
     return n;
   }
   /** One run per transaction, so its actions and its outcome commit together. */
   private async runOne(): Promise<boolean> {
+    const outgoing: { to: string; subject: string; text: string }[] = [];
     let claimed: { id: string; attempts: number; org: string; owner: string; name: string; flowId: string; isScheduled: boolean } | null = null;
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM flow_runs WHERE status = 'PENDING' AND "nextAttemptAt" <= now() ORDER BY "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED`;
+      const ran = await this.prisma.$transaction(async (tx) => {
+        const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM flow_runs WHERE status = 'PENDING' AND "nextAttemptAt" <= timezone('utc', now()) ORDER BY "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED`;
         if (!rows.length) return false;
         const run = await tx.flowRun.findUniqueOrThrow({ where: { id: rows[0].id }, include: { flow: true } });
         const { flow } = run;
         claimed = { id: run.id, attempts: run.attempts, org: run.organizationId, owner: flow.ownerId, name: flow.name, flowId: flow.id, isScheduled: flow.trigger === 'schedule.interval' };
         const finish = (status: string, detail: string) => tx.flowRun.update({ where: { id: run.id }, data: { status, detail: detail.slice(0, 500), finishedAt: new Date() } });
         if (!flow.isActive) { await finish('SKIPPED', 'The flow was switched off'); return true; }
-        const actions = flow.actions as unknown as ActionDto[];
+        const actions = laneOf(flow.actions, run.lane);
         const isScheduled = flow.trigger === 'schedule.interval';
         let record: Loaded | null = null;
         if (!isScheduled) {
@@ -271,8 +335,27 @@ export class FlowService {
           // Scheduled flows re-check the owner may still run them.
           await this.authorize(run.organizationId, flow.ownerId, { trigger: flow.trigger, actions }, tx);
         }
-        const done: string[] = [];
-        for (const a of actions) done.push(await this.perform(tx, run.organizationId, flow.ownerId, a, record ?? ({ data: {} } as Loaded)));
+        const done: string[] = run.step && run.detail ? [run.detail] : [];
+        const rec = record ?? ({ data: {} } as Loaded);
+        for (let i = run.step; i < actions.length; i++) {
+          const a = actions[i];
+          if (a.when?.length && !matches(a.when as unknown as Condition[], rec.data)) { done.push('Step skipped: its condition was not met'); continue; }
+          if (a.type === 'delay') {
+            done.push(`Waiting ${a.minutes} min`);
+            await tx.flowRun.update({ where: { id: run.id }, data: { step: i + 1, detail: done.join('; ').slice(0, 500), attempts: 0, nextAttemptAt: new Date(Date.now() + a.minutes! * 60_000) } });
+            return true;
+          }
+          if (a.type === 'approval') {
+            const approverId = a.userId ?? flow.ownerId;
+            const title = fill(a.title, rec.data).slice(0, 200) || a.title;
+            done.push('Waiting for approval');
+            await tx.flowRun.update({ where: { id: run.id }, data: { status: 'WAITING', approverId, step: i, detail: done.join('; ').slice(0, 500), attempts: 0 } });
+            await tx.notification.create({ data: { organizationId: run.organizationId, userId: approverId, title: `Approval needed: ${title}`.slice(0, 200), body: fill(a.message ?? '', rec.data).slice(0, 500), link: '/automation/approvals' } });
+            return true;
+          }
+          if (a.type === 'email') done.push(await this.queueEmail(tx, run.organizationId, flow.ownerId, a, rec, outgoing));
+          else done.push(await this.perform(tx, run.organizationId, flow.ownerId, a, rec));
+        }
         await finish('SUCCESS', done.join('; '));
         if (isScheduled) {
           const intervalMinutes = Number(flow.cron!);
@@ -280,6 +363,9 @@ export class FlowService {
         }
         return true;
       }, { timeout: 30000 });
+      // Sent only once the run has committed, so a rolled-back run mails nobody.
+      for (const m of outgoing) await this.mail.send({ organizationId: (claimed as unknown as { org: string }).org, ...m });
+      return ran;
     } catch (e: any) {
       if (!claimed) throw e;
       const c = claimed as { id: string; attempts: number; org: string; owner: string; name: string; flowId: string; isScheduled: boolean };
@@ -291,6 +377,13 @@ export class FlowService {
       if (dead) await this.notices.notify(c.org, [c.owner], { title: `Flow "${c.name}" failed`, body: detail, link: `/automation/${c.flowId}` });
       return true;
     }
+  }
+
+  private async queueEmail(tx: Tx, org: string, ownerId: string, a: ActionDto, r: Loaded, out: { to: string; subject: string; text: string }[]) {
+    const to = a.userId ? (await tx.user.findUnique({ where: { id: a.userId }, select: { email: true } }))?.email : r.contact?.email;
+    if (!to) return 'No email: the record has no address';
+    out.push({ to, subject: fill(a.title, r.data).slice(0, 200) || a.title, text: fill(a.message ?? '', r.data) || fill(a.title, r.data) });
+    return 'Email sent';
   }
 
   private async perform(tx: Tx, org: string, ownerId: string, a: ActionDto, r: Loaded): Promise<string> {
@@ -330,6 +423,9 @@ const Id = () => Param('id', ParseUUIDPipe);
 export class FlowController {
   constructor(private s: FlowService) {}
   @Get('meta') @W meta(@CurrentUser() u: AuthUser) { return this.s.meta(u); }
+  @Get('approvals') @R approvals(@CurrentUser() u: AuthUser) { return this.s.approvals(u); }
+  @Post('approvals/:id/approve') @R approve(@CurrentUser() u: AuthUser, @Id() id: string) { return this.s.decide(u, id, true); }
+  @Post('approvals/:id/reject') @R reject(@CurrentUser() u: AuthUser, @Id() id: string) { return this.s.decide(u, id, false); }
   @Get('flows') @R list(@CurrentUser() u: AuthUser) { return this.s.list(u); }
   @Get('flows/:id/runs') @R runs(@CurrentUser() u: AuthUser, @Id() id: string) { return this.s.runs(u, id); }
   @Post('flows') @W create(@CurrentUser() u: AuthUser, @Body() b: FlowDto) { return this.s.create(u, b); }
