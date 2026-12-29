@@ -1,5 +1,4 @@
 import { UnsubscribeController, UnsubscribeService } from './campaigns/unsubscribe';
-import { BooksTaxController, BooksTaxService } from './books/tax/tax';
 import { DeskWatch } from './desk/desk-watch';
 import { CrmPipelineService } from './crm/pipelines';
 import { MailboxController, MailboxService } from './mailbox/mailbox';

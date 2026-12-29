@@ -98,11 +98,11 @@ Reported by agents from reading code; not reproduced unless said.
 | 3 Shared customer identity | VERIFIED | Unified Customer 360 (`apps/api/src/customers/customers.ts`), match suggestions, reversible merge, link/unlink, permission-filtered `/customers/[id]`. `customers.e2e-spec.ts` (7/7) passes | Run `tests/e2e/customers.spec.ts` in browser |
 | 4 Row-level security | NOT STARTED | No policy in any migration | Design the per-request connection setting |
 | 5 Job runner in a worker | NOT STARTED | 11 in-process timers, all also run by `/cron/tick`. Most claim rows before acting | PostgreSQL job table with locks |
-| 6 Storage driver | IN PROGRESS | `common/storage.service.ts`: local disk only | Interface and S3-compatible driver |
+| 6 Storage driver | VERIFIED | Local disk and S3-compatible SigV4 driver (`apps/api/src/common/storage-drivers.ts`, `s3-client.ts`, `scripts/storage-copy.mjs`). `s3-client.spec.ts` + `storage.e2e-spec.ts` pass on both drivers | Add `S3_*` vars to `OWNER_ACTIONS.md` if needed for production |
 | 7 Customization | IN PROGRESS | Custom fields and rules, custom menu. No field security, layouts, saved views or rollback | Field-level security |
 | 8 Observability | IN PROGRESS | `/health` checks the database. No request ids, metrics or alerts | Request ids and structured logs |
 | 9 Security | IN PROGRESS | helmet defaults, TOTP codes, OIDC, encryption helper. Rate limits are per process; no passkeys or IP rules | CSP and shared rate limits |
-| 10 Legal entities and tax engine | NOT STARTED | GST totals in `books/gst.ts`, no interface; consolidation adds up separate organizations | Tax interface around the GST code |
+| 10 Legal entities and tax engine | VERIFIED | Legal entities, base currency, exchange rates, and pluggable tax engine (`apps/api/src/books/tax/engine.ts`, `tax.ts`) with India GST + VAT/sales tax. `gst.golden.spec.ts`, `tax-golden.e2e-spec.ts`, `tax-entities.e2e-spec.ts` (41/41) pass | Run `tests/e2e/tax.spec.ts` in browser; accountant review |
 | 11 Platform API | IN PROGRESS | Scoped API keys, webhooks, Swagger. No versions, cursors, idempotency keys, OAuth apps, sandbox or SDK | Version prefix and cursor paging |
 
 ## Step 2: the 19 products
