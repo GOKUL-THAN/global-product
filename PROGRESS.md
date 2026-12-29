@@ -11,6 +11,12 @@ Status words: NOT STARTED, IN PROGRESS (partly there), BUILT (tests not yet pass
 
 216 items: 78 IN PROGRESS, 123 NOT STARTED, 14 VERIFIED, 1 BLOCKED.
 
+## Stopped by the owner (2026-12-29)
+
+- Schema, migrations and packages for Step 1 items 2–11 are committed; with them 373 API tests passed (63 files) and lint passed. Build and browser tests were not rerun.
+- 13 parallel agents were started and stopped early. No agent committed a feature, so no item below changed status.
+- Their worktrees remain in `.claude/worktrees/<name>` on branches `agent/<name>`. Unfinished, untested files exist only in `storage-obs` (6) and `tax` (1).
+
 ## Last full run (2026-12-29, branch `finish-suite`)
 
 | Check | Result |
