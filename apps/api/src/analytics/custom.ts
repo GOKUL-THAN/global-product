@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsObject, IsOptional, IsString, IsUUID, Length } from 'class-validator';
 import type { AnalyticsMetric } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { inrText } from '../common/time';
 import { AccessService } from '../common/access.service';
 import { MailService } from '../common/mail.service';
 import { CurrentUser } from '../common/guards';
@@ -129,7 +130,7 @@ export class CustomAnalyticsService implements OnModuleInit, OnModuleDestroy {
         const d = await this.analytics.dashboard(u, s.dashboardId);
         const lines = d.widgets.filter((w) => w.result).map((w) => {
           const r = w.result!;
-          const fmt = (v: number) => (r.unit === 'paise' ? `₹${(v / 100).toLocaleString('en-IN')}` : String(v));
+          const fmt = (v: number) => (r.unit === 'paise' ? inrText(v) : String(v));
           return `${w.title}: ${fmt(r.total)}${w.groupBy ? '\n' + r.points.slice(0, 10).map((p) => `  ${p.label}: ${fmt(p.value)}`).join('\n') : ''}`;
         });
         await this.mail.send({ to: user.email, subject: `Dashboard: ${d.name}`, text: lines.join('\n') || 'Nothing to show.', organizationId: s.organizationId });

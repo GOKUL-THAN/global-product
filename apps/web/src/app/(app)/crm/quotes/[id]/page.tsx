@@ -6,6 +6,7 @@ import { api, post, ApiError } from '@/lib/api';
 import { btn, btn2, errMsg, inr, inputCls, useList, Badge, card, ErrorNote, Loading } from '@/components/ui';
 import { QuoteEditor } from '@/components/quote-editor';
 import { useMe } from '@/lib/me';
+import { money as formatMoney } from '@/lib/format';
 
 export default function QuoteView() {
   const { id } = useParams<{ id: string }>(); const router = useRouter(); const canWrite = useMe().permissions.includes('crm.write');
@@ -13,7 +14,7 @@ export default function QuoteView() {
   const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [editing, setEditing] = useState(false); const [note, setNote] = useState(''); const [link, setLink] = useState('');
   async function run(fn: () => Promise<string | void>) { setErr(''); setMsg(''); try { const m = await fn(); if (m) setMsg(m); reload(); } catch (e) { setErr(e instanceof ApiError ? e.message : errMsg(e)); } }
   if (error) return <ErrorNote>{error}</ErrorNote>; if (!q) return <Loading />;
-  const money = (p: number) => (q.currency === 'INR' ? inr(p) : new Intl.NumberFormat('en-IN', { style: 'currency', currency: q.currency }).format(p / 100));
+  const money = (p: number) => formatMoney(p, q.currency);
   if (editing) return <div className="max-w-4xl space-y-4"><h1 className="text-2xl font-semibold">Edit {q.number}</h1>
     <QuoteEditor quoteId={id} deals={[{ id: q.dealId, name: q.dealName }]} onSaved={() => { setEditing(false); reload(); }}
       initial={{ currency: q.currency, dealId: q.dealId, title: q.title, validUntil: q.validUntil, stateCode: q.stateCode ?? '', notes: q.notes ?? '', lines: q.lines.map((l: any) => ({ description: l.description, hsn: l.hsn ?? '', quantity: String(l.quantity), rate: String(l.ratePaise / 100), gstRate: String(l.gstRate) })) }} />

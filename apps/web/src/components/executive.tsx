@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { btn, btn2, card, inr, Loading, useList } from '@/components/ui';
+import { formatDay, formatMonth } from '@/lib/format';
 
 interface Pair { current: number; previous: number; changePct: number | null }
 interface Summary {
@@ -17,8 +18,8 @@ interface Summary {
 }
 
 const pct = (v: number | null) => (v === null ? '—' : `${v}%`);
-const day = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const monthName = (s: string) => new Date(`${s}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+const day = formatDay;
+const monthName = formatMonth;
 
 /** `goodWhen` says which direction is good news, so a rise in expenses is not shown as a success. */
 function Card({ label, value, href, change, goodWhen = 'up', note }: { label: string; value: React.ReactNode; href: string; change?: Pair; goodWhen?: 'up' | 'down'; note?: string }) {

@@ -2,11 +2,12 @@
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { card, Empty, ErrorNote, inputCls, Kpi, useList } from '@/components/ui';
+import { todayISO, isoDaysFromToday } from '@/lib/format';
 
 const mins = (m: number | null) => (m === null ? '—' : m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`);
 const pct = (p: number | null) => (p === null ? '—' : `${p}%`);
 export default function DeskReports() {
-  const [from, setFrom] = useState(new Date(Date.now() - 30 * 86400e3).toISOString().slice(0, 10)); const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
+  const [from, setFrom] = useState(isoDaysFromToday(-30)); const [to, setTo] = useState(todayISO());
   const { data: r, error } = useList(() => api(`/desk/reports/summary?from=${from}&to=${to}`), [from, to]);
   return (
     <div className="space-y-4"><h1 className="text-2xl font-semibold">Desk reports</h1>

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, inputCls, Modal, useList, Badge, ErrorNote, card } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { formatDate } from '@/lib/format';
 
 export default function Users() {
   const me = useMe(); const canManage = me.permissions.includes('admin.users.manage');
@@ -35,7 +36,7 @@ export default function Users() {
           { header: 'Products', cell: (u: any) => u.products.length }, { header: 'MFA', cell: (u: any) => (u.mfaEnabled ? 'On' : 'Off') }, { header: 'Status', cell: (u: any) => <Badge tone={u.status === 'ACTIVE' ? 'success' : u.status === 'SUSPENDED' ? 'danger' : 'neutral'}>{u.status}</Badge> },
           { header: '', cell: (u: any) => canManage && <div className="flex gap-3 text-accent-text"><button onClick={() => setManaging(u)}>Manage access</button><button onClick={() => toggle(u)}>{u.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}</button></div> }]} />
       {(inv.data?.length ?? 0) > 0 && <section><h2 className="mb-2 font-medium">Pending invitations</h2>
-        <ul className={`${card} text-sm`}>{inv.data.map((i: any) => <li key={i.id} className="flex flex-wrap justify-between gap-2 border-b p-3 last:border-0"><span>{i.email} · {i.role.name}</span><span className="text-faint">expires {new Date(i.expiresAt).toLocaleDateString()}</span></li>)}</ul></section>}
+        <ul className={`${card} text-sm`}>{inv.data.map((i: any) => <li key={i.id} className="flex flex-wrap justify-between gap-2 border-b p-3 last:border-0"><span>{i.email} · {i.role.name}</span><span className="text-faint">expires {formatDate(i.expiresAt)}</span></li>)}</ul></section>}
       {managing && <Manage user={managing} roles={roles.data ?? []} onClose={() => setManaging(null)} onDone={reload} />}
     </div>
   );

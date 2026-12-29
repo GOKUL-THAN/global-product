@@ -7,6 +7,7 @@ import { downloadFile } from '@/lib/download';
 import { btn, btn2, DataTable, errMsg, FormModal, inr, Kpi, UploadModal, useList, Badge, ErrorNote, Loading } from '@/components/ui';
 import { StatusBadge } from '@/components/breakdown';
 import { useMe } from '@/lib/me';
+import { formatDay, todayISO } from '@/lib/format';
 
 const CATEGORIES = ['TRAVEL', 'MEALS', 'LODGING', 'SUPPLIES', 'SOFTWARE', 'MILEAGE', 'OTHER'];
 
@@ -24,7 +25,7 @@ export default function Claim() {
       const fd = new FormData(); fd.append('file', file);
       const r = await upload('/ai/receipt', fd);
       const inr = !r.currency || r.currency === 'INR', amount = r.amountMinor ? String(r.amountMinor / 100) : '';
-      setScan({ date: r.date ?? new Date().toISOString().slice(0, 10), category: r.category, description: r.merchant ?? '', ...(inr ? { amount } : { currency: r.currency, foreign: amount }) });
+      setScan({ date: r.date ?? todayISO(), category: r.category, description: r.merchant ?? '', ...(inr ? { amount } : { currency: r.currency, foreign: amount }) });
       setModal('line');
     } catch (e) { setErr(errMsg(e)); } finally { setReading(false); }
   }
@@ -40,7 +41,7 @@ export default function Claim() {
       <section className="grid grid-cols-2 gap-4 md:grid-cols-3"><Kpi label="Total" value={inr(c.totalPaise)} /><Kpi label="Claimant" value={c.claimant} /><Kpi label="Project" value={c.project ? c.project.code : '—'} /></section>
       {c.decisionNote && <p className="rounded bg-subtle p-2 text-sm">Approver note: {c.decisionNote}</p>}
       <DataTable rows={c.lines} empty="No expense lines yet" columns={[
-        { header: 'Date', cell: (l: any) => l.date.slice(0, 10) }, { header: 'Category', cell: (l: any) => l.category }, { header: 'Description', cell: (l: any) => l.description }, { header: 'Amount', cell: (l: any) => inr(l.amountPaise) },
+        { header: 'Date', cell: (l: any) => formatDay(l.date) }, { header: 'Category', cell: (l: any) => l.category }, { header: 'Description', cell: (l: any) => l.description }, { header: 'Amount', cell: (l: any) => inr(l.amountPaise) },
         { header: 'Receipt', cell: (l: any) => <span className="flex flex-wrap gap-2">{l.hasReceipt ? <button className="text-accent-text" onClick={() => act(() => downloadFile(`/expense/claims/${id}/lines/${l.id}/receipt`, l.receiptName))}>{l.receiptName}</button> : '—'}{l.duplicateReceipt && <Badge tone="warn">Same receipt file used on another line</Badge>}{editable && <button className="text-accent-text" onClick={() => setReceiptFor(l.id)}>{l.hasReceipt ? 'Replace' : 'Attach'}</button>}</span> },
         { header: '', cell: (l: any) => editable && <button className="text-danger" onClick={() => act(() => api(`/expense/claims/${id}/lines/${l.id}`, { method: 'DELETE' }))}>Remove</button> },
       ]} />
@@ -53,12 +54,12 @@ export default function Claim() {
         {finance && c.status === 'APPROVED' && <button className={btn} onClick={() => setModal('pay')}>Record reimbursement</button>}
       </div>
       {c.status === 'APPROVED' && <p className="text-sm text-muted">{c.journalPosted ? 'Posted to Books as an amount owed to the claimant.' : 'Waiting to be posted to Books.'}</p>}
-      {c.status === 'REIMBURSED' && <p className="text-sm text-muted">Reimbursed on {c.reimbursedAt?.slice(0, 10)} {c.reimburseRef ? `(${c.reimburseRef})` : ''}. This app records the payment; it does not move money.</p>}
-      {modal === 'line' && <FormModal title="Add expense" submitLabel="Add" onClose={() => setModal(null)} initial={scan ?? { date: new Date().toISOString().slice(0, 10), category: 'TRAVEL' }}
+      {c.status === 'REIMBURSED' && <p className="text-sm text-muted">Reimbursed on {formatDay(c.reimbursedAt)} {c.reimburseRef ? `(${c.reimburseRef})` : ''}. This app records the payment; it does not move money.</p>}
+      {modal === 'line' && <FormModal title="Add expense" submitLabel="Add" onClose={() => setModal(null)} initial={scan ?? { date: todayISO(), category: 'TRAVEL' }}
         onSubmit={async (v) => { await post(`/expense/claims/${id}/lines`, { date: v.date, category: v.category, description: v.description, amountPaise: v.amount ? Math.round(Number(v.amount) * 100) : undefined, distanceKm: v.km ? Number(v.km) : undefined, currency: v.currency?.toUpperCase(), foreignAmount: v.foreign ? Math.round(Number(v.foreign) * 100) : undefined, fxRate: v.fx ? Number(v.fx) : undefined }); reload(); }}
         fields={[{ name: 'date', label: 'Date', type: 'date', required: true }, { name: 'category', label: 'Category', type: 'select', required: true, options: CATEGORIES.map((x) => ({ value: x, label: x })) }, { name: 'description', label: 'Description', required: true }, { name: 'amount', label: 'Amount (₹) — leave blank for mileage or foreign currency', type: 'number' }, { name: 'km', label: 'Distance in km (mileage)', type: 'number' }, { name: 'currency', label: 'Foreign currency code, e.g. USD' }, { name: 'foreign', label: 'Amount in that currency', type: 'number' }, { name: 'fx', label: 'Exchange rate to ₹', type: 'number' }]} />}
       {modal === 'reject' && <FormModal title="Reject claim" submitLabel="Reject" onClose={() => setModal(null)} onSubmit={async (v) => { await post(`/expense/claims/${id}/decision`, { action: 'reject', note: v.note }); reload(); }} fields={[{ name: 'note', label: 'Reason', type: 'textarea', required: true }]} />}
-      {modal === 'pay' && <FormModal title="Record reimbursement" submitLabel="Record" onClose={() => setModal(null)} initial={{ date: new Date().toISOString().slice(0, 10) }}
+      {modal === 'pay' && <FormModal title="Record reimbursement" submitLabel="Record" onClose={() => setModal(null)} initial={{ date: todayISO() }}
         onSubmit={async (v) => { await post(`/expense/claims/${id}/reimburse`, v); reload(); }}
         fields={[{ name: 'paidFromId', label: 'Paid from', type: 'select', required: true, options: banks.map((a: any) => ({ value: a.id, label: `${a.code} ${a.name}` })) }, { name: 'date', label: 'Payment date', type: 'date', required: true }, { name: 'reference', label: 'Reference' }]} />}
       {receiptFor && <UploadModal title="Attach receipt (PDF, PNG or JPEG)" onClose={() => setReceiptFor('')} onSubmit={async (fd) => { await upload(`/expense/claims/${id}/lines/${receiptFor}/receipt`, fd); reload(); }} />}

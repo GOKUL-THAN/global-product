@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { api, post, ApiError } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, FormModal, inputCls, Kpi, Modal, useList, Empty, ErrorNote, Loading } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { inr } from '@/lib/format';
 
-const rs = (paise: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(paise / 100);
+const rs = inr;
 
 /** CSV: date,description,reference,amount — amount in rupees, negative = money out. Returns lines or a precise error. */
 function parseStatement(text: string): { lines?: any[]; error?: string } {

@@ -7,6 +7,7 @@ import { btn, btn2, errMsg, Field, FormModal, inr, useList, Badge, btnDanger, ca
 import { customInitial, ENTITY_OF, splitCustom, useCustomFields, type Entity } from '@/lib/crm-meta';
 import { useMe } from '@/lib/me';
 import { SupportHistory } from '@/components/support-history';
+import { formatDate, formatDateTime, fromLocalInput } from '@/lib/format';
 
 const STAGES = ['PROSPECTING', 'QUALIFICATION', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST'];
 const SPEC: Record<Entity, { title: (r: any) => string; show: [string, (r: any) => React.ReactNode][]; form: Field[] }> = {
@@ -17,7 +18,7 @@ const SPEC: Record<Entity, { title: (r: any) => string; show: [string, (r: any) 
     form: [{ name: 'firstName', label: 'First name', required: true }, { name: 'lastName', label: 'Last name', required: true }, { name: 'email', label: 'Email', type: 'email' }, { name: 'phone', label: 'Phone' }, { name: 'title', label: 'Job title' }, { name: 'marketingOptOut', label: 'Marketing email', type: 'select', required: true, options: [{ value: 'false', label: 'Allowed' }, { value: 'true', label: 'Opted out' }] }] },
   account: { title: (r) => r.name, show: [['Industry', (r) => r.industry], ['Website', (r) => r.website], ['Phone', (r) => r.phone], ['City', (r) => r.city], ['State', (r) => r.state], ['GSTIN', (r) => r.gstin]],
     form: [{ name: 'name', label: 'Account name', required: true }, { name: 'industry', label: 'Industry' }, { name: 'website', label: 'Website' }, { name: 'phone', label: 'Phone' }, { name: 'city', label: 'City' }, { name: 'state', label: 'State' }, { name: 'gstin', label: 'GSTIN (15 chars)' }] },
-  deal: { title: (r) => r.name, show: [['Amount', (r) => inr(r.amountPaise)], ['Stage', (r) => r.stage], ['Probability', (r) => `${r.probability}%`], ['Expected close', (r) => r.expectedClose && new Date(r.expectedClose).toLocaleDateString()], ['Lost reason', (r) => r.lostReason], ['Competitor', (r) => r.competitor]],
+  deal: { title: (r) => r.name, show: [['Amount', (r) => inr(r.amountPaise)], ['Stage', (r) => r.stage], ['Probability', (r) => `${r.probability}%`], ['Expected close', (r) => r.expectedClose && formatDate(r.expectedClose)], ['Lost reason', (r) => r.lostReason], ['Competitor', (r) => r.competitor]],
     form: [{ name: 'name', label: 'Deal name', required: true }, { name: 'amount', label: 'Amount (₹)', type: 'number' }, { name: 'expectedClose', label: 'Expected close', type: 'date' }, { name: 'competitor', label: 'Competitor' }] },
 };
 
@@ -58,11 +59,11 @@ export default function Detail() {
       <section><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Activity timeline</h2>{canWrite && <button className={btn2} onClick={() => setAdding(true)}>Add activity</button>}</div>
         <ul className={card}>{data.activities.length === 0 && <li><Empty>No activity yet</Empty></li>}
           {data.activities.map((a: any) => <li key={a.id} className="flex items-start justify-between gap-2 border-b p-3 text-sm last:border-0"><div className="min-w-0 break-words"><span className="mr-2"><Badge>{a.type}</Badge></span>{a.subject}{a.notes && <p className="text-faint">{a.notes}</p>}
-            <p className="text-xs text-faint">{a.dueAt ? `Due ${new Date(a.dueAt).toLocaleString()} · ` : ''}{a.completedAt ? 'Done' : 'Open'}</p></div>
+            <p className="text-xs text-faint">{a.dueAt ? `Due ${formatDateTime(a.dueAt)} · ` : ''}{a.completedAt ? 'Done' : 'Open'}</p></div>
             {canWrite && !a.completedAt && <button className="text-accent-text" onClick={() => act(() => post(`/crm/activities/${a.id}/complete`))}>Mark done</button>}</li>)}</ul></section>
       {editing && <FormModal title={`Edit ${entity}`} initial={initial} fields={[...spec.form, ...cf.fields]} onClose={() => setEditing(false)}
         onSubmit={async (v) => { const body: any = splitCustom(v, cf.defs); if (entity === 'deal') { if (body.amount !== undefined) body.amountPaise = Math.round(Number(body.amount) * 100); delete body.amount; } if (body.marketingOptOut !== undefined) body.marketingOptOut = body.marketingOptOut === 'true'; await api(`/crm/${seg}/${id}`, { method: 'PATCH', body: JSON.stringify(body) }); reload(); }} />}
-      {adding && <FormModal title="Add activity" onClose={() => setAdding(false)} onSubmit={async (v) => { await post('/crm/activities', { ...v, dueAt: v.dueAt ? new Date(v.dueAt).toISOString() : undefined, entity, entityId: id }); reload(); }}
+      {adding && <FormModal title="Add activity" onClose={() => setAdding(false)} onSubmit={async (v) => { await post('/crm/activities', { ...v, dueAt: v.dueAt ? fromLocalInput(v.dueAt) : undefined, entity, entityId: id }); reload(); }}
         fields={[{ name: 'type', label: 'Type', type: 'select', required: true, options: ['TASK', 'CALL', 'MEETING', 'NOTE'].map((t) => ({ value: t, label: t })) }, { name: 'subject', label: 'Subject', required: true }, { name: 'dueAt', label: 'Due', type: 'date' }, { name: 'notes', label: 'Notes', type: 'textarea' }]} />}
     </div>
   );

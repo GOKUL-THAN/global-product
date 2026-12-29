@@ -2,6 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Get, 
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsDateString, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDate, orgDay } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import { NotificationService } from '../common/notification.service';
 import { CurrentUser } from '../common/guards';
@@ -244,7 +245,7 @@ export class ComplianceService {
     return this.prisma.compliancePrivacyRequest.findMany({ where: { organizationId: u.organizationId }, orderBy: [{ closedAt: { sort: 'desc', nulls: 'first' } }, { dueDate: 'asc' }], take: 1000 });
   }
   async createRequest(u: AuthUser, b: PrivacyRequestDto) {
-    const receivedOn = dayOf(b.receivedOn ?? new Date());
+    const receivedOn = dayOf(b.receivedOn ?? await orgDay(this.prisma, u.organizationId));
     // 30 days is a working default. The organization sets the date its own obligations require.
     const dueDate = b.dueDate ? dayOf(b.dueDate) : new Date(receivedOn.getTime() + 30 * 86400e3);
     if (dueDate < receivedOn) throw new BadRequestException('Due date is before the date received');
@@ -263,7 +264,7 @@ export class ComplianceService {
 
   // ───────── dashboard ─────────
   async dashboard(u: AuthUser) {
-    const o = u.organizationId; const today = dayOf(new Date());
+    const o = u.organizationId; const today = await orgDate(this.prisma, o);
     const [policies, risks, incidents, personalDataIncidents, openRequests, overdueRequests] = await Promise.all([
       this.policies(u),
       this.prisma.complianceRisk.findMany({ where: { organizationId: o, status: { not: 'CLOSED' } }, select: { likelihood: true, impact: true, reviewDate: true } }),

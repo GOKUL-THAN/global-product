@@ -1,6 +1,7 @@
 import { textPdf } from '../common/pdf';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { dayIn, isTimeZone } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import { AccessService } from '../common/access.service';
 import type { AuthUser } from '../common/auth.types';
@@ -66,11 +67,11 @@ export class AnalyticsService {
     return value;
   }
 
-  async timeZone(u: AuthUser) { return (await this.prisma.analyticsSettings.findUnique({ where: { organizationId: u.organizationId } }))?.timeZone ?? 'UTC'; }
+  /** The organization's zone; reports stay in UTC until one is chosen. */
+  async timeZone(u: AuthUser) { return (await this.prisma.organization.findUnique({ where: { id: u.organizationId }, select: { timeZone: true } }))?.timeZone ?? 'UTC'; }
   async setTimeZone(u: AuthUser, timeZone: string) {
-    try { if (!/^[A-Za-z0-9_+\-/]{1,60}$/.test(timeZone)) throw new Error(); new Intl.DateTimeFormat('en', { timeZone }); }
-    catch { throw new BadRequestException('Unknown time zone'); }
-    await this.prisma.analyticsSettings.upsert({ where: { organizationId: u.organizationId }, create: { organizationId: u.organizationId, timeZone }, update: { timeZone } });
+    if (!isTimeZone(timeZone)) throw new BadRequestException('Unknown time zone');
+    await this.prisma.organization.update({ where: { id: u.organizationId }, data: { timeZone } });
     this.cache.clear();
     await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'analytics.timezone.saved', metadata: { timeZone } });
     return { timeZone };
@@ -99,7 +100,7 @@ export class AnalyticsService {
     // Timestamps are shifted to the organization's time zone; date-only columns already mean a local day.
     const tz = await this.timeZone(u);
     const date = tz === 'UTC' || m.date!.includes('::timestamp') ? m.date! : `((${m.date} AT TIME ZONE 'UTC') AT TIME ZONE '${tz}')`;
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+    const today = dayIn(tz);
     const { f, t, end } = this.range(q.from, q.to ?? today); base.from = iso(f); base.to = iso(t);
     // Columns hold UTC without a zone. Say so, or the database compares them in its own time zone.
     params.push(f, end); const utc = (n: number) => `($${n}::timestamptz AT TIME ZONE 'UTC')`;
@@ -123,8 +124,8 @@ export class AnalyticsService {
 
   /** Headline numbers for the last 30 days vs the 30 days before, limited to what the viewer may see. */
   async overview(u: AuthUser) {
-    const [prods, privateCrm] = await Promise.all([this.products(u), this.privateCrm(u)]); const today = iso(new Date());
-    const ago = (days: number) => iso(new Date(Date.now() - days * DAY));
+    const [prods, privateCrm] = await Promise.all([this.products(u), this.privateCrm(u)]); const tz = await this.timeZone(u); const today = dayIn(tz);
+    const ago = (days: number) => dayIn(tz, new Date(Date.now() - days * DAY));
     const usable = METRICS.filter((x) => x.card && canUse(u, x, prods));
     const card = async (m: Metric) => {
       const head = { key: m.key, product: m.product, label: m.label, unit: m.unit, kind: m.kind };
@@ -164,11 +165,11 @@ export class AnalyticsService {
     const x = await this.prisma.analyticsDashboard.findFirst({ where: { id, organizationId: u.organizationId, OR: [{ ownerId: u.id }, { shared: true }] } }); if (!x) throw new NotFoundException('Dashboard not found'); return x;
   }
   async dashboard(u: AuthUser, id: string) {
-    const x = await this.load(u, id); const prods = await this.products(u); const widgets = [];
+    const x = await this.load(u, id); const prods = await this.products(u); const widgets = []; const tz = await this.timeZone(u);
     for (const w of x.widgets as unknown as d.WidgetDto[]) {
       const m = byKey.get(w.metric);
       if (!m || !canUse(u, m, prods)) { widgets.push({ ...w, allowed: false, result: null }); continue; } // a shared dashboard never reveals data the viewer cannot see
-      const result = await this.query(u, { metric: w.metric, from: iso(new Date(Date.now() - (w.rangeDays - 1) * DAY)), to: iso(new Date()), bucket: w.groupBy || m.kind === 'snapshot' ? undefined : w.bucket, groupBy: w.groupBy });
+      const result = await this.query(u, { metric: w.metric, from: dayIn(tz, new Date(Date.now() - (w.rangeDays - 1) * DAY)), to: dayIn(tz), bucket: w.groupBy || m.kind === 'snapshot' ? undefined : w.bucket, groupBy: w.groupBy });
       widgets.push({ ...w, allowed: true, result });
     }
     return { id: x.id, name: x.name, shared: x.shared, mine: x.ownerId === u.id, widgets };

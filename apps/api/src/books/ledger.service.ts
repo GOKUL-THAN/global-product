@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDate } from '../common/time';
 import { DEFAULT_COA } from './coa';
 
 export type Tx = Prisma.TransactionClient;
@@ -68,6 +69,6 @@ export class LedgerService {
     const orig = await tx.booksJournalEntry.findFirst({ where: { id: entryId, organizationId: orgId }, include: { lines: true } });
     if (!orig) throw new BadRequestException('Entry not found');
     if (await tx.booksJournalEntry.findFirst({ where: { reversesId: entryId, organizationId: orgId } })) throw new BadRequestException('Entry already reversed');
-    return this.post(tx, orgId, { date: new Date(), memo, source: 'REVERSAL', reversesId: entryId, userId, lines: orig.lines.map((l) => ({ accountId: l.accountId, partyId: l.partyId, debit: l.creditPaise, credit: l.debitPaise })) });
+    return this.post(tx, orgId, { date: await orgDate(tx, orgId), memo, source: 'REVERSAL', reversesId: entryId, userId, lines: orig.lines.map((l) => ({ accountId: l.accountId, partyId: l.partyId, debit: l.creditPaise, credit: l.debitPaise })) });
   }
 }

@@ -3,6 +3,7 @@ import { NotificationService } from '../common/notification.service';
 import { ForbiddenException, BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgZone } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import { AccessService } from '../common/access.service';
 import { MailService } from '../common/mail.service';
@@ -43,7 +44,7 @@ export class DeskService {
     let after = (m: number) => new Date(from.getTime() + m * 60000);
     if (s.businessHoursOnly) {
       const days = await this.prisma.hrHoliday.findMany({ where: { organizationId: org, location: '', date: { gte: new Date(from.getTime() - 86400e3) } }, select: { date: true } });
-      const hours = { days: s.businessDays, startMinute: s.startMinute, endMinute: s.endMinute, timeZone: process.env.ORG_TIMEZONE || 'Asia/Kolkata', holidays: new Set(days.map((x) => x.date.toISOString().slice(0, 10))) };
+      const hours = { days: s.businessDays, startMinute: s.startMinute, endMinute: s.endMinute, timeZone: await orgZone(this.prisma, org), holidays: new Set(days.map((x) => x.date.toISOString().slice(0, 10))) };
       after = (m: number) => addBusinessMinutes(from, m, hours);
     }
     return { firstResponseDueAt: after(p.firstResponseMinutes), resolutionDueAt: after(p.resolutionMinutes) };

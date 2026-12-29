@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, useList, Badge, ErrorNote, Loading, btnDanger } from '@/components/ui';
 import { FlowBuilder } from '@/components/flow-builder';
 import { useMe } from '@/lib/me';
+import { formatDateTime } from '@/lib/format';
 
 export default function FlowDetail() {
   const { id } = useParams<{ id: string }>(); const router = useRouter(); const me = useMe();
@@ -29,7 +30,7 @@ export default function FlowDetail() {
         <button className={btnDanger} onClick={async () => { if (!confirm('Delete this flow and its history?')) return; try { await api(`/automation/flows/${id}`, { method: 'DELETE' }); router.push('/automation'); } catch (e) { setErr(errMsg(e)); } }}>Delete</button></div>}
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Run history</h2><button className={btn2} onClick={() => { runs.reload(); flows.reload(); }}>Refresh</button></div>
       <DataTable rows={runs.data} error={runs.error} loading empty="This flow has not run yet" columns={[
-        { header: 'When', cell: (r: any) => new Date(r.createdAt).toLocaleString() }, { header: 'Result', cell: (r: any) => <Badge tone={r.status === 'FAILED' ? 'danger' : r.status === 'PENDING' ? 'warn' : 'neutral'}>{r.status === 'PENDING' && r.attempts ? 'Retrying' : r.status}</Badge> }, { header: 'Detail', cell: (r: any) => r.detail ?? '—' }]} />
+        { header: 'When', cell: (r: any) => formatDateTime(r.createdAt) }, { header: 'Result', cell: (r: any) => <Badge tone={r.status === 'FAILED' ? 'danger' : r.status === 'PENDING' ? 'warn' : 'neutral'}>{r.status === 'PENDING' && r.attempts ? 'Retrying' : r.status}</Badge> }, { header: 'Detail', cell: (r: any) => r.detail ?? '—' }]} />
       {editing && <FlowBuilder flow={f} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); flows.reload(); }} />}
     </div>
   );

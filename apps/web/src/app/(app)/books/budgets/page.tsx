@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { api } from '@/lib/api';
 import { btn, errMsg, inr, inputCls, useList, ErrorNote, card } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { thisMonth } from '@/lib/format';
 
 export default function Budgets() {
   const isAdmin = useMe().permissions.includes('books.admin');
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => thisMonth());
   const { data, error, reload } = useList<any>(() => api(`/books/reports/budget?month=${month}`), [month]);
   const [vals, setVals] = useState<Record<string, string>>({}); const [msg, setMsg] = useState('');
   async function save() {

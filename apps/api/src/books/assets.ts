@@ -2,6 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDay } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import { CurrentUser } from '../common/guards';
 import { RequirePermissions, RequireProduct } from '../common/auth.types';
@@ -76,7 +77,7 @@ export class AssetsService {
   async depreciate(u: AuthUser, month: string) {
     await this.ledger.ensureChart(u.organizationId);
     const end = monthEnd(month);
-    if (month > new Date().toISOString().slice(0, 7)) throw new BadRequestException('Cannot depreciate a future month');
+    if (month > (await orgDay(this.prisma, u.organizationId)).slice(0, 7)) throw new BadRequestException('Cannot depreciate a future month');
     const result = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'dep:' + u.organizationId}))`;
       const assets = await tx.booksAsset.findMany({ where: { organizationId: u.organizationId, status: 'ACTIVE', acquiredOn: { lte: end }, OR: [{ lastMonth: null }, { lastMonth: { lt: month } }] } });

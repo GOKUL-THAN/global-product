@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { api, ApiError, post, session } from '@/lib/api';
 import { MeCtx, type Me } from '@/lib/me';
+import { setTimeZones } from '@/lib/format';
 import { PRODUCT_HOME } from '@/lib/products';
 import { btn2, ErrorNote, Loading, Toasts } from '@/components/ui';
 import { NotificationBell } from '@/components/notification-bell';
@@ -50,7 +51,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [me]);
   useEffect(() => {
     let live = true;
-    api<Me>('/auth/me').then((m) => live && setMe(m)).catch((e) => {
+    api<Me>('/auth/me').then((m) => {
+      if (!live) return;
+      // Before the first screen renders, so dates and form defaults use these zones.
+      setTimeZones(m.user.timeZone, m.organizations.find((o) => o.id === m.organizationId)?.timeZone, m.businessTimeZone);
+      setMe(m);
+    }).catch((e) => {
       if (!live) return; // the page is being left (navigation aborts in-flight requests) — never touch the session
       // Only a definitive 401 (after a failed token refresh) ends the session; network/server errors must not log the user out.
       if (e instanceof ApiError && e.status === 401) { session.clear(); r.replace('/login'); } else setLoadErr(e instanceof Error ? e.message : 'Could not load your account');
@@ -61,7 +67,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => { if (me?.mfaRequired && path !== '/settings/security') r.replace('/settings/security'); }, [me, path, r]);
   if (!me && loadErr) return <div className="p-8"><ErrorNote>{loadErr}</ErrorNote><button className="mt-2 text-accent-text" onClick={() => { setLoadErr(''); setTries(tries + 1); }}>Retry</button></div>;
   if (!me) return <div className="p-8 text-faint" role="status"><p>Loading…</p>{slow && <p className="mt-2 text-sm">The server is taking longer than usual. The first request after a quiet period can take up to half a minute. <button className="underline" onClick={() => location.reload()}>Reload</button></p>}</div>;
-  async function logout() { try { await post('/auth/logout'); } finally { session.clear(); r.replace('/login'); } }
+  async function logout() { try { await post('/auth/logout'); } finally { session.clear(); setTimeZones(); r.replace('/login'); } }
   async function switchOrg(id: string) { session.set(await post('/auth/switch-org', { organizationId: id })); location.reload(); }
   const link = (href: string, label: string) => <Link href={href} onClick={() => setNavOpen(false)} className={`block rounded-md px-3 py-2 text-sm ${path === href ? 'bg-accent-soft text-accent-text font-medium' : 'text-fg hover:bg-subtle'}`}>{label}</Link>;
   const navContent = (inDrawer: boolean) => (

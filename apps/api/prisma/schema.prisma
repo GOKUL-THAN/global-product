@@ -3716,6 +3716,7 @@ model BookingService {
   startMinute      Int
   endMinute        Int
   utcOffsetMinutes Int
+  timeZone         String?
   active           Boolean @default(true)
   publicToken      String  @unique
 

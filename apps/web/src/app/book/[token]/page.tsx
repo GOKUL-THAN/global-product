@@ -3,6 +3,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, errMsg, inputCls, ErrorNote } from '@/components/ui';
+import { displayZone, formatDateTime, formatTime } from '@/lib/format';
 
 export default function BookAppointment() {
   const { token } = useParams<{ token: string }>();
@@ -13,17 +14,17 @@ export default function BookAppointment() {
   useEffect(() => { setSlot(''); setSlots([]); if (date) loadSlots(date); /* eslint-disable-next-line */ }, [date]);
   async function book(e: React.FormEvent) {
     e.preventDefault(); setErr('');
-    try { await post(`/public/bookings/${token}`, { startAt: slot, name, email }, false); setDone(new Date(slot).toLocaleString()); }
+    try { await post(`/public/bookings/${token}`, { startAt: slot, name, email }, false); setDone(formatDateTime(slot)); }
     catch (x) { setErr(errMsg(x)); setSlot(''); loadSlots(date); }
   }
   if (done) return <p role="status" className="p-10 text-center">You are booked for {done}.</p>;
   if (!info) return <p role={err ? 'alert' : undefined} className="p-10 text-center text-muted">{err || 'Loading…'}</p>;
   return (
     <main className="mx-auto max-w-md space-y-4 p-8">
-      <h1 className="text-2xl font-semibold">{info.name}</h1><p className="text-sm text-muted">{info.business} · {info.durationMinutes} minutes · times shown in your time zone</p>
-      <label className="block text-sm">Day<input type="date" min={new Date().toISOString().slice(0, 10)} value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></label>
+      <h1 className="text-2xl font-semibold">{info.name}</h1><p className="text-sm text-muted">{info.business} · {info.durationMinutes} minutes · times shown in your time zone ({displayZone()})</p>
+      <label className="block text-sm">Day<input type="date" min={info.today} value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></label>
       {date && !slots.length && <p className="text-sm text-faint">No free times that day.</p>}
-      <div className="flex flex-wrap gap-2">{slots.map((s) => <button key={s} type="button" aria-pressed={slot === s} className={slot === s ? btn : btn2} onClick={() => setSlot(s)}>{new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</button>)}</div>
+      <div className="flex flex-wrap gap-2">{slots.map((s) => <button key={s} type="button" aria-pressed={slot === s} className={slot === s ? btn : btn2} onClick={() => setSlot(s)}>{formatTime(s)}</button>)}</div>
       {slot && <form onSubmit={book} className="space-y-3"><label className="block text-sm">Your name<input required minLength={2} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></label><label className="block text-sm">Email<input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} /></label><button className={btn}>Confirm booking</button></form>}
       <ErrorNote>{err}</ErrorNote>
     </main>

@@ -5,6 +5,7 @@ import { computeTotals } from '../books/gst';
 import { STATE_RE } from '../books/coa';
 
 type Tx = Prisma.TransactionClient;
+import { orgDate } from '../common/time';
 const day = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
 /** How each kind of inventory value change is booked: [debit system account, credit system account]. */
@@ -64,7 +65,7 @@ export class BooksIntegration {
     const booked = foreign ? lines.map((l) => ({ ...l, ratePaise: Math.round(l.ratePaise * foreign.fxRate) })) : lines;
     const fx = foreign ? { currency: foreign.currency, fxRate: foreign.fxRate, foreignTotal: BigInt(computeTotals(lines, false).total) } : {};
     const t = computeTotals(booked, pos === orgState);
-    const issue = day(new Date()); const due = new Date(issue.getTime() + 30 * 86400e3);
+    const issue = await orgDate(tx, org); const due = new Date(issue.getTime() + 30 * 86400e3);
     return tx.booksInvoice.create({ data: { organizationId: org, customerId, issueDate: issue, dueDate: due, placeOfSupply: pos, notes, ...fx, subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, totalPaise: t.total,
       lines: { create: t.lines.map((l) => ({ description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: BigInt(l.ratePaise), gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise })) } } });
   }
@@ -123,7 +124,7 @@ export class BooksIntegration {
   private async postValue(tx: Tx, org: string, dr: string, cr: string, amount: bigint, memo: string, refId: string, source = 'INVENTORY') {
     if (amount <= 0n) return;
     await this.ledger.ensureChart(org);
-    await this.ledger.post(tx, org, { date: new Date(), memo, source, sourceId: refId, lines: [{ accountId: await this.ledger.sys(tx, org, dr), debit: amount }, { accountId: await this.ledger.sys(tx, org, cr), credit: amount }] });
+    await this.ledger.post(tx, org, { date: await orgDate(tx, org), memo, source, sourceId: refId, lines: [{ accountId: await this.ledger.sys(tx, org, dr), debit: amount }, { accountId: await this.ledger.sys(tx, org, cr), credit: amount }] });
   }
 
   // ───────── People: finalized payroll → salary expense journal ─────────
@@ -138,7 +139,7 @@ export class BooksIntegration {
     const cost = run.totalNetPaise + owed;
     if (cost <= 0n) return;
     await this.ledger.ensureChart(org);
-    await this.ledger.post(tx, org, { date: new Date(), memo: `Payroll ${p.month}`, source: 'PAYROLL', sourceId: p.runId, lines: [
+    await this.ledger.post(tx, org, { date: await orgDate(tx, org), memo: `Payroll ${p.month}`, source: 'PAYROLL', sourceId: p.runId, lines: [
       { accountId: await this.ledger.sys(tx, org, 'SALARY_EXP'), debit: cost },
       { accountId: await this.ledger.sys(tx, org, 'SALARY_PAY'), credit: run.totalNetPaise },
       { accountId: await this.ledger.sys(tx, org, 'PAY_DEDUCT'), credit: owed },

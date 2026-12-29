@@ -5,6 +5,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import type { Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgZone } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import { NotificationService } from '../common/notification.service';
 import { attachment, MAX_UPLOAD_BYTES, StorageService, type UploadedBlob } from '../common/storage.service';
@@ -93,7 +94,7 @@ export class HrExtrasService {
     const from = day(`${month}-01`), to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1));
     const [shifts, employees, records] = await Promise.all([this.shifts(u), this.prisma.hrEmployee.findMany({ where: { organizationId: u.organizationId, shiftId: { not: null } } }),
       this.prisma.hrAttendance.findMany({ where: { organizationId: u.organizationId, date: { gte: from, lt: to }, checkInAt: { not: null } } })]);
-    const tz = process.env.ORG_TIMEZONE ?? 'Asia/Kolkata';
+    const tz = await orgZone(this.prisma, u.organizationId);
     const clock = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
     const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
     return records.flatMap((r) => {

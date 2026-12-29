@@ -5,6 +5,7 @@ import { btn, btn2, DataTable, FormModal, inr, useList, type Field } from '@/com
 import { StatusBadge } from '@/components/breakdown';
 import { csv, paise, Section, today, useRun, WhenReady } from '@/components/feature';
 import { useMe } from '@/lib/me';
+import { formatDay } from '@/lib/format';
 
 type Form = { title: string; fields: Field[]; submit: (v: Record<string, string>) => Promise<unknown>; initial?: Record<string, string> };
 
@@ -29,14 +30,14 @@ export default function PeopleExtras() {
       {note}
       <Section title="Compensatory off" action={<button className={btn} onClick={() => open('Claim a comp-off', [{ name: 'date', label: 'Day you worked', type: 'date', required: true }, { name: 'halfDays', label: 'How much', type: 'select', required: true, options: [{ value: '1', label: 'Half day' }, { value: '2', label: 'Full day' }] }, { name: 'reason', label: 'Reason', required: true }], (v) => post('/people/comp-offs', { date: v.date, halfDays: Number(v.halfDays), reason: v.reason }), { date: today() })}>Claim</button>}>
         <DataTable rows={comps.data?.items ?? null} error={comps.error} empty="No claims" columns={[
-          { header: 'Person', cell: (r: any) => r.employee }, { header: 'Date', cell: (r: any) => r.date.slice(0, 10) }, { header: 'Days', cell: (r: any) => r.halfDays / 2 }, { header: 'Reason', cell: (r: any) => r.reason }, { header: 'Status', cell: (r: any) => <StatusBadge status={r.status} /> },
+          { header: 'Person', cell: (r: any) => r.employee }, { header: 'Date', cell: (r: any) => formatDay(r.date) }, { header: 'Days', cell: (r: any) => r.halfDays / 2 }, { header: 'Reason', cell: (r: any) => r.reason }, { header: 'Status', cell: (r: any) => <StatusBadge status={r.status} /> },
           { header: '', key: 'a', cell: (r: any) => r.status === 'PENDING' && !r.mine && <span className="flex flex-wrap gap-2"><button className={btn2} onClick={() => run(() => post(`/people/comp-offs/${r.id}/approve`), 'Approved')}>Approve</button><button className={btn2} onClick={() => run(() => post(`/people/comp-offs/${r.id}/reject`), 'Rejected')}>Reject</button></span> },
         ]} />
       </Section>
 
       <Section title="Training" action={isHr && <button className={btn2} onClick={() => open('New course', [{ name: 'title', label: 'Title', required: true }, { name: 'startsOn', label: 'Starts on', type: 'date' }, { name: 'seats', label: 'Seats', type: 'number' }, { name: 'description', label: 'Description', type: 'textarea' }], (v) => post('/people/courses', { title: v.title, startsOn: v.startsOn, seats: v.seats ? Number(v.seats) : undefined, description: v.description }))}>Add course</button>}>
         <DataTable rows={courses.data?.items ?? null} error={courses.error} empty="No courses" columns={[
-          { header: 'Course', cell: (r: any) => r.title }, { header: 'Starts', cell: (r: any) => r.startsOn?.slice(0, 10) ?? '' }, { header: 'Enrolled', cell: (r: any) => `${r.taken}${r.seats ? ` / ${r.seats}` : ''}` },
+          { header: 'Course', cell: (r: any) => r.title }, { header: 'Starts', cell: (r: any) => r.startsOn ? formatDay(r.startsOn) : '' }, { header: 'Enrolled', cell: (r: any) => `${r.taken}${r.seats ? ` / ${r.seats}` : ''}` },
           { header: 'People', cell: (r: any) => <ul>{r.enrolments.map((e: any) => <li key={e.id}>{e.employee} · {e.status}{e.status !== 'COMPLETED' && <button className="ml-2 text-accent-text" onClick={() => run(() => post(`/people/enrolments/${e.id}/complete`), 'Marked complete')}>complete</button>}</li>)}</ul> },
           { header: '', key: 'a', cell: (r: any) => <span className="flex flex-wrap gap-2">
             {r.mine ? <button className={btn2} onClick={() => run(() => api(`/people/enrolments/${r.mine.id}`, { method: 'DELETE' }), 'Withdrawn')}>Withdraw</button> : <button className={btn2} onClick={() => run(() => post(`/people/courses/${r.id}/enrol`), 'Enrolled')}>Enrol me</button>}

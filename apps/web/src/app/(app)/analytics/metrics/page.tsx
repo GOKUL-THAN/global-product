@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, card, Empty, errMsg, ErrorNote, inputCls, Loading, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { formatNumber, inr } from '@/lib/format';
 
-const show = (unit: string, v: number) => (unit === 'paise' ? `₹${(v / 100).toLocaleString('en-IN')}` : v.toLocaleString('en-IN'));
+const show = (unit: string, v: number) => (unit === 'paise' ? inr(v) : formatNumber(v));
 
 function Values({ id, unit }: { id: string; unit: string }) {
   const r = useList<any>(() => api(`/analytics/metrics/${id}/query`), [id]);

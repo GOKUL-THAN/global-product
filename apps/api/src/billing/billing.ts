@@ -2,6 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
+import { latestDate, orgDate } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import { AccessService } from '../common/access.service';
 import { NotificationService } from '../common/notification.service';
@@ -16,7 +17,6 @@ import { randomToken, sha256 } from '../common/crypto.util';
 
 const MAX_CATCH_UP = 12, DUE_DAYS = 15;
 const day = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00.000Z`);
-const today = () => day(new Intl.DateTimeFormat('en-CA', { timeZone: process.env.ORG_TIMEZONE ?? 'Asia/Kolkata' }).format(new Date()));
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86400e3);
 
 export class PlanDto {
@@ -142,7 +142,8 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     if (!plan) throw new BadRequestException('Plan not found or inactive');
     if (!(await this.prisma.booksParty.findFirst({ where: { id: b.customerId, organizationId: u.organizationId, kind: 'CUSTOMER', deletedAt: null } }))) throw new BadRequestException('Customer not found');
     const requested = day(b.startDate);
-    if (requested < addDays(today(), -366)) throw new BadRequestException('startDate cannot be more than a year ago');
+    const today = await orgDate(this.prisma, u.organizationId);
+    if (requested < addDays(today, -366)) throw new BadRequestException('startDate cannot be more than a year ago');
     const start = addDays(requested, plan.trialDays);
     const coupon = b.couponCode ? await this.prisma.billCoupon.findFirst({ where: { organizationId: u.organizationId, code: b.couponCode, isActive: true } }) : null;
     if (b.couponCode && !coupon) throw new BadRequestException('Coupon not found or inactive');
@@ -160,14 +161,15 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       if (!s) throw new NotFoundException('Subscription not found');
       if (s.status === 'CANCELLED') throw new ConflictException('A cancelled subscription cannot be changed');
       let { cycle, nextBillingDate } = s;
+      const today = await orgDate(tx, u.organizationId);
       if (s.status === 'PAUSED' && b.status === 'ACTIVE') // paused periods are never billed afterwards
-        while (nextBillingDate < today()) nextBillingDate = periodStart(s.startDate, s.plan.interval, ++cycle);
+        while (nextBillingDate < today) nextBillingDate = periodStart(s.startDate, s.plan.interval, ++cycle);
       // The unused days of the period already billed, at the difference in quantity.
       let adjustment = 0n;
-      if (b.prorate && b.quantity !== undefined && b.quantity !== s.quantity && s.cycle > 0 && s.status === 'ACTIVE' && s.nextBillingDate > today()) {
+      if (b.prorate && b.quantity !== undefined && b.quantity !== s.quantity && s.cycle > 0 && s.status === 'ACTIVE' && s.nextBillingDate > today) {
         const from = periodStart(s.startDate, s.plan.interval, s.cycle - 1);
         const days = BigInt(Math.round((s.nextBillingDate.getTime() - from.getTime()) / 86400e3));
-        const left = BigInt(Math.round((s.nextBillingDate.getTime() - today().getTime()) / 86400e3));
+        const left = BigInt(Math.round((s.nextBillingDate.getTime() - today.getTime()) / 86400e3));
         adjustment = (s.ratePaise * BigInt(b.quantity - s.quantity) * left) / days;
       }
       await tx.billSubscription.update({ where: { id }, data: { adjustmentPaise: { increment: adjustment }, quantity: b.quantity, status: b.status, cycle, nextBillingDate, cancelledAt: b.status === 'CANCELLED' ? new Date() : undefined } });
@@ -227,7 +229,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   // ───────── billing run ─────────
   /** Bills every due period, for one organization or all. */
   async runDue(organizationId?: string) {
-    const due = await this.prisma.billSubscription.findMany({ where: { status: 'ACTIVE', nextBillingDate: { lte: today() }, organizationId }, select: { id: true, organizationId: true, createdById: true, code: true, lastError: true }, take: 500, orderBy: { nextBillingDate: 'asc' } });
+    const due = await this.prisma.billSubscription.findMany({ where: { status: 'ACTIVE', nextBillingDate: { lte: latestDate() }, organizationId }, select: { id: true, organizationId: true, createdById: true, code: true, lastError: true }, take: 500, orderBy: { nextBillingDate: 'asc' } });
     let invoices = 0, failed = 0;
     for (const s of due) {
       const active = await this.prisma.subscription.count({ where: { organizationId: s.organizationId, status: 'ACTIVE', product: { key: 'billing' } } });
@@ -249,10 +251,11 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   private async billOne(id: string) {
     const s0 = await this.prisma.billSubscription.findUniqueOrThrow({ where: { id } });
     await this.books.prepareLedger(s0.organizationId);
+    const today = await orgDate(this.prisma, s0.organizationId);
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM bill_subscriptions WHERE id = ${id}::uuid FOR UPDATE`;
       const s = await tx.billSubscription.findUniqueOrThrow({ where: { id }, include: { plan: true } });
-      if (s.status !== 'ACTIVE' || s.nextBillingDate > today()) return false;
+      if (s.status !== 'ACTIVE' || s.nextBillingDate > today) return false;
       const org = await tx.organization.findUniqueOrThrow({ where: { id: s.organizationId }, select: { stateCode: true } });
       if (!org.stateCode) throw new BadRequestException('Organization GSTIN / state is not set — add it under Admin → Organization');
       const party = await tx.booksParty.findFirst({ where: { id: s.customerId, organizationId: s.organizationId, deletedAt: null } });
@@ -280,7 +283,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       if (used && s.plan.usagePricePaise > 0n) items.push(item(`Usage: ${used} ${s.plan.usageUnit ?? 'units'}`, used, Number(s.plan.usagePricePaise)));
       const t = computeTotals(items, pos === org.stateCode);
       const invoice = await tx.booksInvoice.create({ data: {
-        organizationId: s.organizationId, customerId: party.id, issueDate: today(), dueDate: addDays(today(), DUE_DAYS), placeOfSupply: pos, notes: `Subscription ${s.code}`,
+        organizationId: s.organizationId, customerId: party.id, issueDate: today, dueDate: addDays(today, DUE_DAYS), placeOfSupply: pos, notes: `Subscription ${s.code}`,
         subtotalPaise: t.subtotal, cgstPaise: t.cgst, sgstPaise: t.sgst, igstPaise: t.igst, totalPaise: t.total,
         lines: { create: t.lines.map((l) => ({ description: l.description, hsn: l.hsn, quantity: l.quantity, ratePaise: BigInt(l.ratePaise), gstRate: l.gstRate, taxablePaise: l.taxablePaise, taxPaise: l.taxPaise })) },
       } });
@@ -296,9 +299,10 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   async report(u: AuthUser) {
     const subs = await this.prisma.billSubscription.findMany({ where: { organizationId: u.organizationId }, include: { plan: true } });
     const active = subs.filter((s) => s.status === 'ACTIVE');
+    const today = await orgDate(this.prisma, u.organizationId);
     // Monthly recurring revenue before tax, excluding subscriptions still in trial.
-    const mrr = active.filter((s) => s.startDate <= today()).reduce((n, s) => n + (s.ratePaise * BigInt(s.quantity)) / BigInt(MONTHS[s.plan.interval]), 0n);
-    return { active: active.length, inTrial: active.filter((s) => s.startDate > today()).length, paused: subs.filter((s) => s.status === 'PAUSED').length, cancelled: subs.filter((s) => s.status === 'CANCELLED').length, mrrPaise: mrr };
+    const mrr = active.filter((s) => s.startDate <= today).reduce((n, s) => n + (s.ratePaise * BigInt(s.quantity)) / BigInt(MONTHS[s.plan.interval]), 0n);
+    return { active: active.length, inTrial: active.filter((s) => s.startDate > today).length, paused: subs.filter((s) => s.status === 'PAUSED').length, cancelled: subs.filter((s) => s.status === 'CANCELLED').length, mrrPaise: mrr };
   }
 }
 

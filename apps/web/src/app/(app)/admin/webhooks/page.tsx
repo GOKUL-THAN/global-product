@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, inputCls, Modal, useList, Badge, ErrorNote } from '@/components/ui';
+import { formatDateTime } from '@/lib/format';
 
 export default function Webhooks() {
   const { data, error, reload } = useList<any>(() => api('/admin/webhooks'), []);
@@ -44,7 +45,7 @@ function Deliveries({ hook, onClose }: { hook: any; onClose: () => void }) {
       <ErrorNote>{error}</ErrorNote>
       <ul className="max-h-96 space-y-2 overflow-y-auto text-sm">{data?.items.map((d: any) => <li key={d.id} className="rounded p-2 ring-1 ring-line">
         <div className="flex flex-wrap justify-between gap-2"><span className="break-all">{d.type}</span><span><Badge tone={d.status === 'FAILED' ? 'danger' : 'neutral'}>{d.status}</Badge>{d.responseCode ? ` · ${d.responseCode}` : ''}</span></div>
-        <div className="text-xs text-faint">{new Date(d.createdAt).toLocaleString()} · {d.attempts} attempt(s){d.lastError ? ` · ${d.lastError}` : ''}</div>
+        <div className="text-xs text-faint">{formatDateTime(d.createdAt)} · {d.attempts} attempt(s){d.lastError ? ` · ${d.lastError}` : ''}</div>
         {d.status === 'FAILED' && <button className="text-accent-text" onClick={async () => { await post(`/admin/webhooks/deliveries/${d.id}/redeliver`); reload(); }}>Send again</button>}</li>)}
         {data && !data.items.length && <li className="text-faint">Nothing sent yet.</li>}</ul>
     </Modal>

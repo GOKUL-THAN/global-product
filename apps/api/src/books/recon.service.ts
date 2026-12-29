@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDay } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import type { AuthUser } from '../common/auth.types';
 import { LedgerService } from './ledger.service';
@@ -29,7 +30,7 @@ export class BooksReconService {
 
   async import(u: AuthUser, b: d.ImportDto) {
     await this.bankAccount(u.organizationId, b.accountId);
-    const today = iso(new Date());
+    const today = await orgDay(this.prisma, u.organizationId);
     const seen = new Map<string, number>(); const rows = [];
     for (const l of b.lines) {
       if (l.amountPaise === 0) throw new BadRequestException('A statement line cannot have a zero amount');
@@ -160,7 +161,7 @@ export class BooksReconService {
   }
   async setLock(u: AuthUser, b: d.LockDto) {
     const to = day(b.lockedThrough); if (Number.isNaN(to.getTime()) || iso(to) !== b.lockedThrough) throw new BadRequestException('Invalid date');
-    if (b.lockedThrough > iso(new Date())) throw new BadRequestException('Cannot lock a period that has not ended yet');
+    if (b.lockedThrough > await orgDay(this.prisma, u.organizationId)) throw new BadRequestException('Cannot lock a period that has not ended yet');
     const cur = await this.prisma.booksPeriodLock.findUnique({ where: { organizationId: u.organizationId } });
     const reopening = !!cur && to < cur.lockedThrough;
     if (reopening && !b.reason) throw new BadRequestException('Give a reason when reopening a closed period');
@@ -176,7 +177,7 @@ export class BooksReconService {
   async closeYear(u: AuthUser, yearEnd: string) {
     const org = u.organizationId, date = day(yearEnd);
     if (Number.isNaN(date.getTime()) || iso(date) !== yearEnd) throw new BadRequestException('Invalid date');
-    if (yearEnd >= iso(new Date())) throw new BadRequestException('The year has not ended yet');
+    if (yearEnd >= await orgDay(this.prisma, org)) throw new BadRequestException('The year has not ended yet');
     await this.ledger.ensureChart(org);
     const retained = await this.retainedEarnings(org);
     const result = await this.prisma.$transaction(async (tx) => {

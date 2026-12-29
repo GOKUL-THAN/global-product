@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn2, DataTable, errMsg, inr, Kpi, useList, Badge, ErrorNote, Loading } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { formatDay, formatDate } from '@/lib/format';
 
 export default function SubscriptionDetail() {
   const { id } = useParams<{ id: string }>(); const canWrite = useMe().permissions.includes('billing.write'); const [err, setErr] = useState(''); const [link, setLink] = useState('');
@@ -17,13 +18,13 @@ export default function SubscriptionDetail() {
     <div className="space-y-4">
       <Link href="/billing" className="text-sm text-accent-text">← Subscriptions</Link>
       <h1 className="text-2xl font-semibold">{s.code} · {s.customer} <Badge tone={s.status === 'ACTIVE' ? 'success' : s.status === 'PAUSED' ? 'warn' : s.status === 'CANCELLED' ? 'danger' : 'neutral'}>{s.status}</Badge></h1>
-      <section className="grid grid-cols-2 gap-4 md:grid-cols-4"><Kpi label="Plan" value={<span className="text-base">{s.plan.name}</span>} /><Kpi label={`Per ${s.plan.interval.toLowerCase()} period, before GST`} value={inr(s.ratePaise * s.quantity)} /><Kpi label="Next billing" value={<span className="text-base">{s.status === 'ACTIVE' ? s.nextBillingDate.slice(0, 10) : '—'}</span>} /><Kpi label="Invoices" value={<span className="text-base">{s.autoIssue ? 'Issued automatically' : 'Drafts for review'}</span>} /></section>
+      <section className="grid grid-cols-2 gap-4 md:grid-cols-4"><Kpi label="Plan" value={<span className="text-base">{s.plan.name}</span>} /><Kpi label={`Per ${s.plan.interval.toLowerCase()} period, before GST`} value={inr(s.ratePaise * s.quantity)} /><Kpi label="Next billing" value={<span className="text-base">{s.status === 'ACTIVE' ? formatDay(s.nextBillingDate) : '—'}</span>} /><Kpi label="Invoices" value={<span className="text-base">{s.autoIssue ? 'Issued automatically' : 'Drafts for review'}</span>} /></section>
       {s.lastError && <p role="alert" className="rounded bg-danger-soft p-2 text-sm text-danger">Last billing attempt failed: {s.lastError}</p>}
       <ErrorNote>{err}</ErrorNote>
       {canWrite && s.status !== 'CANCELLED' && <div className="flex flex-wrap gap-2">
         <button className={btn2} onClick={() => set(s.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE')}>{s.status === 'ACTIVE' ? 'Pause' : 'Resume'}</button>
         <button className={btn2} onClick={() => confirm('Cancel this subscription? No further invoices will be raised.') && set('CANCELLED')}>Cancel subscription</button></div>}
-      {s.cancelRequestedAt && s.status !== 'CANCELLED' && <p role="alert" className="rounded bg-warn-soft p-2 text-sm text-warn">The customer asked to cancel on {s.cancelRequestedAt.slice(0, 10)}.</p>}
+      {s.cancelRequestedAt && s.status !== 'CANCELLED' && <p role="alert" className="rounded bg-warn-soft p-2 text-sm text-warn">The customer asked to cancel on {formatDate(s.cancelRequestedAt)}.</p>}
       {s.adjustmentPaise !== 0 && <p className="text-sm">Next invoice adjustment: {inr(s.adjustmentPaise)}</p>}
       {canWrite && s.status !== 'CANCELLED' && <div className="flex flex-wrap gap-2">
         <button className={btn2} onClick={() => { const q = Number(prompt('New quantity (the unused part of this period is prorated)', String(s.quantity))); if (q >= 1) act(() => api(`/billing/subscriptions/${id}`, { method: 'PATCH', body: JSON.stringify({ quantity: q, prorate: true }) })); }}>Change quantity</button>
@@ -32,7 +33,7 @@ export default function SubscriptionDetail() {
       {link && <p role="status" className="break-all text-sm">{link}</p>}
       <h2 className="font-medium">Billed periods</h2>
       <DataTable rows={s.charges} empty="Nothing billed yet" columns={[
-        { header: 'Period', cell: (c: any) => `${c.periodStart.slice(0, 10)} to ${c.periodEnd.slice(0, 10)}` }, { header: 'Amount (incl. GST)', cell: (c: any) => inr(c.amountPaise) },
+        { header: 'Period', cell: (c: any) => `${formatDay(c.periodStart)} to ${formatDay(c.periodEnd)}` }, { header: 'Amount (incl. GST)', cell: (c: any) => inr(c.amountPaise) },
         { header: 'Invoice', cell: (c: any) => (c.invoice ? <Link className="text-accent-text" href="/books/invoices">{c.invoice.number ?? 'Draft'} · {c.invoice.status}</Link> : 'Deleted in Books') }]} />
     </div>
   );

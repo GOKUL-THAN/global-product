@@ -2,11 +2,12 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { btn, btn2, errMsg, inputCls, card, ErrorNote } from '@/components/ui';
+import { money, isoDaysFromToday } from '@/lib/format';
 
 export interface QuoteForm { dealId: string; title: string; validUntil: string; stateCode: string; notes: string; currency?: string; fxRate?: string; lines: { description: string; hsn: string; quantity: string; rate: string; gstRate: string }[] }
 const blank = { description: '', hsn: '', quantity: '1', rate: '', gstRate: '18' };
-export const emptyQuote = (dealId = ''): QuoteForm => ({ dealId, title: '', validUntil: new Date(Date.now() + 30 * 86400e3).toISOString().slice(0, 10), stateCode: '', notes: '', lines: [{ ...blank }] });
-const rs = (p: number, currency = 'INR') => new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(p / 100);
+export const emptyQuote = (dealId = ''): QuoteForm => ({ dealId, title: '', validUntil: isoDaysFromToday(30), stateCode: '', notes: '', lines: [{ ...blank }] });
+const rs = money;
 
 /** Same integer rounding as the server (half-up per line), used only for the preview; the server's figures are the ones saved. */
 function preview(lines: QuoteForm['lines']) {

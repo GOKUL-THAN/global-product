@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, errMsg, ErrorNote, inputCls, useList } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { formatNumber } from '@/lib/format';
 
 export default function Assistant() {
   const status = useList<any>(() => api('/ai/status'), []);
@@ -28,7 +29,7 @@ export default function Assistant() {
       <p className="text-sm text-muted">Answers come from Claude. Your questions and the records needed to answer them are sent to Anthropic. It can only reach what you can, and it asks before changing anything. Check important figures.</p>
       <ErrorNote>{status.error}</ErrorNote>
       {admin && status.data && <p className="text-xs text-faint"><label className="mr-3 inline-flex items-center gap-1"><input type="checkbox" checked={status.data.enabled} onChange={async (e) => { try { await api('/ai/settings', { method: 'PUT', body: JSON.stringify({ enabled: e.target.checked }) }); status.reload(); } catch (x) { setErr(errMsg(x)); } }} />Assistant on for this organization</label>
-        {usage.data && `This month: ${usage.data.inputTokens.toLocaleString()} input and ${usage.data.outputTokens.toLocaleString()} output tokens.`}</p>}
+        {usage.data && `This month: ${formatNumber(usage.data.inputTokens)} input and ${formatNumber(usage.data.outputTokens)} output tokens.`}</p>}
       {status.data && !status.data.enabled && <p role="status" className="rounded bg-warn-soft p-3 text-sm text-warn">An administrator has turned the assistant off.</p>}
       {status.data && !status.data.configured && <p role="status" className="rounded bg-warn-soft p-3 text-sm text-warn">The assistant is not set up yet. An administrator of the server needs to add a Claude API credential.</p>}
       <div className="grid gap-4 md:grid-cols-[14rem_1fr]">

@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, DataTable, errMsg, FormModal, inr, inputCls, useList, ErrorNote } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { todayISO, thisMonth } from '@/lib/format';
 
 export default function Assets() {
   const admin = useMe().permissions.includes('books.admin');
   const list = useList(() => api('/books/assets'), []); const accounts = useList(() => api('/books/accounts'), []);
   const [adding, setAdding] = useState(false); const [disposing, setDisposing] = useState<any>(null);
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7)); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const [month, setMonth] = useState(() => thisMonth()); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const cash = (accounts.data ?? []).filter((a: any) => a.type === 'ASSET' && a.isActive && (!a.systemKey || a.systemKey === 'BANK' || a.systemKey === 'CASH')).map((a: any) => ({ value: a.id, label: `${a.code} ${a.name}` }));
   const depreciate = async () => { setErr(''); setMsg(''); try { const r = await post('/books/assets/depreciate', { month }); setMsg(r.assets ? `Depreciated ${r.assets} asset(s), ${inr(r.totalPaise)}` : 'Nothing left to depreciate for that month'); list.reload(); } catch (e) { setErr(errMsg(e)); } };
   return (
@@ -20,12 +21,12 @@ export default function Assets() {
         { header: 'Code', cell: (a: any) => a.code }, { header: 'Name', cell: (a: any) => a.name }, { header: 'Cost', cell: (a: any) => inr(a.costPaise) }, { header: 'Depreciated', cell: (a: any) => inr(a.accumulatedPaise) },
         { header: 'Book value', cell: (a: any) => inr(a.costPaise - a.accumulatedPaise) }, { header: 'Method', cell: (a: any) => (a.method === 'STRAIGHT_LINE' ? `Straight line, ${a.usefulLifeMonths} months` : `Written down, ${a.annualRatePct}% a year`) },
         { header: 'Status', cell: (a: any) => a.status }, { header: '', cell: (a: any) => admin && a.status === 'ACTIVE' && <button className="text-danger" onClick={() => setDisposing(a)}>Dispose</button> }]} />
-      {adding && <FormModal title="Add asset" onClose={() => setAdding(false)} initial={{ method: 'STRAIGHT_LINE', life: '36', salvage: '0', acquiredOn: new Date().toISOString().slice(0, 10) }}
+      {adding && <FormModal title="Add asset" onClose={() => setAdding(false)} initial={{ method: 'STRAIGHT_LINE', life: '36', salvage: '0', acquiredOn: todayISO() }}
         onSubmit={async (v) => { await post('/books/assets', { name: v.name, costPaise: Math.round(Number(v.cost) * 100), salvagePaise: Math.round(Number(v.salvage ?? 0) * 100), method: v.method, usefulLifeMonths: Number(v.life), annualRatePct: v.rate ? Number(v.rate) : undefined, acquiredOn: v.acquiredOn, paidFromId: v.paidFromId }); list.reload(); }}
         fields={[{ name: 'name', label: 'Name', required: true }, { name: 'cost', label: 'Cost (₹)', type: 'number', required: true }, { name: 'salvage', label: 'Salvage value (₹)', type: 'number' }, { name: 'acquiredOn', label: 'Acquired on', type: 'date', required: true },
           { name: 'method', label: 'Method', type: 'select', required: true, options: [{ value: 'STRAIGHT_LINE', label: 'Straight line' }, { value: 'WRITTEN_DOWN', label: 'Written-down value' }] }, { name: 'life', label: 'Useful life (months)', type: 'number', required: true },
           { name: 'rate', label: 'Annual rate % (written-down only)', type: 'number' }, { name: 'paidFromId', label: 'Paid from (blank if already recorded by a bill)', type: 'select', options: cash }]} />}
-      {disposing && <FormModal title={`Dispose ${disposing.code}`} submitLabel="Dispose" onClose={() => setDisposing(null)} initial={{ date: new Date().toISOString().slice(0, 10), proceeds: '0' }}
+      {disposing && <FormModal title={`Dispose ${disposing.code}`} submitLabel="Dispose" onClose={() => setDisposing(null)} initial={{ date: todayISO(), proceeds: '0' }}
         onSubmit={async (v) => { await post(`/books/assets/${disposing.id}/dispose`, { date: v.date, proceedsPaise: Math.round(Number(v.proceeds ?? 0) * 100), receivedInId: v.receivedInId }); list.reload(); }}
         fields={[{ name: 'date', label: 'Date', type: 'date', required: true }, { name: 'proceeds', label: 'Sale proceeds (₹)', type: 'number', required: true }, { name: 'receivedInId', label: 'Received in', type: 'select', options: cash }]} />}
     </div>

@@ -22,7 +22,8 @@ Example file: [`../.env.example`](../.env.example). Never commit real values.
 | `ANTHROPIC_API_KEY`, `AI_MODEL`, `AI_DAILY_LIMIT` | for GMT AI | off | Assistant |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | no | off | Upload scanning |
 | `CRON_SECRET` | serverless | — | Protects `/cron/tick` |
-| `OUTBOX_POLL_MS`, `BILLING_POLL_MS`, `DESK_AUTOCLOSE_DAYS`, `ORG_TIMEZONE` | no | see code | Background jobs |
+| `OUTBOX_POLL_MS`, `BILLING_POLL_MS`, `DESK_AUTOCLOSE_DAYS` | no | see code | Background jobs |
+| `ORG_TIMEZONE` | no | `Asia/Kolkata` | Business dates for organizations that have not chosen a time zone |
 | `WEBHOOK_ALLOW_PRIVATE`, `ENABLE_TEST_MAILBOX` | never in production | off | Local testing only |
 | `SEED_DEMO_PASSWORD` | seeding | random, printed once | Demo users' password |
 

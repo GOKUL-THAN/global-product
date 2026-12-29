@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, errMsg, FormModal, inr, inputCls, Modal, useList, ErrorNote, card } from '@/components/ui';
 import { useMe } from '@/lib/me';
+import { formatDay, todayISO } from '@/lib/format';
 
 export default function Journal() {
   const canAdmin = useMe().permissions.includes('books.admin');
@@ -14,7 +15,7 @@ export default function Journal() {
         fields={[{ name: 'date', label: 'As at', type: 'date', required: true }, { name: 'csv', label: 'Paste the rows, with the header line', type: 'textarea', required: true }]} />}
       <ErrorNote>{error || msg}</ErrorNote>
       {data?.items.map((e: any) => <article key={e.id} className={`p-3 text-sm ${card}`}>
-        <div className="flex flex-wrap justify-between gap-2 font-medium"><span>{e.number} · {e.date.slice(0, 10)} · {e.memo}</span><span className="text-xs text-faint">{e.source}{e.source === 'MANUAL' && canAdmin && <button className="ml-3 text-accent-text" onClick={async () => { try { await post(`/books/journal/${e.id}/reverse`); reload(); } catch (x) { setMsg(errMsg(x)); } }}>Reverse</button>}</span></div>
+        <div className="flex flex-wrap justify-between gap-2 font-medium"><span>{e.number} · {formatDay(e.date)} · {e.memo}</span><span className="text-xs text-faint">{e.source}{e.source === 'MANUAL' && canAdmin && <button className="ml-3 text-accent-text" onClick={async () => { try { await post(`/books/journal/${e.id}/reverse`); reload(); } catch (x) { setMsg(errMsg(x)); } }}>Reverse</button>}</span></div>
         <div className="overflow-x-auto"><table className="mt-1 w-full text-xs"><tbody>{e.lines.map((l: any) => <tr key={l.id}><td>{l.account.code} {l.account.name}</td><td className="text-right">{l.debitPaise ? inr(l.debitPaise) : ''}</td><td className="text-right">{l.creditPaise ? inr(l.creditPaise) : ''}</td></tr>)}</tbody></table></div></article>)}
       {data && data.total > 10 && <div className="flex gap-2"><button className={btn2} disabled={page <= 1} onClick={() => setPage(page - 1)}>Prev</button><button className={btn2} disabled={page * 10 >= data.total} onClick={() => setPage(page + 1)}>Next</button></div>}
       {creating && <Manual onClose={() => setCreating(false)} onDone={reload} />}
@@ -25,7 +26,7 @@ export default function Journal() {
 function Manual({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const accounts = useList(() => api('/books/accounts'), []);
   const [rows, setRows] = useState([{ accountId: '', debit: '', credit: '' }, { accountId: '', debit: '', credit: '' }]);
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10)); const [memo, setMemo] = useState(''); const [err, setErr] = useState('');
+  const [date, setDate] = useState(todayISO()); const [memo, setMemo] = useState(''); const [err, setErr] = useState('');
   const p = (v: string) => Math.round(Number(v || 0) * 100);
   const d = rows.reduce((s, r) => s + p(r.debit), 0), c = rows.reduce((s, r) => s + p(r.credit), 0);
   const upd = (i: number, k: string, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));

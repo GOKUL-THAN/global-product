@@ -3,6 +3,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, errMsg, inr, inputCls, ErrorNote } from '@/components/ui';
+import { money as formatMoney } from '@/lib/format';
 
 export default function PublicQuotePage() {
   const { token } = useParams<{ token: string }>();
@@ -19,7 +20,7 @@ export default function PublicQuotePage() {
   }, []);
   async function answer(kind: 'accept' | 'decline') { setErr(''); try { await post(`/public/quotes/${token}/${kind}`, { name, note: note || undefined }, false); await load(); } catch (e) { setErr(errMsg(e)); } }
   if (!q) return <main className="p-8"><p role={err ? 'alert' : undefined} className={err ? 'text-danger' : 'text-faint'}>{err || 'Loading…'}</p></main>;
-  const money = (p: number) => (!q.currency || q.currency === 'INR' ? inr(p) : new Intl.NumberFormat('en-IN', { style: 'currency', currency: q.currency }).format(p / 100));
+  const money = (p: number) => formatMoney(p, q.currency || 'INR');
   return (
     <main className="mx-auto max-w-3xl space-y-4 p-6">
       <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0 break-words"><p className="text-sm text-faint">{q.from}{q.gstin ? ` · GSTIN ${q.gstin}` : ''}</p><h1 className="text-2xl font-semibold">{q.number} · {q.title}</h1><p className="text-sm text-muted">Valid until {q.validUntil}</p></div>
