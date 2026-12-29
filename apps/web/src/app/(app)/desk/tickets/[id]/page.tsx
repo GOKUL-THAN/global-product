@@ -1,4 +1,5 @@
 'use client';
+import { OpenCustomer } from '@/components/open-customer';
 import { CustomFields } from '@/components/custom-fields';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -39,7 +40,7 @@ export default function TicketPage() {
           {closed && <p className="text-sm text-muted">This ticket is closed and can no longer be changed. Create a new ticket for follow-ups.</p>}
           <ErrorNote>{err}</ErrorNote></section>
         <aside className="space-y-3 break-words text-sm"><h2 className="font-medium">Details</h2>
-          <dl className="space-y-1"><div><dt className="text-faint">Requester</dt><dd>{t.requesterName} ({t.requesterEmail}){t.requesterOtherTickets > 0 && ` · ${t.requesterOtherTickets} other ticket(s)`}</dd></div><div><dt className="text-faint">Channel · Category</dt><dd>{t.channel} · {t.category ?? '—'}</dd></div>
+          <dl className="space-y-1"><div><dt className="text-faint">Requester</dt><dd>{t.requesterName} ({t.requesterEmail}){t.requesterOtherTickets > 0 && ` · ${t.requesterOtherTickets} other ticket(s)`}<OpenCustomer type="DESK_TICKET" id={t.id} /></dd></div><div><dt className="text-faint">Channel · Category</dt><dd>{t.channel} · {t.category ?? '—'}</dd></div>
             <div><dt className="text-faint">First response</dt><dd>{badge(t.sla.firstResponse)}</dd></div><div><dt className="text-faint">Resolution</dt><dd>{badge(t.sla.resolution)}</dd></div>{t.reopenCount > 0 && <div><dt className="text-faint">Reopened</dt><dd>{t.reopenCount}×</dd></div>}</dl>
           {canWrite && !closed && <div className="space-y-2">
             <label className="block">Status<select aria-label="Status" value={t.status} onChange={(e) => run(() => post(`/desk/tickets/${id}/status`, { status: e.target.value }))} className={inputCls}>{[t.status, ...t.allowedStatuses].map((s: string) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</select></label>

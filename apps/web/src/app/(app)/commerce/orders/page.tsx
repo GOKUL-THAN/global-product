@@ -1,4 +1,5 @@
 'use client';
+import { OpenCustomer } from '@/components/open-customer';
 import Link from 'next/link';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
@@ -15,7 +16,7 @@ export default function Orders() {
       <p className="text-sm text-muted">Payment is not collected online. Accepting an order creates a sales order in Inventory; ship it there.</p>
       {msg && <p role="status" className="text-sm text-success">{msg}</p>}<ErrorNote>{err}</ErrorNote>
       <DataTable rows={list.data} error={list.error} loading empty="No orders yet" columns={[
-        { header: 'Order', cell: (o: any) => o.code }, { header: 'Customer', cell: (o: any) => <div>{o.customerName}<div className="text-xs text-faint">{o.email} · {o.phone}</div><div className="text-xs text-faint">{o.address}</div></div> },
+        { header: 'Order', cell: (o: any) => o.code }, { header: 'Customer', cell: (o: any) => <div>{o.customerName}<div className="text-xs text-faint">{o.email} · {o.phone}</div><div className="text-xs text-faint">{o.address}</div><OpenCustomer type="COM_ORDER" id={o.id} /></div> },
         { header: 'Items', cell: (o: any) => o.lines.map((l: any) => `${l.quantity} × ${l.title}`).join(', ') }, { header: 'Total', cell: (o: any) => inr(o.totalPaise) }, { header: 'Progress', cell: (o: any) => o.progress.replace('_', ' ') },
         { header: '', cell: (o: any) => o.status === 'NEW' ? <div className="flex flex-wrap gap-2">
           {canAccept && <button className={btn} onClick={async () => { setErr(''); setMsg(''); try { const r = await post(`/commerce/orders/${o.id}/decision`, { action: 'accept' }); setMsg(`${o.code} accepted as sales order ${r.salesOrderNumber}`); list.reload(); } catch (e) { setErr(errMsg(e)); } }}>Accept</button>}

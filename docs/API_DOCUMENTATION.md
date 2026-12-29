@@ -810,3 +810,22 @@ Generated 2026-12-24 from the running API's OpenAPI description (682 operations)
 | DELETE | `/workspace/branches/{id}` |
 | PUT | `/workspace/branches/{id}/{kind}/{targetId}` |
 | GET | `/workspace/export` |
+
+## Customers (one customer across products)
+
+Needs product access and read permission for at least one of crm, books, inventory, desk, commerce. API keys are refused. Records the caller may not see are left out; a customer with none visible is 404. Money is a string of paise.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /customers?q&sort=name\|createdAt&dir&page&pageSize` | List |
+| `GET /customers/export?q&sort&dir` | CSV, up to 10,000 rows |
+| `GET /customers/:id` | Sections per product (20 latest items each, with totals) and merge history. An id that was merged answers with the surviving customer |
+| `GET /customers/by-record?type&id` | Customer of a record. Types: CRM_ACCOUNT, CRM_CONTACT, CRM_LEAD, BOOKS_PARTY, INV_PARTNER, COM_SHOPPER, EMAIL, DESK_TICKET, COM_ORDER |
+| `GET /customers/suggestions?page&pageSize` | Pairs sharing GSTIN, email, phone or name |
+| `POST /customers/suggestions/dismiss` `{survivorId, mergedId}` | Hide a pair |
+| `POST /customers/merge` `{survivorId, mergedId}` | Merge |
+| `POST /customers/merges/:id/undo` | Undo, newest first |
+| `POST /customers/:id/links` `{type, key}` | Move a record to this customer |
+| `POST /customers/:id/unlink` `{type, key}` | Make a record its own customer |
+
+Changes need `<product>.write` for every product holding a record of the customers involved, and sight of all those records. Each is audited.

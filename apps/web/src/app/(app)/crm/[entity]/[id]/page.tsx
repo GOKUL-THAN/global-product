@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, btn2, errMsg, Field, FormModal, inr, useList, Badge, btnDanger, card, Empty, ErrorNote, inputCls, Loading } from '@/components/ui';
 import { customInitial, ENTITY_OF, splitCustom, useCustomFields, type Entity } from '@/lib/crm-meta';
+import { OpenCustomer } from '@/components/open-customer';
 import { useMe } from '@/lib/me';
 import { SupportHistory } from '@/components/support-history';
 
@@ -46,6 +47,7 @@ export default function Detail() {
           {entity === 'deal' && <select aria-label="Stage" value={data.stage} className={inputCls + ' !w-auto max-w-full'} onChange={(e) => { let lostReason: string | undefined; if (e.target.value === 'LOST') { lostReason = prompt('Reason for losing this deal?') ?? ''; if (!lostReason) return; } act(() => post(`/crm/deals/${id}/stage`, { stage: e.target.value, lostReason })); }}>{(pipelines.data?.find((p: any) => p.id === (data.pipelineId ?? null))?.stages ?? STAGES.map((key) => ({ key, name: key }))).map((s: any) => <option key={s.key} value={s.key}>{data.pipelineId ? s.name : s.key}</option>)}</select>}
           {!locked && <button className={btn2} onClick={() => setEditing(true)}>Edit</button>}
           <button className={btnDanger} onClick={() => confirm('Delete this record?') && act(() => api(`/crm/${seg}/${id}`, { method: 'DELETE' }), () => r.push(`/crm/${seg}`))}>Delete</button></div>}</div>
+      {entity !== 'deal' && <OpenCustomer type={`CRM_${entity.toUpperCase()}`} id={id} />}
       <ErrorNote>{msg}</ErrorNote>
       {locked && <p className="rounded bg-subtle p-2 text-sm text-muted">This record is closed and read-only.</p>}
       <dl className={`${card} grid gap-x-8 gap-y-3 break-words p-4 text-sm md:grid-cols-3`}>
