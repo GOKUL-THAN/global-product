@@ -20,3 +20,16 @@ Closing a privacy request records the outcome; it does not change or delete data
 - **Organization time zone** (Workspace page, organization administrators; also saved from Analytics settings): decides what counts as "today" for new documents, attendance, billing, recurring documents, quote and offer expiry, ageing and support business hours. Left empty, the server default applies (`ORG_TIMEZONE`, Asia/Kolkata).
 - Dates read like "5 Jan 2027" and money uses Indian grouping. A due date or holiday is a calendar day and reads the same in every zone.
 - **Bookings**: opening hours belong to a named time zone, so they follow daylight saving. Visitors see free times in their own zone. Services created earlier with a UTC offset other than India's keep the fixed offset until you edit and save them.
+
+## Customer 360 (one customer across products)
+
+Open **Customer 360** in the menu. Each entry is one customer, gathered from CRM accounts, contacts and leads, Books customers, Inventory customers, shop accounts and orders, and Desk tickets. You see it if you can read at least one of CRM, Books, Inventory, Desk or Commerce, and only the parts your access allows.
+
+- **Automatic grouping.** CRM contacts sit with their account. A Books customer that the suite created from a CRM or Inventory record sits with that record. Tickets and guest orders are matched by email address.
+- **Suggested matches** lists customers that share a GSTIN, email, phone number or name. Nothing is merged on its own. Choose **Keep this and merge**, or **Not the same customer**.
+- **Merge, move, separate.** On a customer page you can merge another customer in, move one record to another customer, or separate a record. Merges can be undone from **Merge history**, newest first. Product records themselves are never changed.
+- You need write access to every product that holds records of the customers involved.
+- Vendors and suppliers are not listed.
+- A shared address (for example accounts@) can show the same ticket under two customers; the page says so.
+
+Open a customer from a CRM account, contact or lead, a Books or Inventory customer, a ticket or an online order with **Open customer**.

@@ -1,4 +1,5 @@
 'use client';
+import { OpenCustomer } from '@/components/open-customer';
 import { useState } from 'react';
 import { api, post } from '@/lib/api';
 import { btn, DataTable, errMsg, FormModal, inputCls, useList, ErrorNote } from '@/components/ui';
@@ -15,7 +16,7 @@ export default function Parties() {
       <input aria-label="Search" placeholder="Search name, email, GSTIN" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
       <ErrorNote>{msg}</ErrorNote>
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage}
-        columns={[{ header: 'Name', cell: (r: any) => r.name }, { header: 'GSTIN', cell: (r: any) => r.gstin ?? '—' }, { header: 'State', cell: (r: any) => r.stateCode ?? '—' }, { header: 'Email', cell: (r: any) => r.email ?? '—' }, { header: 'Phone', cell: (r: any) => r.phone ?? '—' },
+        columns={[{ header: 'Name', cell: (r: any) => <span>{r.name}<OpenCustomer type="BOOKS_PARTY" id={r.id} /></span> }, { header: 'GSTIN', cell: (r: any) => r.gstin ?? '—' }, { header: 'State', cell: (r: any) => r.stateCode ?? '—' }, { header: 'Email', cell: (r: any) => r.email ?? '—' }, { header: 'Phone', cell: (r: any) => r.phone ?? '—' },
           { header: '', cell: (r: any) => canWrite && <span className="space-x-3"><button className="text-accent-text" onClick={() => setEditing(r)}>Edit</button><button className="text-danger" onClick={async () => { if (!confirm(`Delete ${r.name}?`)) return; try { await api(`/books/parties/${r.id}`, { method: 'DELETE' }); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Delete</button></span> }]} />
       {editing && <FormModal title={`Edit customer`} onClose={() => setEditing(null)}
         initial={{ name: editing.name, gstin: editing.gstin ?? '', stateCode: editing.stateCode ?? '', email: editing.email ?? '', phone: editing.phone ?? '', address: editing.address ?? '' }}
