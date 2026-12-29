@@ -31,7 +31,7 @@ function CreateRole({ mine, onClose, onDone }: { mine: string[]; onClose: () => 
       <input aria-label="Role name" placeholder="Role name" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
       <p className="mt-2 text-xs text-faint">You can only grant permissions you hold yourself.</p>
       <div className="mt-2 max-h-64 space-y-2 overflow-auto">{Object.entries(groups).map(([g, ps]) => <fieldset key={g} className="text-sm"><legend className="font-medium capitalize">{g}</legend>
-        {ps.map((p) => <label key={p} className="me-3 inline-flex items-center gap-1"><input type="checkbox" checked={sel.has(p)} onChange={() => toggle(p)} />{p.split('.').slice(1).join('.')}</label>)}</fieldset>)}</div>
+        {ps.map((p) => <label key={p} className="mr-3 inline-flex items-center gap-1"><input type="checkbox" checked={sel.has(p)} onChange={() => toggle(p)} />{p.split('.').slice(1).join('.')}</label>)}</fieldset>)}</div>
       {err && <div className="mt-2"><ErrorNote>{err}</ErrorNote></div>}
       <div className="mt-3 flex justify-end gap-2"><button className={btn2} onClick={onClose}>Cancel</button>
         <button className={btn} disabled={name.trim().length < 2 || !sel.size} onClick={async () => { try { await post('/admin/roles', { name: name.trim(), permissions: [...sel] }); onDone(); onClose(); } catch (e) { setErr(errMsg(e)); } }}>Create</button></div>

@@ -54,8 +54,8 @@ function Trend({ rows }: { rows: NonNullable<Summary['money']>['trend'] }) {
       </div>
       <div className="mt-1 flex gap-1 text-[10px] text-faint">{rows.map((r, i) => <span key={r.month} className="flex-1 overflow-hidden whitespace-nowrap text-center">{i % 2 ? monthName(r.month) : ''}</span>)}</div>
       <details className="mt-2 text-sm"><summary className="cursor-pointer text-accent-text">Show as table</summary>
-        <table className="mt-2 w-full text-start"><thead className="text-faint"><tr><th className="py-1">Month</th><th className="py-1 text-end">Revenue</th><th className="py-1 text-end">Expenses</th></tr></thead>
-          <tbody>{rows.map((r) => <tr key={r.month} className="border-t"><td className="py-1">{monthName(r.month)}</td><td className="py-1 text-end tabular-nums">{inr(r.revenuePaise)}</td><td className="py-1 text-end tabular-nums">{inr(r.expensesPaise)}</td></tr>)}</tbody></table></details>
+        <table className="mt-2 w-full text-left"><thead className="text-faint"><tr><th className="py-1">Month</th><th className="py-1 text-right">Revenue</th><th className="py-1 text-right">Expenses</th></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.month} className="border-t"><td className="py-1">{monthName(r.month)}</td><td className="py-1 text-right tabular-nums">{inr(r.revenuePaise)}</td><td className="py-1 text-right tabular-nums">{inr(r.expensesPaise)}</td></tr>)}</tbody></table></details>
     </section>
   );
 }
@@ -78,7 +78,7 @@ export function Executive() {
       {d && <>
         {d.attention.length > 0 && <section aria-label="Needs attention" className="rounded-lg bg-warn-soft p-4 text-sm text-warn">
           <h2 className="font-medium">Needs attention</h2>
-          <ul className="mt-1 list-disc ps-5">{d.attention.map((a) => <li key={a.kind}><Link className="underline" href={a.href}>{a.count !== null && `${a.count} `}{a.text}</Link></li>)}</ul></section>}
+          <ul className="mt-1 list-disc pl-5">{d.attention.map((a) => <li key={a.kind}><Link className="underline" href={a.href}>{a.count !== null && `${a.count} `}{a.text}</Link></li>)}</ul></section>}
         {d.money && <><Section title="Money">
           <Card label="Revenue" value={inr(d.money.revenuePaise.current)} change={d.money.revenuePaise} href="/books/reports" />
           <Card label="Expenses" value={inr(d.money.expensesPaise.current)} change={d.money.expensesPaise} goodWhen="down" href="/books/reports" />

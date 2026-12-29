@@ -11,7 +11,7 @@ export function TicketExtras({ ticket, canWrite, onChange }: { ticket: any; canW
   const candidates = (others.data?.items ?? []).filter((t: any) => t.id !== ticket.id && t.requesterEmail === ticket.requesterEmail);
   return (
     <div className="space-y-2"><h3 className="font-medium">Attachments</h3>
-      <ul>{(files.data?.items ?? []).map((f: any) => <li key={f.id}><button className="text-start text-accent-text" onClick={() => downloadFile(`/desk/attachments/${f.id}`, f.name).catch((e) => setErr(errMsg(e)))}>{f.name}</button></li>)}{files.data && !files.data.items.length && <li className="text-faint">None</li>}</ul>
+      <ul>{(files.data?.items ?? []).map((f: any) => <li key={f.id}><button className="text-left text-accent-text" onClick={() => downloadFile(`/desk/attachments/${f.id}`, f.name).catch((e) => setErr(errMsg(e)))}>{f.name}</button></li>)}{files.data && !files.data.items.length && <li className="text-faint">None</li>}</ul>
       {canWrite && open && <input type="file" aria-label="Attach a file" className="block w-full text-xs" onChange={async (e) => {
         const input = e.currentTarget; const file = input.files?.[0]; if (!file) return; const fd = new FormData(); fd.set('file', file); setErr('');
         try { await upload(`/desk/tickets/${ticket.id}/attachments`, fd); files.reload(); } catch (x) { setErr(errMsg(x)); } finally { input.value = ''; }

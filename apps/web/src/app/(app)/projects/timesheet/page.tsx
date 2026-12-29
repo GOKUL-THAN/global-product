@@ -23,7 +23,7 @@ export default function Timesheet() {
   return (
     <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">My timesheet</h1><button className={btn} onClick={() => setAdding(true)}>Log time</button></div>
       <TimerBar projects={mine} onStopped={reload} />
-      <div className="flex flex-wrap items-center gap-2 text-sm"><button className={btn2} onClick={() => shift(-1)}>← Prev</button><span aria-label="Week range">{from} → {to}</span><button className={btn2} onClick={() => shift(1)}>Next →</button><span className="ms-3 font-medium">Total {hm(data?.totalMinutes ?? 0)}</span></div>
+      <div className="flex flex-wrap items-center gap-2 text-sm"><button className={btn2} onClick={() => shift(-1)}>← Prev</button><span aria-label="Week range">{from} → {to}</span><button className={btn2} onClick={() => shift(1)}>Next →</button><span className="ml-3 font-medium">Total {hm(data?.totalMinutes ?? 0)}</span></div>
       <ErrorNote>{err}</ErrorNote>{msg && <p role="status" className="text-sm text-success">{msg}</p>}
       <DataTable rows={data?.items ?? null} error={error} empty="No time logged this week"
         columns={[{ header: '', cell: (e: any) => ['OPEN', 'REJECTED'].includes(e.status) ? <input type="checkbox" aria-label={`Select ${e.note ?? e.id}`} checked={sel.includes(e.id)} onChange={(ev) => setSel(ev.target.checked ? [...sel, e.id] : sel.filter((x) => x !== e.id))} /> : null },

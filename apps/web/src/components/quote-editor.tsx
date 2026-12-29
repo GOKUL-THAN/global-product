@@ -54,7 +54,7 @@ export function QuoteEditor({ initial, quoteId, deals, onSaved }: { initial: Quo
         <label className="text-sm">Currency<select aria-label="Currency" className={`${inputCls} block`} value={f.currency ?? 'INR'} onChange={(e) => set('currency', e.target.value)}>{['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'].map((c) => <option key={c}>{c}</option>)}</select></label>
         {(f.currency ?? 'INR') !== 'INR' && <label className="text-sm">Rupees per 1 {f.currency} *<input aria-label="Exchange rate" type="number" step="0.000001" min="0.000001" required className={`${inputCls} block`} value={f.fxRate ?? ''} onChange={(e) => set('fxRate', e.target.value)} /></label>}
       </div>}
-      <div className="overflow-x-auto"><table className="w-full min-w-[40rem] text-sm"><thead><tr className="text-start text-faint"><th>Description *</th><th>HSN/SAC</th><th>Qty</th><th>Rate ({(f.currency ?? 'INR') === 'INR' ? '₹' : f.currency})</th><th>GST %</th><th /></tr></thead><tbody>
+      <div className="overflow-x-auto"><table className="w-full min-w-[40rem] text-sm"><thead><tr className="text-left text-faint"><th>Description *</th><th>HSN/SAC</th><th>Qty</th><th>Rate ({(f.currency ?? 'INR') === 'INR' ? '₹' : f.currency})</th><th>GST %</th><th /></tr></thead><tbody>
         {f.lines.map((l, i) => <tr key={i}>
           <td><input aria-label={`Line ${i + 1} description`} className={`${inputCls} w-full`} value={l.description} onChange={(e) => setLine(i, 'description', e.target.value)} /></td>
           <td><input aria-label={`Line ${i + 1} HSN`} className={`${inputCls} w-24`} value={l.hsn} onChange={(e) => setLine(i, 'hsn', e.target.value)} /></td>
@@ -64,9 +64,9 @@ export function QuoteEditor({ initial, quoteId, deals, onSaved }: { initial: Quo
           <td>{f.lines.length > 1 && <button type="button" aria-label={`Remove line ${i + 1}`} className="text-xs text-danger" onClick={() => setF((s) => ({ ...s, lines: s.lines.filter((_, j) => j !== i) }))}>Remove</button>}</td></tr>)}
       </tbody></table></div>
       <button type="button" className={btn2} onClick={() => setF((s) => ({ ...s, lines: [...s.lines, { ...blank }] }))}>Add line</button>
-      {books.some((b) => b.items.length) && <select aria-label="Add from price book" className={`${inputCls} ms-2 !w-auto max-w-full`} value="" onChange={(e) => addFromBook(e.target.value)}><option value="">Add from price book…</option>{books.map((b, x) => <optgroup key={b.id} label={b.name}>{b.items.map((it: any, i: number) => <option key={i} value={`${x}:${i}`}>{it.description} – {rs(it.ratePaise)}</option>)}</optgroup>)}</select>}
+      {books.some((b) => b.items.length) && <select aria-label="Add from price book" className={`${inputCls} ml-2 !w-auto max-w-full`} value="" onChange={(e) => addFromBook(e.target.value)}><option value="">Add from price book…</option>{books.map((b, x) => <optgroup key={b.id} label={b.name}>{b.items.map((it: any, i: number) => <option key={i} value={`${x}:${i}`}>{it.description} – {rs(it.ratePaise)}</option>)}</optgroup>)}</select>}
       <label className="block text-sm">Notes<textarea aria-label="Notes" className={`${inputCls} block w-full`} rows={2} value={f.notes} onChange={(e) => set('notes', e.target.value)} /></label>
-      <div className="text-end text-sm" data-testid="preview">Subtotal {rs(p.sub, f.currency)} · GST {rs(p.tax, f.currency)} · <b>Total {rs(p.sub + p.tax, f.currency)}</b><div className="text-xs text-faint">CGST/SGST or IGST split is calculated on save.</div></div>
+      <div className="text-right text-sm" data-testid="preview">Subtotal {rs(p.sub, f.currency)} · GST {rs(p.tax, f.currency)} · <b>Total {rs(p.sub + p.tax, f.currency)}</b><div className="text-xs text-faint">CGST/SGST or IGST split is calculated on save.</div></div>
       <button className={btn} disabled={busy}>{quoteId ? 'Save changes' : 'Create quote'}</button>
     </form>
   );

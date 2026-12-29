@@ -19,7 +19,7 @@ export default function CreatorPublicForm() {
     <main className="mx-auto max-w-md p-8"><form onSubmit={submit} className="space-y-3">
       <h1 className="text-2xl font-semibold">{form.name}</h1>
       {form.fields.map((f: any) => <label key={f.key} className="block text-sm">{f.label}{f.required && ' *'}
-        {f.type === 'checkbox' ? <input type="checkbox" className="ms-2" required={f.required} checked={!!values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.checked })} />
+        {f.type === 'checkbox' ? <input type="checkbox" className="ml-2" required={f.required} checked={!!values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.checked })} />
           : f.type === 'select' ? <select required={f.required} className={inputCls} value={values[f.key] ?? ''} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}><option value="">Choose…</option>{f.options.map((o: string) => <option key={o}>{o}</option>)}</select>
           : f.type === 'longtext' ? <textarea required={f.required} rows={4} className={inputCls} value={values[f.key] ?? ''} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />
           : <input required={f.required} type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : 'text'} step="any" className={inputCls} value={values[f.key] ?? ''} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />}

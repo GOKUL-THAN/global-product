@@ -23,7 +23,7 @@ export default function Analytics() {
       </div>
       {msg && <p role="status" className="text-sm text-fg">{msg}</p>}
       <div className={`${card} overflow-x-auto p-4`}>
-        <table className="w-full text-start text-sm">
+        <table className="w-full text-left text-sm">
           <thead className="text-faint"><tr><th className="p-3">Campaign</th><th className="p-3">Status</th><th className="p-3">Sent</th><th className="p-3">Opened</th><th className="p-3">Clicked</th></tr></thead>
           <tbody>
             {data.byCampaign.map((c: any) => <tr key={c.id} className="border-t"><td className="p-3">{c.name}</td><td className="p-3">{c.status}</td><td className="p-3">{c.sent}</td><td className="p-3">{c.opened}</td><td className="p-3">{c.clicked}</td></tr>)}

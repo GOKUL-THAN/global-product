@@ -36,7 +36,7 @@ export function PlanTab({ p }: { p: any }) {
         {!dated.length ? <Empty>Give tasks a start or due date to see them here.</Empty> : <div className={`${card} space-y-1 p-3`}>
           <div className="relative space-y-1">
           {/* A line from the end of each task to the start of the one waiting on it. */}
-          <svg aria-hidden className="pointer-events-none absolute start-[10.5rem] top-0 h-full w-[calc(100%-10.5rem)]" viewBox={`0 0 100 ${dated.length}`} preserveAspectRatio="none">
+          <svg aria-hidden className="pointer-events-none absolute left-[10.5rem] top-0 h-full w-[calc(100%-10.5rem)]" viewBox={`0 0 100 ${dated.length}`} preserveAspectRatio="none">
             {dated.flatMap((t: any, row: number) => (path.data?.tasks.find((x: any) => x.id === t.id)?.dependsOn ?? []).map((dep: string) => { const i = dated.findIndex((x: any) => x.id === dep); if (i < 0) return null; const from = dated[i];
               return <polyline key={dep + t.id} fill="none" style={{ stroke: critical.has(t.id) && critical.has(dep) ? 'var(--color-danger)' : 'var(--color-faint)' }} strokeWidth={1} vectorEffect="non-scaling-stroke" points={`${((from.end - min) / span) * 100},${i + 0.5} ${((from.end - min) / span) * 100},${row + 0.5} ${((t.start - min) / span) * 100},${row + 0.5}`} />; }))}
           </svg>

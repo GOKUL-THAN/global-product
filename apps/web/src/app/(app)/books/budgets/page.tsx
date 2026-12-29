@@ -18,10 +18,10 @@ export default function Budgets() {
     <div className="space-y-4"><h1 className="text-2xl font-semibold">Budgets</h1>
       <label className="block text-sm">Month<input type="month" value={month} onChange={(e) => { setMonth(e.target.value); setVals({}); }} className={inputCls + ' max-w-[12rem]'} /></label>
       <ErrorNote>{error}</ErrorNote>
-      {data && <div className={`overflow-x-auto p-4 ${card}`}><table className="w-full min-w-[32rem] text-sm"><thead><tr className="text-start text-faint"><th>Account</th><th className="text-end">Budget (₹)</th><th className="text-end">Actual</th><th className="text-end">Variance</th><th className="text-end">Used</th></tr></thead>
+      {data && <div className={`overflow-x-auto p-4 ${card}`}><table className="w-full min-w-[32rem] text-sm"><thead><tr className="text-left text-faint"><th>Account</th><th className="text-right">Budget (₹)</th><th className="text-right">Actual</th><th className="text-right">Variance</th><th className="text-right">Used</th></tr></thead>
         <tbody>{data.rows.map((r: any) => <tr key={r.accountId} className="border-t"><td className="py-1">{r.code} {r.name}</td>
-          <td className="text-end">{isAdmin ? <input aria-label={`Budget ${r.name}`} type="number" min={0} className={inputCls + ' w-32 text-end'} value={vals[r.accountId] ?? (r.budgetPaise ? r.budgetPaise / 100 : '')} onChange={(e) => setVals({ ...vals, [r.accountId]: e.target.value })} /> : inr(r.budgetPaise)}</td>
-          <td className="text-end">{inr(r.actualPaise)}</td><td className={`text-end ${r.budgetPaise && r.variancePaise < 0 ? 'text-danger' : ''}`}>{r.budgetPaise ? inr(r.variancePaise) : '—'}</td><td className="text-end">{r.usedPct === null ? '—' : `${r.usedPct}%`}</td></tr>)}</tbody></table>
+          <td className="text-right">{isAdmin ? <input aria-label={`Budget ${r.name}`} type="number" min={0} className={inputCls + ' w-32 text-right'} value={vals[r.accountId] ?? (r.budgetPaise ? r.budgetPaise / 100 : '')} onChange={(e) => setVals({ ...vals, [r.accountId]: e.target.value })} /> : inr(r.budgetPaise)}</td>
+          <td className="text-right">{inr(r.actualPaise)}</td><td className={`text-right ${r.budgetPaise && r.variancePaise < 0 ? 'text-danger' : ''}`}>{r.budgetPaise ? inr(r.variancePaise) : '—'}</td><td className="text-right">{r.usedPct === null ? '—' : `${r.usedPct}%`}</td></tr>)}</tbody></table>
         {isAdmin && <button className={btn + ' mt-3'} onClick={save}>Save budget</button>}{msg && <p role="status" className="mt-2 text-sm">{msg}</p>}</div>}
     </div>
   );

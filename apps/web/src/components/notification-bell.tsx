@@ -44,16 +44,16 @@ export function NotificationBell() {
   return (
     <div className="relative">
       <button onClick={() => { setOpen(!open); if (!open) load(); }} aria-haspopup="menu" aria-expanded={open} aria-label={`Notifications (${unread} unread)`} className="relative rounded-md border border-line-strong px-2 py-1">
-        🔔{unread > 0 && <span className="absolute -end-2 -top-2 rounded-full bg-red-600 px-1.5 text-xs text-white">{unread > 99 ? '99+' : unread}</span>}
+        🔔{unread > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-red-600 px-1.5 text-xs text-white">{unread > 99 ? '99+' : unread}</span>}
       </button>
-      {open && <div role="menu" className="fixed inset-x-2 z-20 mt-1 rounded-md sm:absolute sm:inset-x-auto sm:end-0 sm:w-80 border border-line bg-surface shadow-lg">
+      {open && <div role="menu" className="fixed inset-x-2 z-20 mt-1 rounded-md sm:absolute sm:inset-x-auto sm:right-0 sm:w-80 border border-line bg-surface shadow-lg">
         <div className="flex items-center justify-between border-b border-line px-3 py-2"><span className="font-medium">Notifications</span>
-          <button className="ms-auto me-3 text-xs text-accent-text" aria-expanded={settings} onClick={() => setSettings(!settings)}>Settings</button>
+          <button className="ml-auto mr-3 text-xs text-accent-text" aria-expanded={settings} onClick={() => setSettings(!settings)}>Settings</button>
           {unread > 0 && <button className="text-xs text-accent-text" onClick={async () => { await post('/notifications/read-all').catch(() => {}); load(); }}>Mark all as read</button>}</div>
         {settings && <NotificationSettings />}
         <ul className="max-h-96 overflow-y-auto">
           {!data?.items.length && <li className="p-4 text-center text-faint">You have no notifications</li>}
-          {data?.items.map((n) => <li key={n.id} className="border-b border-line"><button role="menuitem" onClick={() => openItem(n)} className={`block w-full px-3 py-2 text-start hover:bg-subtle ${n.readAt ? 'text-faint' : 'font-medium'}`}>
+          {data?.items.map((n) => <li key={n.id} className="border-b border-line"><button role="menuitem" onClick={() => openItem(n)} className={`block w-full px-3 py-2 text-left hover:bg-subtle ${n.readAt ? 'text-faint' : 'font-medium'}`}>
             <span className="block">{n.title}</span>{n.body && <span className="block text-xs font-normal">{n.body}</span>}
             <span className="block text-xs font-normal text-faint">{new Date(n.createdAt).toLocaleString()}</span></button></li>)}
         </ul>

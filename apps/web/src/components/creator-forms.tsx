@@ -59,7 +59,7 @@ export function RecordForm({ fields, links, record, onSave, onClose, tableId }: 
       <form onSubmit={s.submit} className="space-y-3">
         {editable.map((f) => { const p = { required: f.required, 'aria-label': f.label, className: inputCls, value: v[f.key] ?? '', onChange: (e: React.ChangeEvent<any>) => setV({ ...v, [f.key]: e.target.value }) };
           return <label key={f.key} className="block text-sm">{f.label}{f.required && ' *'}
-            {f.type === 'checkbox' ? <input type="checkbox" aria-label={f.label} className="ms-2" required={f.required} checked={!!v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.checked })} />
+            {f.type === 'checkbox' ? <input type="checkbox" aria-label={f.label} className="ml-2" required={f.required} checked={!!v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.checked })} />
               : f.type === 'file' ? <><input type="file" aria-label={f.label} className="mt-1 block text-sm" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const fd = new FormData(); fd.set('file', file); try { const r = await upload(`/creator/tables/${tableId}/files/${f.key}`, fd); setV((old: any) => ({ ...old, [f.key]: r.id })); } catch (x) { alert(errMsg(x)); } }} />{v[f.key] && <span className="text-xs text-faint">A file is attached</span>}</>
               : f.type === 'longtext' ? <textarea rows={3} {...p} />
               : f.type === 'select' || f.type === 'link' ? <select {...p}><option value="">—</option>{f.type === 'select' ? f.options.map((o: string) => <option key={o}>{o}</option>) : links[f.key]?.map((o) => <option key={o.id} value={o.id}>{o.title}</option>)}</select>

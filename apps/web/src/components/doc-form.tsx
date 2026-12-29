@@ -56,7 +56,7 @@ export function DocForm({ kind, doc }: { kind: 'invoices' | 'bills'; doc?: any }
         {!inv && <><label className="text-sm">Vendor bill no.<input value={vendorRef} onChange={(e) => setVendorRef(e.target.value)} className={inputCls} /></label>
           <label className="text-sm">Expense account *<select required value={expId} onChange={(e) => setExpId(e.target.value)} className={inputCls}><option value="">Select…</option>{(accounts.data ?? []).filter((a: any) => a.type === 'EXPENSE' && a.isActive).map((a: any) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}</select></label></>}
       </div>
-      <div className={`overflow-x-auto ${card}`}><table className="w-full min-w-[44rem] text-sm"><thead className="text-start text-faint"><tr><th className="p-2">Description</th><th>HSN/SAC</th><th>Qty</th><th>Rate (₹)</th><th>GST %</th><th>Cess %</th><th /></tr></thead>
+      <div className={`overflow-x-auto ${card}`}><table className="w-full min-w-[44rem] text-sm"><thead className="text-left text-faint"><tr><th className="p-2">Description</th><th>HSN/SAC</th><th>Qty</th><th>Rate (₹)</th><th>GST %</th><th>Cess %</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i} className="border-t">
           <td className="p-2"><input aria-label={`Description ${i + 1}`} required value={l.description} onChange={(e) => set(i, 'description', e.target.value)} className={inputCls} /></td>
           <td><input aria-label={`HSN ${i + 1}`} value={l.hsn} onChange={(e) => set(i, 'hsn', e.target.value)} className={inputCls + ' w-24'} /></td>
@@ -68,7 +68,7 @@ export function DocForm({ kind, doc }: { kind: 'invoices' | 'bills'; doc?: any }
       <button type="button" className={btn2} onClick={() => setLines([...lines, blank()])}>+ Add line</button>
       {!inv && <label className="block text-sm"><input type="checkbox" checked={rcm} onChange={(e) => setRcm(e.target.checked)} /> Reverse charge: we pay the GST to the government, not the vendor</label>}
       <label className="block text-sm">Notes<textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={inputCls} /></label>
-      <div className={`ms-auto w-64 space-y-1 p-4 text-sm ${card}`} aria-label="Totals preview">
+      <div className={`ml-auto w-64 space-y-1 p-4 text-sm ${card}`} aria-label="Totals preview">
         <div className="flex justify-between"><span>Subtotal</span><span>{inr(t.sub)}</span></div>
         {t.igst > 0 ? <div className="flex justify-between"><span>IGST</span><span>{inr(t.igst)}</span></div> : <><div className="flex justify-between"><span>CGST</span><span>{inr(t.cgst)}</span></div><div className="flex justify-between"><span>SGST</span><span>{inr(t.sgst)}</span></div></>}
         {t.cess > 0 && <div className="flex justify-between"><span>Cess</span><span>{inr(t.cess)}</span></div>}

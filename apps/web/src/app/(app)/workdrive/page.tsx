@@ -58,7 +58,7 @@ export default function WorkDrive() {
         <Kpi label="Total items" value={(folders?.items.length ?? 0) + (files?.items.length ?? 0)} />
       </div>
       <div className={`${card} overflow-x-auto`}>
-        <table className="w-full text-start text-sm">
+        <table className="w-full text-left text-sm">
           <thead className="text-faint"><tr><th className="p-3 font-medium">Type</th><th className="p-3 font-medium">Name</th><th className="p-3 font-medium">Versions</th><th className="p-3 font-medium">Size</th><th className="p-3 font-medium">Updated</th></tr></thead>
           <tbody>
             {folders?.items.map((f: any) => (

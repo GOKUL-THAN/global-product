@@ -1,11 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api';
-import { t } from '@/lib/i18n';
-import { money } from '@/lib/format';
 
-export const inr = (paise: number) => money(paise);
-export const errMsg = (e: unknown) => (e instanceof Error ? e.message : t('Something went wrong'));
+export const inr = (paise: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: paise % 100 ? 2 : 0 }).format(paise / 100);
+export const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 export const btn = 'rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-accent-fg hover:bg-accent-hover disabled:opacity-50';
 export const btn2 = 'rounded-md border border-line-strong px-3 py-1.5 text-sm hover:bg-subtle disabled:opacity-50';
 export const btnDanger = 'rounded-md border border-line-strong px-3 py-1.5 text-sm text-danger hover:bg-danger-soft disabled:opacity-50';
@@ -42,7 +40,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   return (
     <div className="fixed inset-0 z-20 overflow-y-auto bg-overlay" onClick={onClose}><div className="flex min-h-full items-center justify-center p-4">
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-xl bg-surface p-6 text-fg shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4 flex items-center justify-between"><h2 className="font-semibold">{title}</h2><button type="button" aria-label={t('Close')} onClick={onClose} className="text-faint">✕</button></div>
+        <div className="mb-4 flex items-center justify-between"><h2 className="font-semibold">{title}</h2><button type="button" aria-label="Close" onClick={onClose} className="text-faint">✕</button></div>
         {children}
       </div>
     </div></div>
@@ -51,7 +49,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 
 export interface Field { name: string; label: string; type?: 'text' | 'email' | 'number' | 'date' | 'datetime-local' | 'tel' | 'url' | 'select' | 'multiselect' | 'textarea'; required?: boolean; options?: { value: string; label: string }[]; showWhen?: { name: string; equals: string } }
 
-export function FormModal({ title, fields, onSubmit, onClose, submitLabel, initial = {} }: { title: string; initial?: Record<string, string>; fields: Field[]; onSubmit: (v: Record<string, string>) => Promise<unknown>; onClose: () => void; submitLabel?: string }) {
+export function FormModal({ title, fields, onSubmit, onClose, submitLabel = 'Save', initial = {} }: { title: string; initial?: Record<string, string>; fields: Field[]; onSubmit: (v: Record<string, string>) => Promise<unknown>; onClose: () => void; submitLabel?: string }) {
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   // What the form holds now, so that conditional fields can appear and disappear. Several choices are one per line.
   const [live, setLive] = useState<Record<string, string>>(initial);
@@ -71,7 +69,7 @@ export function FormModal({ title, fields, onSubmit, onClose, submitLabel, initi
       <form onSubmit={submit} onChange={(e) => setLive(read(e.currentTarget))} className="space-y-3">
         {shown.map((f) => f.type === 'multiselect' ? (
           <fieldset key={f.name} className="text-sm"><legend>{f.label}{f.required && ' *'}</legend>
-            {f.options!.map((o) => <label key={o.value} className="me-4 inline-flex items-center gap-1"><input type="checkbox" name={f.name} value={o.value} defaultChecked={(initial[f.name] ?? '').split('\n').includes(o.value)} /> {o.label}</label>)}
+            {f.options!.map((o) => <label key={o.value} className="mr-4 inline-flex items-center gap-1"><input type="checkbox" name={f.name} value={o.value} defaultChecked={(initial[f.name] ?? '').split('\n').includes(o.value)} /> {o.label}</label>)}
           </fieldset>) : (
           <label key={f.name} className="block text-sm">{f.label}{f.required && ' *'}
             {f.type === 'select' ? <select name={f.name} required={f.required} defaultValue={initial[f.name] ?? ''} className={inputCls}>{!f.required && <option value="">—</option>}{f.options!.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
@@ -79,29 +77,29 @@ export function FormModal({ title, fields, onSubmit, onClose, submitLabel, initi
               : <input name={f.name} type={f.type ?? 'text'} required={f.required} defaultValue={initial[f.name]} step={f.type === 'number' ? 'any' : undefined} className={inputCls} />}
           </label>))}
         {err && <p role="alert" className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2"><button type="button" onClick={onClose} className={btn2}>{t('Cancel')}</button><button disabled={busy} className={btn}>{busy ? t('Saving…') : submitLabel ?? t('Save')}</button></div>
+        <div className="flex justify-end gap-2"><button type="button" onClick={onClose} className={btn2}>Cancel</button><button disabled={busy} className={btn}>{busy ? 'Saving…' : submitLabel}</button></div>
       </form>
     </Modal>
   );
 }
 
 export interface Column<T> { header: string; key?: string; cell: (r: T) => React.ReactNode }
-export function DataTable<T extends { id: string }>({ columns, rows, loading, error, total, page, pageSize, onPage, empty }:
+export function DataTable<T extends { id: string }>({ columns, rows, loading, error, total, page, pageSize, onPage, empty = 'No records yet' }:
   { columns: Column<T>[]; rows: T[] | null; loading?: boolean; error?: string; total?: number; page?: number; pageSize?: number; onPage?: (p: number) => void; empty?: string }) {
   const pages = total && pageSize ? Math.max(1, Math.ceil(total / pageSize)) : 1;
   return (
     <div className="overflow-x-auto rounded-lg bg-surface ring-1 ring-line">
-      <table className="w-full text-start text-sm">
+      <table className="w-full text-left text-sm">
         <thead className="text-faint"><tr>{columns.map((c) => <th key={c.key ?? c.header} className="p-3 font-medium">{c.header}</th>)}</tr></thead>
         <tbody>
           {error ? <tr><td colSpan={columns.length} role="alert" className="p-6 text-center text-danger">{error}</td></tr>
-            : loading && !rows ? <tr><td colSpan={columns.length} className="p-6 text-center text-faint">{t('Loading…')}</td></tr>
-            : rows && !rows.length ? <tr><td colSpan={columns.length} className="p-6 text-center text-faint">{empty ?? t('No records yet')}</td></tr>
+            : loading && !rows ? <tr><td colSpan={columns.length} className="p-6 text-center text-faint">Loading…</td></tr>
+            : rows && !rows.length ? <tr><td colSpan={columns.length} className="p-6 text-center text-faint">{empty}</td></tr>
             : rows?.map((r) => <tr key={r.id} className="border-t">{columns.map((c) => <td key={c.key ?? c.header} className="p-3">{c.cell(r)}</td>)}</tr>)}
         </tbody>
       </table>
-      {onPage && pages > 1 && <div className="flex items-center justify-between border-t p-3 text-sm"><span>{t('{count} records', { count: total ?? 0 })}</span>
-        <div className="flex gap-2"><button className={btn2} disabled={(page ?? 1) <= 1} onClick={() => onPage((page ?? 1) - 1)}>{t('Prev')}</button><span className="py-1.5">{t('Page {page} / {pages}', { page: page ?? 1, pages })}</span><button className={btn2} disabled={(page ?? 1) >= pages} onClick={() => onPage((page ?? 1) + 1)}>{t('Next')}</button></div></div>}
+      {onPage && pages > 1 && <div className="flex items-center justify-between border-t p-3 text-sm"><span>{total} records</span>
+        <div className="flex gap-2"><button className={btn2} disabled={(page ?? 1) <= 1} onClick={() => onPage((page ?? 1) - 1)}>Prev</button><span className="py-1.5">Page {page} / {pages}</span><button className={btn2} disabled={(page ?? 1) >= pages} onClick={() => onPage((page ?? 1) + 1)}>Next</button></div></div>}
     </div>
   );
 }
@@ -130,9 +128,9 @@ export function UploadModal({ title, onClose, onSubmit, children, fileRequired =
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
         {children}
-        <label className="block text-sm">{t('File')}{fileRequired && ' *'}<input type="file" name="file" required={fileRequired} className="mt-1 block w-full text-sm" /></label>
+        <label className="block text-sm">File{fileRequired && ' *'}<input type="file" name="file" required={fileRequired} className="mt-1 block w-full text-sm" /></label>
         {err && <p role="alert" className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2"><button type="button" onClick={onClose} className={btn2}>{t('Cancel')}</button><button disabled={busy} className={btn}>{busy ? t('Uploading…') : t('Upload')}</button></div>
+        <div className="flex justify-end gap-2"><button type="button" onClick={onClose} className={btn2}>Cancel</button><button disabled={busy} className={btn}>{busy ? 'Uploading…' : 'Upload'}</button></div>
       </form>
     </Modal>
   );
@@ -144,7 +142,7 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
   return (
     <div className="fixed inset-0 z-20 flex justify-end bg-overlay" onClick={onClose}>
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="h-full w-full max-w-md overflow-y-auto bg-surface p-6 text-fg shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4 flex items-center justify-between"><h2 className="font-semibold">{title}</h2><button type="button" aria-label={t('Close')} onClick={onClose} className="text-faint">✕</button></div>
+        <div className="mb-4 flex items-center justify-between"><h2 className="font-semibold">{title}</h2><button type="button" aria-label="Close" onClick={onClose} className="text-faint">✕</button></div>
         {children}
       </div>
     </div>
@@ -169,10 +167,10 @@ export function Tabs<K extends string>({ tabs, value, onChange, label }: { tabs:
   );
 }
 
-export const Loading = ({ children }: { children?: React.ReactNode }) => <p role="status" className="p-6 text-center text-sm text-faint">{children ?? t('Loading…')}</p>;
+export const Loading = ({ children = 'Loading…' }: { children?: React.ReactNode }) => <p role="status" className="p-6 text-center text-sm text-faint">{children}</p>;
 export const Empty = ({ children }: { children: React.ReactNode }) => <p className="p-6 text-center text-sm text-faint">{children}</p>;
 export const ErrorNote = ({ children }: { children: React.ReactNode }) => (children ? <p role="alert" className="text-sm text-danger">{children}</p> : null);
-export const NoAccess = ({ what }: { what?: string }) => <p role="alert" className={`${card} p-6 text-center text-sm text-muted`}>{t('You do not have permission to use {what}. Ask an administrator for access.', { what: what ?? t('this page') })}</p>;
+export const NoAccess = ({ what = 'this page' }: { what?: string }) => <p role="alert" className={`${card} p-6 text-center text-sm text-muted`}>You do not have permission to use {what}. Ask an administrator for access.</p>;
 
 const BADGE = { neutral: 'bg-subtle text-muted', accent: 'bg-accent-soft text-accent-text', success: 'bg-success-soft text-success', warn: 'bg-warn-soft text-warn', danger: 'bg-danger-soft text-danger' };
 export const Badge = ({ tone = 'neutral', children }: { tone?: keyof typeof BADGE; children: React.ReactNode }) => <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[tone]}`}>{children}</span>;
@@ -185,7 +183,7 @@ export function Toasts() {
   const [notes, setNotes] = useState<Note[]>([]);
   useEffect(() => { show = (n) => { setNotes((all) => [...all, n]); setTimeout(() => setNotes((all) => all.filter((x) => x.id !== n.id)), 5000); }; return () => { show = undefined; }; }, []);
   return (
-    <div aria-live="polite" className="no-print fixed bottom-4 end-4 z-50 space-y-2">
+    <div aria-live="polite" className="no-print fixed bottom-4 right-4 z-50 space-y-2">
       {notes.map((n) => <p key={n.id} className={`rounded-lg px-4 py-2 text-sm shadow-lg ring-1 ring-line ${n.bad ? 'bg-danger-soft text-danger' : 'bg-surface text-fg'}`}>{n.text}</p>)}
     </div>
   );

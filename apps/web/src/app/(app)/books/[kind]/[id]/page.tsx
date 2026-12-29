@@ -39,9 +39,9 @@ export default function Doc() {
         <div><dt className="text-xs text-faint">Issued</dt><dd>{d.issueDate.slice(0, 10)}</dd></div><div><dt className="text-xs text-faint">Due</dt><dd>{d.dueDate.slice(0, 10)}</dd></div>
         <div><dt className="text-xs text-faint">Place of supply</dt><dd>{d.placeOfSupply}</dd></div>
         {foreign && <div><dt className="text-xs text-faint">Foreign amount</dt><dd>{d.currency} {(d.foreignTotal / 100).toFixed(2)} at ₹{Number(d.fxRate)}; {(d.foreignPaid / 100).toFixed(2)} settled</dd></div>}</dl>
-      <div className={`overflow-x-auto ${card}`}><table className="w-full min-w-[32rem] text-sm"><thead className="text-start text-faint"><tr><th className="p-2">Description</th><th>HSN</th><th>Qty</th><th>Rate</th><th>GST</th><th className="text-end">Taxable</th></tr></thead>
-        <tbody>{d.lines.map((l: any) => <tr key={l.id} className="border-t"><td className="p-2">{l.description}</td><td>{l.hsn ?? '—'}</td><td>{Number(l.quantity)}</td><td>{inr(l.ratePaise)}</td><td>{l.gstRate}%</td><td className="text-end">{inr(l.taxablePaise)}</td></tr>)}</tbody></table></div>
-      <div className={`ms-auto w-64 space-y-1 p-4 text-sm ${card}`}>
+      <div className={`overflow-x-auto ${card}`}><table className="w-full min-w-[32rem] text-sm"><thead className="text-left text-faint"><tr><th className="p-2">Description</th><th>HSN</th><th>Qty</th><th>Rate</th><th>GST</th><th className="text-right">Taxable</th></tr></thead>
+        <tbody>{d.lines.map((l: any) => <tr key={l.id} className="border-t"><td className="p-2">{l.description}</td><td>{l.hsn ?? '—'}</td><td>{Number(l.quantity)}</td><td>{inr(l.ratePaise)}</td><td>{l.gstRate}%</td><td className="text-right">{inr(l.taxablePaise)}</td></tr>)}</tbody></table></div>
+      <div className={`ml-auto w-64 space-y-1 p-4 text-sm ${card}`}>
         <div className="flex justify-between"><span>Subtotal</span><span>{inr(d.subtotalPaise)}</span></div>
         {d.igstPaise > 0 ? <div className="flex justify-between"><span>IGST</span><span>{inr(d.igstPaise)}</span></div> : <><div className="flex justify-between"><span>CGST</span><span>{inr(d.cgstPaise)}</span></div><div className="flex justify-between"><span>SGST</span><span>{inr(d.sgstPaise)}</span></div></>}
         <div className="flex justify-between border-t pt-1 font-semibold"><span>Total</span><span>{inr(d.totalPaise)}</span></div>

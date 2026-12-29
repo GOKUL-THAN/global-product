@@ -124,7 +124,7 @@ export function GlobalSearch() {
                 aria-label="Search records across your products…"
                 className="w-full min-w-0 bg-transparent text-sm focus:outline-none"
               />
-              <button onClick={() => setOpen(false)} className="ms-2 text-xs text-faint hover:text-muted">ESC</button>
+              <button onClick={() => setOpen(false)} className="ml-2 text-xs text-faint hover:text-muted">ESC</button>
             </div>
             <div className="max-h-80 overflow-y-auto divide-y divide-line">
               {q.trim().length < 2 ? (
@@ -144,7 +144,7 @@ export function GlobalSearch() {
                     onClick={() => go(hit)}
                     aria-current={i === active}
                     ref={i === active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                    className={`flex w-full items-center justify-between gap-2 px-4 py-2.5 text-start hover:bg-subtle ${i === active ? 'bg-subtle' : ''}`}
+                    className={`flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left hover:bg-subtle ${i === active ? 'bg-subtle' : ''}`}
                   >
                     <div className="min-w-0 break-words">
                       <p className="text-sm font-medium text-fg">{hit.title}</p>

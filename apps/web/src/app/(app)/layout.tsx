@@ -9,9 +9,6 @@ import { btn2, ErrorNote, Loading, Toasts } from '@/components/ui';
 import { NotificationBell } from '@/components/notification-bell';
 import { GlobalSearch, useOverlayFocus } from '@/components/global-search';
 import { applyBrand } from '@/lib/brand';
-import { LanguagePicker } from '@/components/i18n';
-import { getLocale, t, LOCALES, changeLocale, type Locale } from '@/lib/i18n';
-import { setTimeZone } from '@/lib/format';
 import { applyMenu, navGroups, type MenuConfig } from '@/lib/nav';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -53,15 +50,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [me]);
   useEffect(() => {
     let live = true;
-    api<Me>('/auth/me').then((m) => {
-      if (!live) return;
-      const org = m.organizations.find((o) => o.id === m.organizationId);
-      setTimeZone(m.user.timeZone ?? org?.timeZone);
-      // The account's language (or the organization's) beats this device's, once.
-      const wanted = (m.user.locale ?? org?.locale) as Locale | null | undefined;
-      if (wanted && wanted in LOCALES && wanted !== getLocale()) return changeLocale(wanted);
-      setMe(m);
-    }).catch((e) => {
+    api<Me>('/auth/me').then((m) => live && setMe(m)).catch((e) => {
       if (!live) return; // the page is being left (navigation aborts in-flight requests) — never touch the session
       // Only a definitive 401 (after a failed token refresh) ends the session; network/server errors must not log the user out.
       if (e instanceof ApiError && e.status === 401) { session.clear(); r.replace('/login'); } else setLoadErr(e instanceof Error ? e.message : 'Could not load your account');
@@ -87,14 +76,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <MeCtx.Provider value={me}>
       <Toasts />
-      <a href="#main" className="sr-only rounded-md bg-surface text-sm text-accent-text shadow-lg focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50 focus:px-3 focus:py-2">Skip to content</a>
+      <a href="#main" className="sr-only rounded-md bg-surface text-sm text-accent-text shadow-lg focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:px-3 focus:py-2">Skip to content</a>
       <div className="flex min-h-screen">
-        <aside className="no-print hidden md:block w-56 shrink-0 border-e border-line bg-surface p-3">
+        <aside className="no-print hidden md:block w-56 shrink-0 border-r border-line bg-surface p-3">
           {navContent(false)}
         </aside>
         {navOpen && (
           <div className="fixed inset-0 z-30 flex md:hidden bg-overlay" onClick={() => setNavOpen(false)}>
-            <div ref={drawer} role="dialog" aria-modal="true" aria-label="Navigation" className="w-64 max-w-[80vw] overflow-y-auto border-e border-line bg-surface p-3" onClick={(e) => e.stopPropagation()}>
+            <div ref={drawer} role="dialog" aria-modal="true" aria-label="Navigation" className="w-64 max-w-[80vw] overflow-y-auto border-r border-line bg-surface p-3" onClick={(e) => e.stopPropagation()}>
               {navContent(true)}
             </div>
           </div>
@@ -113,7 +102,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="flex min-w-0 flex-wrap items-center gap-3 text-sm">
               <button type="button" onClick={toggleDark} aria-label="Dark mode" aria-pressed={dark} className="rounded-md border border-line-strong px-2.5 py-1 text-xs">{dark ? '☀ Light' : '🌙 Dark'}</button>
               <NotificationBell key={me.organizationId} />
-              <LanguagePicker />
               <select aria-label="Organization" value={me.organizationId} onChange={(e) => switchOrg(e.target.value)} className="max-w-40 rounded-md border border-line-strong px-2 py-1 sm:max-w-56">
                 {me.organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
               <span className="text-muted">{me.user.fullName}</span>

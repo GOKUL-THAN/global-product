@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req, Res, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
@@ -54,7 +54,6 @@ export class AuthController {
 
   @Throttle(strict) @Post('resend-verification') @HttpCode(200) resend(@CurrentUser() u: AuthUser) { return this.auth.resendVerification(u.id); }
   @AllowWithoutMfa() @Get('me') me(@CurrentUser() u: AuthUser) { return this.auth.me(u.id, u.organizationId); }
-  @AllowWithoutMfa() @Put('me/preferences') preferences(@CurrentUser() u: AuthUser, @Body() d: dto.PreferencesDto) { return this.auth.setPreferences(u.id, d); }
   @AllowWithoutMfa() @Post('switch-org') @HttpCode(200)
   async switchOrg(@CurrentUser() u: AuthUser, @Body() d: dto.SwitchOrgDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     return this.withCookie(req, res, await this.auth.switchOrg(u.id, d.organizationId, this.ctx(req)));

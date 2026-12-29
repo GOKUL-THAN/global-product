@@ -1,5 +1,4 @@
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
-import { getLocale } from './i18n';
 export class ApiError extends Error { constructor(public status: number, message: string, public body?: any) { super(message); } }
 
 // Only the short-lived access token is visible to script. The refresh token is an httpOnly cookie set by the API.
@@ -13,7 +12,6 @@ export const session = store;
 async function raw(path: string, init: RequestInit & { auth?: boolean } = {}) {
   // For FormData the browser must set the multipart Content-Type (with its boundary) itself.
   const headers: Record<string, string> = { ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(init.headers as any) };
-  headers['Accept-Language'] ??= getLocale();
   if (init.auth !== false && store.access) headers.Authorization = `Bearer ${store.access}`;
   const res = await fetch(BASE + path, { ...init, headers, credentials: path.startsWith('/auth/') ? 'include' : 'same-origin' });
   const body = await res.json().catch(() => null);

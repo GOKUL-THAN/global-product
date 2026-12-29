@@ -33,9 +33,9 @@ export default function OrderDetail() {
           {['DRAFT', 'ORDERED', 'CONFIRMED'].includes(o.status) && !hasMoved && <button className={btnDanger} onClick={() => { if (confirm('Cancel this order?')) act('cancel'); }}>Cancel order</button>}
         </div>}</div>
       <ErrorNote>{err}</ErrorNote>
-      <div className={`${card} max-w-3xl overflow-x-auto`}><table className="w-full text-sm [&_td:not(:last-child)]:pe-3 [&_th:not(:last-child)]:pe-3"><thead className="text-start text-faint"><tr><th className="p-2">Product</th><th>Ordered</th><th>{purchase ? 'Received' : 'Shipped'}</th><th>Returned</th><th className="text-end">{purchase ? 'Unit cost' : 'Unit price'}</th><th className="pe-2 text-end">Line total</th></tr></thead>
-        <tbody>{o.lines.map((l: any) => <tr key={l.id} className="border-t"><td className="p-2">{prod(l.productId)?.sku ?? '…'} {prod(l.productId)?.name}</td><td>{l.qty}</td><td>{done(l)}</td><td>{ret(l)}</td><td className="text-end">{inr(price(l))}</td><td className="pe-2 text-end">{inr(price(l) * l.qty)}</td></tr>)}
-          <tr className="border-t font-semibold"><td className="p-2" colSpan={5}>Total</td><td className="pe-2 text-end">{inr(o.lines.reduce((s: number, l: any) => s + price(l) * l.qty, 0))}</td></tr></tbody></table></div>
+      <div className={`${card} max-w-3xl overflow-x-auto`}><table className="w-full text-sm [&_td:not(:last-child)]:pr-3 [&_th:not(:last-child)]:pr-3"><thead className="text-left text-faint"><tr><th className="p-2">Product</th><th>Ordered</th><th>{purchase ? 'Received' : 'Shipped'}</th><th>Returned</th><th className="text-right">{purchase ? 'Unit cost' : 'Unit price'}</th><th className="pr-2 text-right">Line total</th></tr></thead>
+        <tbody>{o.lines.map((l: any) => <tr key={l.id} className="border-t"><td className="p-2">{prod(l.productId)?.sku ?? '…'} {prod(l.productId)?.name}</td><td>{l.qty}</td><td>{done(l)}</td><td>{ret(l)}</td><td className="text-right">{inr(price(l))}</td><td className="pr-2 text-right">{inr(price(l) * l.qty)}</td></tr>)}
+          <tr className="border-t font-semibold"><td className="p-2" colSpan={5}>Total</td><td className="pr-2 text-right">{inr(o.lines.reduce((s: number, l: any) => s + price(l) * l.qty, 0))}</td></tr></tbody></table></div>
       {mode && <MoveModal order={o} purchase={purchase} mode={mode} prod={prod} onClose={() => setMode(null)} onDone={reload} api_={`/inventory/${k.api}/${id}/${mode === 'receive' ? (purchase ? 'receive' : 'fulfil') : 'return'}`} />}
     </div>
   );

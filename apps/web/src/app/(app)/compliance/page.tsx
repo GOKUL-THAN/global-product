@@ -70,7 +70,7 @@ function Policies({ manage, run }: { manage: boolean; run: Run }) {
       {history && <Modal title={`History: ${history.title}`} onClose={() => setHistory(null)}>
         <div className="max-h-96 space-y-3 overflow-y-auto text-sm">
           {history.data.versions.map((v: any) => <div key={v.version}><p className="font-medium">Version {v.version}, {date(v.publishedAt)}, by {v.publishedBy ?? '—'}</p>
-            <ul className="list-disc ps-5">{history.data.acknowledgements.filter((a: any) => a.version === v.version).map((a: any) => <li key={a.userId}>{a.name ?? 'Former member'}, {new Date(a.at).toLocaleString()}</li>)}</ul>
+            <ul className="list-disc pl-5">{history.data.acknowledgements.filter((a: any) => a.version === v.version).map((a: any) => <li key={a.userId}>{a.name ?? 'Former member'}, {new Date(a.at).toLocaleString()}</li>)}</ul>
             <details><summary className="cursor-pointer text-accent-text">Text of version {v.version}</summary><p className="whitespace-pre-wrap">{v.body}</p></details></div>)}
         </div></Modal>}
     </div>

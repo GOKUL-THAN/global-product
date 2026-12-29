@@ -307,7 +307,7 @@ export default function MailPage() {
             </button>
           ))}
           {!!status?.labels?.length && <p className="px-3 pt-3 text-xs uppercase text-faint">Labels</p>}
-          {status?.labels?.map((l) => <button key={l} aria-current={label === l ? 'true' : undefined} onClick={() => { setLabel(l); setPage(1); setSelected(null); }} className={`block w-full truncate rounded-md px-3 py-1.5 text-start text-sm ${label === l ? 'bg-accent-soft font-medium text-accent-text' : 'text-fg hover:bg-subtle'}`}>{l}</button>)}
+          {status?.labels?.map((l) => <button key={l} aria-current={label === l ? 'true' : undefined} onClick={() => { setLabel(l); setPage(1); setSelected(null); }} className={`block w-full truncate rounded-md px-3 py-1.5 text-left text-sm ${label === l ? 'bg-accent-soft font-medium text-accent-text' : 'text-fg hover:bg-subtle'}`}>{l}</button>)}
         </div>
 
         {/* Message list */}
@@ -340,7 +340,7 @@ export default function MailPage() {
                 </div>
                 <p className={`text-sm ${!it.isRead ? 'font-medium text-fg' : 'text-muted'}`}>
                   {/* The keyboard way in: its click bubbles to the row. */}
-                  <button type="button" className="block w-full truncate text-start">{it.subject || '(no subject)'}</button>
+                  <button type="button" className="block w-full truncate text-left">{it.subject || '(no subject)'}</button>
                 </p>
               </div>
             ))
@@ -409,7 +409,7 @@ export default function MailPage() {
 
               {/* html is built by the server from escaped text: only bold, italic, lists and links can appear. */}
               <div className="break-words rounded-md bg-subtle p-4 text-sm text-fg [&_a]:text-accent-text [&_a]:underline" dangerouslySetInnerHTML={{ __html: selected.html || '(empty body)' }} />
-              {selected.attachments.length > 0 && <ul className="space-y-1 text-sm">{selected.attachments.map((f) => <li key={f.id}><button className="break-all text-start text-accent-text" onClick={() => downloadFile(`/mail/messages/${selected.id}/attachments/${f.id}`, f.name).catch((e) => setErr(errMsg(e)))}>📎 {f.name}</button> <span className="text-xs text-faint">{Math.ceil(f.sizeBytes / 1024)} KB</span></li>)}</ul>}
+              {selected.attachments.length > 0 && <ul className="space-y-1 text-sm">{selected.attachments.map((f) => <li key={f.id}><button className="break-all text-left text-accent-text" onClick={() => downloadFile(`/mail/messages/${selected.id}/attachments/${f.id}`, f.name).catch((e) => setErr(errMsg(e)))}>📎 {f.name}</button> <span className="text-xs text-faint">{Math.ceil(f.sizeBytes / 1024)} KB</span></li>)}</ul>}
 
               {selected.deliveries && selected.deliveries.length > 0 && (
                 <div className="border-t border-line pt-3">

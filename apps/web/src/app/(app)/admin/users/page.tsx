@@ -58,9 +58,9 @@ function Manage({ user, roles, onClose, onDone }: { user: any; roles: any[]; onC
   return (
     <Modal title={`Access for ${user.fullName}`} onClose={onClose}>
       <fieldset className="mb-3"><legend className="mb-1 text-sm font-medium">Roles</legend>
-        {roles.map((r) => <label key={r.id} className="me-3 inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={roleIds.has(r.id)} onChange={() => flip(roleIds, r.id, setRoleIds)} />{r.name}</label>)}</fieldset>
+        {roles.map((r) => <label key={r.id} className="mr-3 inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={roleIds.has(r.id)} onChange={() => flip(roleIds, r.id, setRoleIds)} />{r.name}</label>)}</fieldset>
       <fieldset><legend className="mb-1 text-sm font-medium">Products</legend>
-        {(prods.data ?? []).filter((p: any) => p.status === 'ACTIVE').map((p: any) => <label key={p.key} className="me-3 inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={products.has(p.key)} onChange={() => flip(products, p.key, setProducts)} />{p.name}</label>)}</fieldset>
+        {(prods.data ?? []).filter((p: any) => p.status === 'ACTIVE').map((p: any) => <label key={p.key} className="mr-3 inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={products.has(p.key)} onChange={() => flip(products, p.key, setProducts)} />{p.name}</label>)}</fieldset>
       {err && <div className="mt-2"><ErrorNote>{err}</ErrorNote></div>}
       <div className="mt-4 flex justify-end gap-2"><button className={btn2} onClick={onClose}>Cancel</button><button className={btn} disabled={busy || !roleIds.size} onClick={save}>Save</button></div>
     </Modal>

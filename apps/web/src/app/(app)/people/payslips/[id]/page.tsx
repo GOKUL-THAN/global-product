@@ -8,7 +8,7 @@ export default function Payslip() {
   const { id } = useParams<{ id: string }>(); const { data: p, error } = useList<any>(() => api(`/people/payslips/${id}`), [id]);
   if (error) return <ErrorNote>{error}</ErrorNote>;
   if (!p) return <Loading />;
-  const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-4 border-b py-1"><dt className="text-faint">{k}</dt><dd className="min-w-0 break-words text-end">{v}</dd></div>;
+  const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-4 border-b py-1"><dt className="text-faint">{k}</dt><dd className="min-w-0 break-words text-right">{v}</dd></div>;
   return (
     <div className={`${card} max-w-xl space-y-4 p-6`}>
       <div><h1 className="text-xl font-semibold">{p.organization}</h1><p className="text-sm text-muted">Payslip for {p.month}{p.status !== 'FINALIZED' && ' (draft)'}</p></div>

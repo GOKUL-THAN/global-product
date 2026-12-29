@@ -32,7 +32,7 @@ export default function Surveys() {
         <ul className="max-h-[60vh] space-y-3 overflow-y-auto text-sm">{results.questions.map((q: any) => <li key={q.key}><b>{q.label}</b> <span className="text-faint">({q.answered} answered)</span>
           {q.average !== undefined && <p>Average {q.average ?? '—'}{q.score !== undefined && ` · NPS ${q.score ?? '—'}`}</p>}
           {q.counts && <ul>{Object.entries(q.counts).map(([k, n]) => <li key={k}>{k}: {String(n)}</li>)}</ul>}
-          {q.answers && <ul className="list-disc ps-5">{q.answers.map((a: string, i: number) => <li key={i}>{a}</li>)}</ul>}</li>)}</ul>
+          {q.answers && <ul className="list-disc pl-5">{q.answers.map((a: string, i: number) => <li key={i}>{a}</li>)}</ul>}</li>)}</ul>
       </Modal>}
     </div>
   );
