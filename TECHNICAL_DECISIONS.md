@@ -68,3 +68,4 @@
 53. **Mail is internal-first**: delivery between members is a database write; outside delivery uses SMTP and is never reported as sent unless the server accepted it.
 54. Replaces #8 for browsers: the refresh token is only in an httpOnly cookie; responses to the web Origin omit it. Other clients still receive it in the body.
 55. Unsubscribe links are HMAC-signed per contact and opt out only on POST, so link scanners change nothing.
+56. **Storage has two drivers behind `StorageService`** (local disk, S3-compatible). The S3 client is our own small SigV4 module (PUT, GET, DELETE, list), pinned to AWS's published signing examples, to avoid the SDK's dependency tree. Move to the SDK if instance roles, multipart or presigned URLs are needed.

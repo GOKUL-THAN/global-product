@@ -1,8 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException, PayloadTooLargeException, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, PayloadTooLargeException, StreamableFile } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
-import { promises as fs } from 'fs';
-import * as path from 'path';
 import { scan } from './scan';
+import { createStorageDriver, type StorageDriver } from './storage-drivers';
 
 export interface UploadedBlob { originalname: string; buffer: Buffer; size: number; mimetype: string }
 export interface StoredFile { storageKey: string; sizeBytes: number; checksum: string; mimeType: string; name: string }
@@ -22,13 +21,14 @@ export function sniff(b: Buffer): string {
 export const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 /**
- * Object storage on the local disk. Keys are `<organizationId>/<uuid>`, generated here only; objects are written
- * once and never modified. An S3/MinIO driver would implement the same put/get (not built).
+ * Object storage for uploaded files: the local disk (default) or an S3-compatible bucket (STORAGE_DRIVER=s3).
+ * Keys are `<organizationId>/<uuid>`, generated here only; objects are written once and never modified.
+ * Type, scan, quota and tenant checks live here, so they are the same whichever driver holds the bytes.
  */
 @Injectable()
 export class StorageService {
-  // On Vercel only /tmp is writable, and it is wiped between instances: uploads there are for demos only.
-  private root = path.resolve(process.env.STORAGE_DIR ?? (process.env.VERCEL ? '/tmp/gm-files' : path.join(__dirname, '../../../../.data/files')));
+  private readonly log = new Logger('Storage');
+  readonly driver: StorageDriver = createStorageDriver();
 
   async put(organizationId: string, file: UploadedBlob | undefined, opts: { allow?: string[] } = {}): Promise<StoredFile> {
     if (!file?.buffer?.length) throw new BadRequestException('A non-empty file is required');
@@ -43,9 +43,7 @@ export class StorageService {
     await scan(file.buffer);
     await this.checkQuota(organizationId, file.buffer.length);
     const storageKey = `${organizationId}/${randomUUID()}`;
-    const target = this.resolve(organizationId, storageKey);
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(target, file.buffer, { flag: 'wx' });
+    await this.driver.put(this.checked(organizationId, storageKey), file.buffer);
     return { storageKey, sizeBytes: file.buffer.length, checksum: sha256(file.buffer), mimeType, name };
   }
 
@@ -53,25 +51,29 @@ export class StorageService {
   private async checkQuota(organizationId: string, adding: number) {
     const limit = Number(process.env.ORG_STORAGE_QUOTA_MB ?? 0) * 1024 * 1024;
     if (!limit) return;
-    const dir = path.join(this.root, organizationId);
-    const names = await fs.readdir(dir).catch(() => [] as string[]);
-    const sizes = await Promise.all(names.map((n) => fs.stat(path.join(dir, n)).then((s) => s.size, () => 0)));
-    if (sizes.reduce((a, b) => a + b, adding) > limit) throw new PayloadTooLargeException('Your organization has used all of its file storage');
+    if ((await this.driver.usedBytes(organizationId)) + adding > limit) throw new PayloadTooLargeException('Your organization has used all of its file storage');
   }
 
+  /** 404 when nothing is stored; a storage outage is a 503 from the driver, never empty content. */
   async get(organizationId: string, storageKey: string): Promise<Buffer> {
-    try { return await fs.readFile(this.resolve(organizationId, storageKey)); }
-    catch { throw new NotFoundException('No stored content for this file'); }
+    const content = await this.driver.get(this.checked(organizationId, storageKey));
+    if (!content) throw new NotFoundException('No stored content for this file');
+    return content;
   }
 
-  /** Deletes the bytes behind a record that is being removed. A missing file is not an error. */
+  /**
+   * Deletes the bytes behind a record that is being removed. A missing file is not an error, and a storage
+   * failure is only logged: the record is already gone, so the caller must not be told the delete failed.
+   */
   async remove(organizationId: string, storageKey: string) {
-    await fs.rm(this.resolve(organizationId, storageKey), { force: true });
+    const key = this.checked(organizationId, storageKey);
+    try { await this.driver.delete(key); }
+    catch (e) { this.log.error(`could not delete ${key}: ${(e as Error).message}`); }
   }
 
-  private resolve(organizationId: string, key: string) {
+  private checked(organizationId: string, key: string) {
     if (!KEY.test(key) || !key.startsWith(`${organizationId}/`)) throw new NotFoundException('No stored content for this file');
-    return path.join(this.root, key);
+    return key;
   }
 }
 
