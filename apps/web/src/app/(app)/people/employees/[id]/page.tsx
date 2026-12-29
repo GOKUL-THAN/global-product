@@ -14,7 +14,7 @@ export default function EmployeePage() {
   const bal = useList(() => api(`/people/leave/balances?employeeId=${id}`), [id]); const deps = useList(() => api('/people/departments'), []);
   if (error) return <ErrorNote>{error}</ErrorNote>;
   if (!e) return <Loading />;
-  const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-4 border-b py-1"><dt className="text-faint">{k}</dt><dd className="min-w-0 break-words text-right">{v ?? '—'}</dd></div>;
+  const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-4 border-b py-1"><dt className="text-faint">{k}</dt><dd className="min-w-0 break-words text-end">{v ?? '—'}</dd></div>;
   return (
     <div className="space-y-4"><Link href="/people/employees" className="text-sm text-accent-text">← Employees</Link>
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">{e.fullName} <span className="text-base font-normal text-faint">{e.code} · {e.status}</span></h1>

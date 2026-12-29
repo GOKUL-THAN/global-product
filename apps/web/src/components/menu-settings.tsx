@@ -32,7 +32,7 @@ export function MenuSettings({ appName, menu }: { appName: string | null; menu: 
             <div className="flex flex-wrap items-center gap-2"><span>Section name</span>{label(`group:${g.key}`, g.title)}
               <button type="button" className={btn2} disabled={i === 0} aria-label={`Move ${g.title} up`} onClick={() => move(i, -1)}>↑</button>
               <button type="button" className={btn2} disabled={i === groups.length - 1} aria-label={`Move ${g.title} down`} onClick={() => move(i, 1)}>↓</button></div>
-            {g.items.map((it) => <div key={it.href} className="flex flex-wrap items-center gap-2 pl-3">
+            {g.items.map((it) => <div key={it.href} className="flex flex-wrap items-center gap-2 ps-3">
               <label className="flex w-52 items-center gap-2"><input type="checkbox" disabled={FIXED.includes(it.href)} checked={!hidden.includes(it.href)} onChange={(e) => setHidden(e.target.checked ? hidden.filter((h) => h !== it.href) : [...hidden, it.href])} />{it.label}</label>
               {label(it.href, it.label)}</div>)}
           </div></details></li>)}</ul>

@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { decrypt, encrypt } from './crypto.util';
+import { isLocale, translate } from '../i18n/translate';
 import { createTransport, type Transporter } from 'nodemailer';
 
 export interface MailMessage {
@@ -64,11 +65,23 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** Our own plain-text messages in the recipient's language (else the organization's). Text a person wrote is never changed. */
+  private async localized(m: MailMessage): Promise<MailMessage> {
+    if (m.html || m.sender) return m;
+    try {
+      const user = await this.prisma.user.findUnique({ where: { email: m.to.toLowerCase() }, select: { locale: true } });
+      const org = !user?.locale && m.organizationId ? await this.prisma.organization.findUnique({ where: { id: m.organizationId }, select: { locale: true } }) : null;
+      const locale = user?.locale ?? org?.locale;
+      return isLocale(locale) && locale !== 'en' ? { ...m, subject: translate(m.subject, locale), text: translate(m.text, locale) } : m;
+    } catch { return m; }
+  }
+
   /**
    * For system messages: a mail server fault is never passed to the caller. A failed message is queued and retried
    * unless `retry` is false (for senders that track failures themselves). Returns whether it went out now.
    */
-  async send(m: MailMessage, opts: { retry?: boolean } = {}): Promise<boolean> {
+  async send(message: MailMessage, opts: { retry?: boolean } = {}): Promise<boolean> {
+    const m = await this.localized(message);
     this.sent.push(m);
     if (this.sent.length > 200) this.sent.shift();
     if (!this.delivers) {

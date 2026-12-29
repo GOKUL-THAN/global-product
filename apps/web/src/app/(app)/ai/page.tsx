@@ -27,18 +27,18 @@ export default function Assistant() {
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">GMT AI</h1><button className={btn2} disabled={busy} onClick={() => { setConv(null); setErr(''); }}>New conversation</button></div>
       <p className="text-sm text-muted">Answers come from Claude. Your questions and the records needed to answer them are sent to Anthropic. It can only reach what you can, and it asks before changing anything. Check important figures.</p>
       <ErrorNote>{status.error}</ErrorNote>
-      {admin && status.data && <p className="text-xs text-faint"><label className="mr-3 inline-flex items-center gap-1"><input type="checkbox" checked={status.data.enabled} onChange={async (e) => { try { await api('/ai/settings', { method: 'PUT', body: JSON.stringify({ enabled: e.target.checked }) }); status.reload(); } catch (x) { setErr(errMsg(x)); } }} />Assistant on for this organization</label>
+      {admin && status.data && <p className="text-xs text-faint"><label className="me-3 inline-flex items-center gap-1"><input type="checkbox" checked={status.data.enabled} onChange={async (e) => { try { await api('/ai/settings', { method: 'PUT', body: JSON.stringify({ enabled: e.target.checked }) }); status.reload(); } catch (x) { setErr(errMsg(x)); } }} />Assistant on for this organization</label>
         {usage.data && `This month: ${usage.data.inputTokens.toLocaleString()} input and ${usage.data.outputTokens.toLocaleString()} output tokens.`}</p>}
       {status.data && !status.data.enabled && <p role="status" className="rounded bg-warn-soft p-3 text-sm text-warn">An administrator has turned the assistant off.</p>}
       {status.data && !status.data.configured && <p role="status" className="rounded bg-warn-soft p-3 text-sm text-warn">The assistant is not set up yet. An administrator of the server needs to add a Claude API credential.</p>}
       <div className="grid gap-4 md:grid-cols-[14rem_1fr]">
         <ul className="min-w-0 space-y-1 text-sm">{list.data?.map((c) => <li key={c.id} className="flex items-center gap-1">
-          <button className={`min-w-0 flex-1 truncate rounded px-2 py-1 text-left hover:bg-subtle ${conv?.id === c.id ? 'bg-subtle font-medium' : ''}`} disabled={busy} onClick={() => run(() => api(`/ai/conversations/${c.id}`))}>{c.title}</button>
+          <button className={`min-w-0 flex-1 truncate rounded px-2 py-1 text-start hover:bg-subtle ${conv?.id === c.id ? 'bg-subtle font-medium' : ''}`} disabled={busy} onClick={() => run(() => api(`/ai/conversations/${c.id}`))}>{c.title}</button>
           <button aria-label={`Delete ${c.title}`} className="text-faint hover:text-danger" disabled={busy} onClick={async () => { if (!confirm('Delete this conversation?')) return; try { await api(`/ai/conversations/${c.id}`, { method: 'DELETE' }); if (conv?.id === c.id) setConv(null); setErr(''); list.reload(); } catch (e) { setErr(errMsg(e)); } }}>✕</button></li>)}</ul>
         <div className="min-w-0 space-y-3">
           <div aria-live="polite" className="space-y-2">{conv?.entries.map((m: any, i: number) => m.role === 'tool'
             ? <p key={i} className="text-xs text-faint">Used: {m.text}</p>
-            : <p key={i} className={`whitespace-pre-wrap break-words rounded-lg p-3 text-sm ${m.role === 'user' ? 'ml-8 bg-accent-soft' : 'mr-8 bg-surface ring-1 ring-line'}`}>{m.text}</p>)}
+            : <p key={i} className={`whitespace-pre-wrap break-words rounded-lg p-3 text-sm ${m.role === 'user' ? 'ms-8 bg-accent-soft' : 'me-8 bg-surface ring-1 ring-line'}`}>{m.text}</p>)}
             {busy && <p className="text-sm text-faint">Working…</p>}</div>
           {conv?.pending.length > 0 && <section aria-label="Confirm action" className="space-y-2 rounded-lg bg-warn-soft p-3 ring-1 ring-warn">
             <h2 className="text-sm font-medium">Do you want to do this?</h2>

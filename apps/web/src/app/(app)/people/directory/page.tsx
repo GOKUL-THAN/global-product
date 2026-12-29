@@ -16,7 +16,7 @@ interface DirEmp {
 function OrgNode({ node, byManager, depth = 0 }: { node: DirEmp; byManager: Map<string, DirEmp[]>; depth?: number }) {
   const reports = byManager.get(node.fullName) ?? [];
   return (
-    <div className={depth > 0 ? 'ml-6 border-l border-line pl-4 mt-2' : 'mt-2'}>
+    <div className={depth > 0 ? 'ms-6 border-s border-line ps-4 mt-2' : 'mt-2'}>
       <div className={`${card} p-3 inline-block min-w-[220px]`}>
         <p className="font-medium text-sm text-fg">{node.fullName}</p>
         <p className="text-xs text-faint">{[node.designation, node.department].filter(Boolean).join(' · ') || 'Employee'}</p>

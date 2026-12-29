@@ -1,3 +1,5 @@
+import { LOCALES } from '../i18n/translate';
+import { IsZone } from '../i18n/validators';
 import { IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ArrayMaxSize, IsBoolean } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -7,6 +9,9 @@ export class UpdateOrgDto {
   @IsOptional() @IsString() @Length(3, 3) currency?: string;
   @IsOptional() @IsString() @Length(2, 2) stateCode?: string;
   @IsOptional() @IsBoolean() requireMfa?: boolean;
+  /** Default language and time zone for people who have not chosen their own. Null clears them. */
+  @IsOptional() @IsIn(LOCALES) locale?: string | null;
+  @IsOptional() @IsZone() timeZone?: string | null;
 }
 export class CreateRoleDto {
   @IsString() @Length(2, 60) name: string;

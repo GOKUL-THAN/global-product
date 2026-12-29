@@ -5,7 +5,7 @@
     "emitDecoratorMetadata": true, "experimentalDecorators": true,
     "allowSyntheticDefaultImports": true, "esModuleInterop": true,
     "sourceMap": true, "outDir": "./dist", "baseUrl": "./",
-    "incremental": true, "skipLibCheck": true,
+    "incremental": true, "skipLibCheck": true, "resolveJsonModule": true,
     "strict": true, "strictPropertyInitialization": false,
     "types": ["node", "jest"]
   },

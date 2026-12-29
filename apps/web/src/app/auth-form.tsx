@@ -39,7 +39,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         <label className="block text-sm">Email<input name="email" type="email" required className={input} /></label>
         <label className="block text-sm">Password<input name="password" type="password" required minLength={mode === 'register' ? 10 : 1} className={input} />
           {mode === 'register' && <span className="text-xs text-faint">10+ characters with upper, lower case and a digit</span>}</label>
-        {mode === 'login' && <p className="text-right text-sm"><Link className="text-accent-text" href="/forgot-password">Forgot password?</Link></p>}
+        {mode === 'login' && <p className="text-end text-sm"><Link className="text-accent-text" href="/forgot-password">Forgot password?</Link></p>}
         {mfa && <label className="block text-sm">Authenticator code<input name="mfaCode" inputMode="numeric" maxLength={6} className={input} /></label>}
         <ErrorNote>{err}</ErrorNote>
         <button disabled={busy} className={`${btn} w-full py-2`}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>

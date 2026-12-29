@@ -1,4 +1,6 @@
-import { IsEmail, IsOptional, IsString, Length, Matches, MaxLength, IsUUID, IsArray } from 'class-validator';
+import { LOCALES } from '../i18n/translate';
+import { IsZone } from '../i18n/validators';
+import { IsEmail, IsOptional, IsString, Length, Matches, MaxLength, IsUUID, IsArray, IsIn } from 'class-validator';
 
 const PW = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{10,128}$/;
 const PW_MSG = 'Password must be 10-128 chars with upper, lower case and a digit';
@@ -37,4 +39,10 @@ export class InviteDto {
   @IsEmail() email: string;
   @IsUUID() roleId: string;
   @IsArray() @IsString({ each: true }) products: string[];
+}
+
+/** Only the caller's own. Null goes back to the organization's default. */
+export class PreferencesDto {
+  @IsOptional() @IsIn(LOCALES) locale?: string | null;
+  @IsOptional() @IsZone() timeZone?: string | null;
 }

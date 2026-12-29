@@ -57,7 +57,7 @@ export default function Detail() {
       {(entity === 'contact' || entity === 'account') && me.permissions.includes('desk.read') && me.products.some((p) => p.key === 'desk') && <SupportHistory query={`${entity}Id=${id}`} />}
       <section><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Activity timeline</h2>{canWrite && <button className={btn2} onClick={() => setAdding(true)}>Add activity</button>}</div>
         <ul className={card}>{data.activities.length === 0 && <li><Empty>No activity yet</Empty></li>}
-          {data.activities.map((a: any) => <li key={a.id} className="flex items-start justify-between gap-2 border-b p-3 text-sm last:border-0"><div className="min-w-0 break-words"><span className="mr-2"><Badge>{a.type}</Badge></span>{a.subject}{a.notes && <p className="text-faint">{a.notes}</p>}
+          {data.activities.map((a: any) => <li key={a.id} className="flex items-start justify-between gap-2 border-b p-3 text-sm last:border-0"><div className="min-w-0 break-words"><span className="me-2"><Badge>{a.type}</Badge></span>{a.subject}{a.notes && <p className="text-faint">{a.notes}</p>}
             <p className="text-xs text-faint">{a.dueAt ? `Due ${new Date(a.dueAt).toLocaleString()} · ` : ''}{a.completedAt ? 'Done' : 'Open'}</p></div>
             {canWrite && !a.completedAt && <button className="text-accent-text" onClick={() => act(() => post(`/crm/activities/${a.id}/complete`))}>Mark done</button>}</li>)}</ul></section>
       {editing && <FormModal title={`Edit ${entity}`} initial={initial} fields={[...spec.form, ...cf.fields]} onClose={() => setEditing(false)}

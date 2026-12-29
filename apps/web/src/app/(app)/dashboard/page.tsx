@@ -125,10 +125,10 @@ function Inner() {
           {filtered.map((p) => PRODUCT_HOME[p.key] ? (
             <div key={p.key} className="flex items-center justify-between rounded-lg bg-surface p-4 ring-1 ring-line hover:ring-accent">
               <Link href={PRODUCT_HOME[p.key]} onClick={() => recordRecent(p.key)} className="flex-1 font-medium">{p.name}</Link>
-              <button type="button" aria-label={`Pin ${p.name}`} onClick={() => toggleFav(p.key)} className={`ml-2 text-sm ${favs.includes(p.key) ? 'text-warn' : 'text-faint hover:text-warn'}`}>★</button>
+              <button type="button" aria-label={`Pin ${p.name}`} onClick={() => toggleFav(p.key)} className={`ms-2 text-sm ${favs.includes(p.key) ? 'text-warn' : 'text-faint hover:text-warn'}`}>★</button>
             </div>
           ) : (
-            <div key={p.key} className="rounded-lg bg-subtle p-4 text-faint ring-1 ring-line">{p.name}<span className="ml-2 text-xs">not built yet</span></div>
+            <div key={p.key} className="rounded-lg bg-subtle p-4 text-faint ring-1 ring-line">{p.name}<span className="ms-2 text-xs">not built yet</span></div>
           ))}
         </div>
       </section>

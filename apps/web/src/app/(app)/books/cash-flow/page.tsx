@@ -7,7 +7,7 @@ export default function CashFlow() {
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const qs = new URLSearchParams({ ...(from && { from }), ...(to && { to }) }).toString();
   const { data: d, error } = useList<any>(() => api(`/books/reports/cash-flow?${qs}`), [from, to]);
-  const Row = ({ a, b, bold }: { a: string; b: number; bold?: boolean }) => <tr className={bold ? 'border-t font-semibold' : ''}><td className="py-1">{a}</td><td className="text-right">{inr(b)}</td></tr>;
+  const Row = ({ a, b, bold }: { a: string; b: number; bold?: boolean }) => <tr className={bold ? 'border-t font-semibold' : ''}><td className="py-1">{a}</td><td className="text-end">{inr(b)}</td></tr>;
   return (
     <div className="space-y-4"><h1 className="text-2xl font-semibold">Cash flow</h1>
       <div className="flex flex-wrap gap-2"><input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls + ' max-w-[10rem]'} /><input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls + ' max-w-[10rem]'} /></div>

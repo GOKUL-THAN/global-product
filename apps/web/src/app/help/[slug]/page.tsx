@@ -59,7 +59,7 @@ export default function PublicHelpPage() {
       {selected ? (
         <article className={`${card} space-y-3 break-words p-6`}>
           <button onClick={() => setSelected(null)} className="text-sm text-accent-text">← All articles</button>
-          {selected.category && <span className="ml-3"><Badge>{selected.category}</Badge></span>}
+          {selected.category && <span className="ms-3"><Badge>{selected.category}</Badge></span>}
           <h2 className="text-xl font-semibold">{selected.title}</h2>
           <div className="whitespace-pre-wrap text-sm text-fg leading-relaxed">{selected.body}</div>
         </article>
@@ -71,7 +71,7 @@ export default function PublicHelpPage() {
             <button
               key={a.id}
               onClick={() => setSelected(a)}
-              className="rounded-xl bg-surface p-4 text-left ring-1 ring-line hover:ring-accent transition"
+              className="rounded-xl bg-surface p-4 text-start ring-1 ring-line hover:ring-accent transition"
             >
               {a.category && <span className="text-xs font-medium text-accent-text">{a.category}</span>}
               <h2 className="font-semibold text-fg mt-0.5">{a.title}</h2>

@@ -10,6 +10,8 @@ datasource db {
 // ───────── Core platform (schema namespace: core tables) ─────────
 
 model Organization {
+  locale   String?
+  timeZone String?
   id        String    @id @default(uuid()) @db.Uuid
   name      String
   slug      String    @unique
@@ -56,6 +58,8 @@ model User {
   isSuperAdmin    Boolean   @default(false)
   mfaEnabled      Boolean   @default(false)
   mfaSecret       String?
+  locale          String?
+  timeZone        String?
   failedLogins    Int       @default(0)
   lockedUntil     DateTime?
   lastLoginAt     DateTime?

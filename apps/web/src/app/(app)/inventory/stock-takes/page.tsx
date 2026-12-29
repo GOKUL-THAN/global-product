@@ -36,10 +36,10 @@ function Count({ id, canWrite, isAdmin, onChange }: { id: string; canWrite: bool
   const run = async (fn: () => Promise<string>) => { setMsg(''); try { setMsg(await fn()); reload(); onChange(); } catch (e) { setMsg(errMsg(e)); } };
   return (
     <section className={`${card} space-y-2 p-4`}>
-      <div className="overflow-x-auto"><table className="w-full text-sm [&_td:not(:last-child)]:pr-3 [&_th:not(:last-child)]:pr-3"><thead><tr className="text-left text-faint"><th>SKU</th><th>Product</th><th className="text-right">Expected</th><th className="text-right">Counted</th><th className="text-right">Difference</th></tr></thead>
-        <tbody>{t.lines.map((l: any) => <tr key={l.productId} className="border-t"><td className="py-1">{l.sku}</td><td>{l.name}</td><td className="text-right">{l.expectedQty}</td>
-          <td className="text-right">{open && canWrite ? <input aria-label={`Counted ${l.sku}`} type="number" min={0} className={inputCls + ' w-24 text-right'} value={vals[l.productId] ?? l.countedQty ?? ''} onChange={(e) => setVals({ ...vals, [l.productId]: e.target.value })} /> : l.countedQty ?? '—'}</td>
-          <td className="text-right">{l.difference ?? '—'}</td></tr>)}</tbody></table></div>
+      <div className="overflow-x-auto"><table className="w-full text-sm [&_td:not(:last-child)]:pe-3 [&_th:not(:last-child)]:pe-3"><thead><tr className="text-start text-faint"><th>SKU</th><th>Product</th><th className="text-end">Expected</th><th className="text-end">Counted</th><th className="text-end">Difference</th></tr></thead>
+        <tbody>{t.lines.map((l: any) => <tr key={l.productId} className="border-t"><td className="py-1">{l.sku}</td><td>{l.name}</td><td className="text-end">{l.expectedQty}</td>
+          <td className="text-end">{open && canWrite ? <input aria-label={`Counted ${l.sku}`} type="number" min={0} className={inputCls + ' w-24 text-end'} value={vals[l.productId] ?? l.countedQty ?? ''} onChange={(e) => setVals({ ...vals, [l.productId]: e.target.value })} /> : l.countedQty ?? '—'}</td>
+          <td className="text-end">{l.difference ?? '—'}</td></tr>)}</tbody></table></div>
       {open && canWrite && <div className="flex flex-wrap gap-2"><button className={btn2} onClick={() => run(async () => { await save(); return 'Counts saved.'; })}>Save counts</button>
         {isAdmin && <button className={btn} onClick={() => confirm('Post the differences to stock?') && run(async () => { await save(); const r = await post(`/inventory/stock-takes/${id}/post`); return `Posted ${r.adjusted} adjustment(s).`; })}>Post differences</button>}
         <button className={btn2} onClick={() => run(async () => { await post(`/inventory/stock-takes/${id}/cancel`); return 'Cancelled.'; })}>Cancel count</button></div>}

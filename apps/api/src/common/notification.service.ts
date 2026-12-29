@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Subject } from 'rxjs';
 import { PrismaService } from '../prisma/prisma.service';
+import { isLocale, translate } from '../i18n/translate';
 
 export interface Notice { title: string; body?: string; /** In-app path, e.g. /desk/tickets/<id>. */ link?: string }
 
@@ -19,12 +20,16 @@ export class NotificationService {
     const ids = [...new Set(userIds.filter((id): id is string => !!id && id !== actorId))];
     if (!ids.length) return;
     try {
-      const members = await this.prisma.organizationUser.findMany({ where: { organizationId, userId: { in: ids }, status: 'ACTIVE' }, select: { userId: true, mutedModules: true } });
+      const members = await this.prisma.organizationUser.findMany({ where: { organizationId, userId: { in: ids }, status: 'ACTIVE' }, select: { userId: true, mutedModules: true, user: { select: { locale: true } }, organization: { select: { locale: true } } } });
       // The link's first segment names the module. A notice without a link cannot be muted.
       const module = notice.link?.split('/')[1];
       for (let i = members.length - 1; i >= 0; i--) if (module && members[i].mutedModules.includes(module)) members.splice(i, 1);
       await this.prisma.notification.createMany({
-        data: members.map((m) => ({ organizationId, userId: m.userId, title: notice.title.slice(0, 200), body: (notice.body ?? '').slice(0, 500), link: notice.link })),
+        // Written in the reader's language at the time it is sent.
+        data: members.map((m) => {
+          const chosen = m.user.locale ?? m.organization.locale, locale = isLocale(chosen) ? chosen : 'en';
+          return { organizationId, userId: m.userId, title: translate(notice.title, locale).slice(0, 200), body: translate(notice.body ?? '', locale).slice(0, 500), link: notice.link };
+        }),
       });
       for (const m of members) this.added.next({ organizationId, userId: m.userId });
     } catch (e) {

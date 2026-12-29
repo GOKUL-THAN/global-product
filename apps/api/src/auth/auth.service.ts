@@ -261,12 +261,17 @@ export class AuthService {
   }
 
   // ───────── current user ─────────
+  async setPreferences(userId: string, d: dto.PreferencesDto) {
+    const u = await this.prisma.user.update({ where: { id: userId }, data: { locale: d.locale, timeZone: d.timeZone }, select: { locale: true, timeZone: true } });
+    return u;
+  }
+
   async me(userId: string, organizationId: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    const memberships = await this.prisma.organizationUser.findMany({ where: { userId, status: 'ACTIVE' }, include: { organization: { select: { id: true, name: true, slug: true, gstin: true, stateCode: true, requireMfa: true } } } });
+    const memberships = await this.prisma.organizationUser.findMany({ where: { userId, status: 'ACTIVE' }, include: { organization: { select: { id: true, name: true, slug: true, gstin: true, stateCode: true, requireMfa: true, locale: true, timeZone: true } } } });
     const roles = await this.prisma.userRole.findMany({ where: { userId, organizationId }, include: { role: { select: { key: true, name: true } } } });
     return {
-      user: { id: user.id, email: user.email, fullName: user.fullName, emailVerified: !!user.emailVerifiedAt, mfaEnabled: user.mfaEnabled },
+      user: { id: user.id, email: user.email, fullName: user.fullName, emailVerified: !!user.emailVerifiedAt, mfaEnabled: user.mfaEnabled, locale: user.locale, timeZone: user.timeZone },
       organizationId,
       mfaRequired: !user.mfaEnabled && !!memberships.find((m) => m.organizationId === organizationId)?.organization.requireMfa,
       organizations: memberships.map((m) => m.organization),

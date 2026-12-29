@@ -24,7 +24,7 @@ export function useCustomColumns<T extends { id: string }>(entity: CustomRecordK
 export function ExportButton({ entity }: { entity: 'invoice' | 'ticket' | 'employee' }) {
   const allowed = useMe().permissions.includes(READ[entity]); const [err, setErr] = useState('');
   if (!allowed) return null;
-  return <span><button type="button" className={btn2} onClick={() => { setErr(''); downloadCsv(`/custom-fields/${entity}/export`, `${entity}s.csv`).catch((e) => setErr(errMsg(e))); }}>Export CSV</button>{err && <span role="alert" className="ml-2 text-sm text-danger">{err}</span>}</span>;
+  return <span><button type="button" className={btn2} onClick={() => { setErr(''); downloadCsv(`/custom-fields/${entity}/export`, `${entity}s.csv`).catch((e) => setErr(errMsg(e))); }}>Export CSV</button>{err && <span role="alert" className="ms-2 text-sm text-danger">{err}</span>}</span>;
 }
 
 /** The organization's own fields on one record. Administrators add and remove fields here too. */
@@ -45,7 +45,7 @@ export function CustomFields({ entity, recordId }: { entity: CustomRecordKind; r
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Custom fields</h2>
         <span className="flex flex-wrap gap-2">{canWrite && !!data.fields.length && <button className={btn2} onClick={() => setModal('values')}>Edit fields</button>}{canAdmin && <button className={btn2} onClick={() => setModal('field')}>Add field</button>}</span></div>
       {!data.fields.length && <p className="text-faint">No custom fields yet. Fields you add appear on every {entity}.</p>}
-      <dl className="grid gap-2 break-words sm:grid-cols-2">{data.fields.map((f) => <div key={f.id}><dt className="text-xs text-faint">{f.label}{canAdmin && <button className="ml-2 text-danger" aria-label={`Delete field ${f.label}`} onClick={() => remove(f)}>✕</button>}</dt><dd>{shown(data.values[f.key])}</dd></div>)}</dl>
+      <dl className="grid gap-2 break-words sm:grid-cols-2">{data.fields.map((f) => <div key={f.id}><dt className="text-xs text-faint">{f.label}{canAdmin && <button className="ms-2 text-danger" aria-label={`Delete field ${f.label}`} onClick={() => remove(f)}>✕</button>}</dt><dd>{shown(data.values[f.key])}</dd></div>)}</dl>
       <ErrorNote>{err}</ErrorNote>
       {modal === 'values' && <FormModal title="Edit custom fields" onClose={() => setModal(null)} initial={customInitial(defaults)} fields={toFields(data.fields)}
         onSubmit={async (v) => { await api(`/custom-fields/${entity}/records/${recordId}`, { method: 'PUT', body: JSON.stringify({ values: (splitCustom(v, data.fields) as any).custom ?? {} }) }); reload(); }} />}

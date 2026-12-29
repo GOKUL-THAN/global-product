@@ -15,8 +15,8 @@ export default function DeskSettings() {
   return (
     <div className="space-y-8"><h1 className="text-2xl font-semibold">Desk settings</h1>
       <section><h2 className="mb-2 font-medium">SLA targets (minutes, calendar time)</h2>
-        <div className="overflow-x-auto"><table className="text-sm"><thead><tr className="text-left text-faint"><th className="pr-4">Priority</th><th className="pr-4">First response</th><th>Resolution</th></tr></thead><tbody>{(sla.data ?? []).map((p: any) => <tr key={p.priority}><td className="pr-4 py-1">{p.priority}</td>
-          <td className="pr-4"><input aria-label={`${p.priority} first response minutes`} disabled={!isAdmin} type="number" value={cur(p).f} onChange={(e) => setVals({ ...vals, [p.priority]: { ...cur(p), f: e.target.value } })} className={inputCls + ' w-28'} /></td>
+        <div className="overflow-x-auto"><table className="text-sm"><thead><tr className="text-start text-faint"><th className="pe-4">Priority</th><th className="pe-4">First response</th><th>Resolution</th></tr></thead><tbody>{(sla.data ?? []).map((p: any) => <tr key={p.priority}><td className="pe-4 py-1">{p.priority}</td>
+          <td className="pe-4"><input aria-label={`${p.priority} first response minutes`} disabled={!isAdmin} type="number" value={cur(p).f} onChange={(e) => setVals({ ...vals, [p.priority]: { ...cur(p), f: e.target.value } })} className={inputCls + ' w-28'} /></td>
           <td><input aria-label={`${p.priority} resolution minutes`} disabled={!isAdmin} type="number" value={cur(p).r} onChange={(e) => setVals({ ...vals, [p.priority]: { ...cur(p), r: e.target.value } })} className={inputCls + ' w-28'} /></td></tr>)}</tbody></table></div>
         {isAdmin ? <button className={btn + ' mt-2'} onClick={save}>Save SLA policies</button> : <p className="text-xs text-faint">Only Desk admins can change SLA targets.</p>}
         {err && <div className="mt-2"><ErrorNote>{err}</ErrorNote></div>}{msg && <p role="status" className="mt-2 text-sm text-success">{msg}</p>}</section>

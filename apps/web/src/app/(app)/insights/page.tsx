@@ -35,9 +35,9 @@ export default function Insights() {
       {!rows && !error && <Loading />}
       {rows && !rows.length && <Empty>{tab.empty}</Empty>}
       {rows && rows.length > 0 && <div className={`${card} overflow-x-auto`}><table className="w-full text-sm">
-        <thead><tr className="border-b text-left text-faint">{tab.cols.map(([h]) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+        <thead><tr className="border-b text-start text-faint">{tab.cols.map(([h]) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={r.id ?? i} className="border-b border-line">{tab.cols.map(([h, cell]) => <td key={h} className="px-3 py-2 align-top">{cell(r)}</td>)}</tr>)}</tbody></table></div>}
-      {tab.key === 'cash' && body && <ul className="list-disc pl-5 text-xs text-faint">{body.assumptions.map((a: string) => <li key={a}>{a}</li>)}</ul>}
+      {tab.key === 'cash' && body && <ul className="list-disc ps-5 text-xs text-faint">{body.assumptions.map((a: string) => <li key={a}>{a}</li>)}</ul>}
     </div>
   );
 }

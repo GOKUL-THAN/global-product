@@ -24,8 +24,8 @@ export function TableReport({ table }: { table: { id: string; fields: any[] } })
         {numbers.length > 0 && <select aria-label="Total field" className={inputCls + ' max-w-48'} value={sum} onChange={(e) => setSum(e.target.value)}><option value="">Count only</option>{numbers.map((f) => <option key={f.key} value={f.key}>Total {f.label}</option>)}</select>}
       </div>
       <ErrorNote>{err}</ErrorNote>
-      {res && <div className="overflow-x-auto"><table className="mt-2"><thead><tr className="text-left text-faint"><th className="pr-6">{res.groupBy}</th><th className="pr-6">Records</th>{res.sum && <th>Total {res.sum}</th>}</tr></thead>
-        <tbody>{res.rows.map((r: any) => <tr key={r.label}><td className="pr-6">{r.label}</td><td className="pr-6">{r.count}</td>{res.sum && <td>{r.total.toLocaleString('en-IN')}</td>}</tr>)}</tbody></table></div>}
+      {res && <div className="overflow-x-auto"><table className="mt-2"><thead><tr className="text-start text-faint"><th className="pe-6">{res.groupBy}</th><th className="pe-6">Records</th>{res.sum && <th>Total {res.sum}</th>}</tr></thead>
+        <tbody>{res.rows.map((r: any) => <tr key={r.label}><td className="pe-6">{r.label}</td><td className="pe-6">{r.count}</td>{res.sum && <td>{r.total.toLocaleString('en-IN')}</td>}</tr>)}</tbody></table></div>}
     </details>
   );
 }
