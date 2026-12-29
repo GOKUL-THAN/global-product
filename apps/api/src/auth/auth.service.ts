@@ -72,16 +72,17 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { email } });
     const generic = new UnauthorizedException('Invalid email or password');
     if (!user || user.deletedAt) { await verifyPassword(await this.dummyHash, d.password); throw generic; }
-    if (user.lockedUntil && user.lockedUntil > new Date()) throw new ForbiddenException('Account temporarily locked. Try again later.');
+    this.assertNotLocked(user);
     if (!(await verifyPassword(user.passwordHash, d.password))) {
-      const fails = user.failedLogins + 1;
-      await this.prisma.user.update({ where: { id: user.id }, data: fails >= MAX_FAILS ? { failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MIN * 60e3) } : { failedLogins: fails } });
-      await this.audit.record({ userId: user.id, action: 'auth.login_failed', ip: ctx.ip });
+      await this.countFailure(user.id, 'auth.login_failed', ctx.ip);
       throw generic;
     }
     if (user.mfaEnabled) {
       if (!d.mfaCode) throw new UnauthorizedException({ message: 'MFA code required', mfaRequired: true });
-      if (!authenticator.check(d.mfaCode, decrypt(user.mfaSecret!))) throw new UnauthorizedException('Invalid MFA code');
+      if (!authenticator.check(d.mfaCode, decrypt(user.mfaSecret!))) {
+        await this.countFailure(user.id, 'auth.mfa_failed', ctx.ip);
+        throw new UnauthorizedException('Invalid MFA code');
+      }
     }
     const memberships = await this.prisma.organizationUser.findMany({ where: { userId: user.id, status: 'ACTIVE', organization: { deletedAt: null } }, orderBy: { createdAt: 'asc' } });
     const chosen = d.organizationId ? memberships.find((m) => m.organizationId === d.organizationId) : memberships[0];
@@ -89,6 +90,17 @@ export class AuthService {
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() } });
     await this.audit.record({ organizationId: chosen.organizationId, userId: user.id, action: 'auth.login', ip: ctx.ip });
     return this.issue(user.id, chosen.organizationId, ctx);
+  }
+
+  private assertNotLocked(user: { lockedUntil: Date | null }) {
+    if (user.lockedUntil && user.lockedUntil > new Date()) throw new ForbiddenException('Account temporarily locked. Try again later.');
+  }
+
+  /** Wrong passwords and wrong two-factor codes share one counter. It is raised in the database, so guesses sent together all count. */
+  private async countFailure(userId: string, action: string, ip?: string) {
+    const { failedLogins } = await this.prisma.user.update({ where: { id: userId }, data: { failedLogins: { increment: 1 } }, select: { failedLogins: true } });
+    if (failedLogins >= MAX_FAILS) await this.prisma.user.update({ where: { id: userId }, data: { failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MIN * 60e3) } });
+    await this.audit.record({ userId, action, ip });
   }
 
   async issue(userId: string, organizationId: string, ctx: Ctx, familyId: string = randomUUID()) {
@@ -204,10 +216,15 @@ export class AuthService {
   }
   async mfaDisable(userId: string, code: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    if (!user.mfaEnabled || !authenticator.check(code, decrypt(user.mfaSecret!))) throw new BadRequestException('Invalid code');
+    this.assertNotLocked(user);
+    if (!user.mfaEnabled) throw new BadRequestException('Invalid code');
+    if (!authenticator.check(code, decrypt(user.mfaSecret!))) {
+      await this.countFailure(userId, 'auth.mfa_failed');
+      throw new BadRequestException('Invalid code');
+    }
     if (await this.prisma.organizationUser.count({ where: { userId, status: 'ACTIVE', organization: { requireMfa: true } } }))
       throw new ForbiddenException('An organization you belong to requires two-factor authentication');
-    await this.prisma.user.update({ where: { id: userId }, data: { mfaEnabled: false, mfaSecret: null } });
+    await this.prisma.user.update({ where: { id: userId }, data: { mfaEnabled: false, mfaSecret: null, failedLogins: 0 } });
     await this.audit.record({ userId, action: 'auth.mfa_disabled' });
     return { mfaEnabled: false };
   }

@@ -13,7 +13,7 @@ _Last reviewed 2026-12-23. Per-product gaps are listed in ../TASK_TRACKER.md and
 ## Security and behaviour
 - The access token is in sessionStorage; web and API must be on the same site for the refresh cookie.
 - A code entered at the very end of a 30-second TOTP window is rejected. One browser test run failed at the MFA sign-in and passed on two reruns; this is the likely, unconfirmed, cause.
-- Mail delivery needs SMTP settings; without them system mail is only logged. Never tested against a real provider. Campaign mail is queued; bounces are recorded by hand or import.
+- Mail delivery needs SMTP settings; without them system mail is not sent and only its subject is logged. Never tested against a real provider. Campaign mail is queued; bounces are recorded by hand or import.
 - Uploaded files are scanned only when a ClamAV server is configured (CLAMAV_HOST). There is no S3 driver; stored objects are not removed with their records.
 - WorkDrive access is computed in memory from the organization's whole folder tree on each request; this needs a SQL or cached approach for very large drives.
 - Payroll rates and ceilings are entered by the organization and must be verified by a payroll adviser.

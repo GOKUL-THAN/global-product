@@ -17,6 +17,7 @@ Example file: [`../.env.example`](../.env.example). Never commit real values.
 | `STORAGE_DIR`, `MAX_UPLOAD_MB` | no | `.data/files`, 25 | Uploads |
 | `THROTTLE_LIMIT`, `AUTH_THROTTLE_LIMIT` | no | 100 per minute | Rate limits |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `MAIL_DAILY_LIMIT` | for real mail | log only | Outgoing mail |
+| `MAIL_LOG_BODY` | no | off | `true` writes unsent mail, links included, to the log on a development machine. Ignored in production |
 | `REQUIRE_EMAIL_VERIFICATION` | no | off | Needs working mail |
 | `ANTHROPIC_API_KEY`, `AI_MODEL`, `AI_DAILY_LIMIT` | for GMT AI | off | Assistant |
 | `CLAMAV_HOST`, `CLAMAV_PORT` | no | off | Upload scanning |

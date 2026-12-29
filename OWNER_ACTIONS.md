@@ -38,6 +38,10 @@ the other variable names will be added here when each adapter is built.
 | Redis | Optional | not built |
 | Host with a domain and certificates | Staging and production | - |
 
+## Check after the next deployment
+
+- If the live system has ever run without a mail server, its logs may hold working password-reset, invitation and signing links. Restrict or clear those logs. Set up `SMTP_HOST` and `MAIL_FROM` so that these messages are actually delivered.
+
 ## Reviews by a qualified person
 
 - Accountant: GST, reverse charge, cess, GSTR-3B, TDS, and later TCS and the second tax system.

@@ -40,6 +40,12 @@ The load test was not run again; the latest figures are from 2026-12-24 in [GLOB
 - Test changes: the brand-colour test checks the colour applied rather than an old variable name; the ticket test now waits for a note to finish sending.
 - Ran by parallel agents: 10 planned items 2–11, 8 edited separate screen folders.
 
+## Security fixes (2026-12-29)
+
+- With no mail server, whole messages (including reset and signing links) were written to the server log. Now only the subject is; `MAIL_LOG_BODY=true` shows the message on a development machine.
+- Wrong two-factor codes did not count towards the account lock, and passwords guessed at the same moment could be under-counted. Both now raise one counter in the database.
+- Logs written before this fix may hold working links: see OWNER_ACTIONS.md.
+
 ## Noticed, not yet fixed
 
 Reported by agents from reading code; not reproduced unless said.
