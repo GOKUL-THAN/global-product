@@ -8,7 +8,7 @@ export function MyDetails() {
   const { data: me, reload } = useList<any>(() => api('/people/me'), []); const [editing, setEditing] = useState(false);
   if (!me) return null;
   return (
-    <section className="rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200">
+    <section className="rounded-lg bg-surface p-4 text-sm ring-1 ring-line">
       <div className="mb-2 flex items-center justify-between"><h2 className="font-medium">My contact details</h2><button className={btn2} onClick={() => setEditing(true)}>Edit</button></div>
       <p>Work phone: {me.phone || '—'} · Personal phone: {me.personalPhone || '—'}</p><p>Address: {me.address || '—'}</p>
       {editing && <FormModal title="My contact details" onClose={() => setEditing(false)} initial={{ phone: me.phone ?? '', personalPhone: me.personalPhone ?? '', address: me.address ?? '' }}

@@ -34,12 +34,12 @@ export default function Products() {
       <div className="flex gap-2"><input aria-label="Search" placeholder="Search SKU, name, barcode" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
         <select aria-label="Category filter" value={cat} onChange={(e) => { setCat(e.target.value); setPage(1); }} className={inputCls + ' max-w-[12rem]'}><option value="">All categories</option>{catOpts.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></div>
       <ProductCsv canWrite={canWrite} onDone={reload} />
-      {msg && <p role="alert" className="text-sm text-red-600">{msg}</p>}
+      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage}
-        columns={[{ header: 'SKU', cell: (p: any) => <Link className="text-indigo-600" href={`/inventory/products/${p.id}`}>{p.sku}</Link> }, { header: 'Name', cell: (p: any) => p.name }, { header: 'Category', cell: (p: any) => p.category?.name ?? '—' }, { header: 'Tracking', cell: (p: any) => p.tracking },
+        columns={[{ header: 'SKU', cell: (p: any) => <Link className="text-accent-text" href={`/inventory/products/${p.id}`}>{p.sku}</Link> }, { header: 'Name', cell: (p: any) => p.name }, { header: 'Category', cell: (p: any) => p.category?.name ?? '—' }, { header: 'Tracking', cell: (p: any) => p.tracking },
           { header: 'On hand', cell: (p: any) => `${p.onHand} ${p.unit}` }, { header: 'Cost', cell: (p: any) => inr(p.costPaise) }, { header: 'Price', cell: (p: any) => inr(p.sellPaise) },
-          ...custom, { header: '', cell: (p: any) => canWrite && <span className="space-x-3"><button className="text-indigo-600" onClick={() => setEdit(p)}>Edit</button>
-            <button className="text-red-600" onClick={async () => { if (!confirm(`Delete ${p.sku}?`)) return; setMsg(''); try { await api(`/inventory/products/${p.id}`, { method: 'DELETE' }); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Delete</button></span> }]} />
+          ...custom, { header: '', cell: (p: any) => canWrite && <span className="space-x-3"><button className="text-accent-text" onClick={() => setEdit(p)}>Edit</button>
+            <button className="text-danger" onClick={async () => { if (!confirm(`Delete ${p.sku}?`)) return; setMsg(''); try { await api(`/inventory/products/${p.id}`, { method: 'DELETE' }); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Delete</button></span> }]} />
       {creating && <FormModal title="New product" fields={fields(true)} initial={{ tracking: 'NONE', gstRate: '18' }} onClose={() => setCreating(false)} onSubmit={async (v) => { await post('/inventory/products', body(v)); reload(); }} />}
       {edit && <FormModal title={`Edit ${edit.sku}`} fields={fields(false)} onClose={() => setEdit(null)}
         initial={{ name: edit.name, categoryId: edit.categoryId ?? '', unit: edit.unit, barcode: edit.barcode ?? '', tracking: edit.tracking, cost: String(edit.costPaise / 100), sell: String(edit.sellPaise / 100), hsn: edit.hsn ?? '', gstRate: String(edit.gstRate), reorderLevel: String(edit.reorderLevel), reorderQty: String(edit.reorderQty) }}

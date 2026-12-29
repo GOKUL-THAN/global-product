@@ -18,13 +18,13 @@ export function TableReport({ table }: { table: { id: string; fields: any[] } })
   const numbers = table.fields.filter((f) => ['number', 'formula'].includes(f.type));
   if (!groupable.length) return null;
   return (
-    <details className="rounded-lg bg-white p-3 text-sm ring-1 ring-slate-200"><summary className="cursor-pointer font-medium">Report</summary>
+    <details className="rounded-lg bg-surface p-3 text-sm ring-1 ring-line"><summary className="cursor-pointer font-medium">Report</summary>
       <div className="mt-2 flex flex-wrap gap-2">
         <select aria-label="Group records by" className={inputCls + ' max-w-48'} value={by} onChange={(e) => setBy(e.target.value)}><option value="">Group by…</option>{groupable.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}</select>
         {numbers.length > 0 && <select aria-label="Total field" className={inputCls + ' max-w-48'} value={sum} onChange={(e) => setSum(e.target.value)}><option value="">Count only</option>{numbers.map((f) => <option key={f.key} value={f.key}>Total {f.label}</option>)}</select>}
       </div>
-      {err && <p role="alert" className="text-red-600">{err}</p>}
-      {res && <table className="mt-2"><thead><tr className="text-left text-slate-500"><th className="pr-6">{res.groupBy}</th><th className="pr-6">Records</th>{res.sum && <th>Total {res.sum}</th>}</tr></thead>
+      {err && <p role="alert" className="text-danger">{err}</p>}
+      {res && <table className="mt-2"><thead><tr className="text-left text-faint"><th className="pr-6">{res.groupBy}</th><th className="pr-6">Records</th>{res.sum && <th>Total {res.sum}</th>}</tr></thead>
         <tbody>{res.rows.map((r: any) => <tr key={r.label}><td className="pr-6">{r.label}</td><td className="pr-6">{r.count}</td>{res.sum && <td>{r.total.toLocaleString('en-IN')}</td>}</tr>)}</tbody></table>}
     </details>
   );

@@ -14,10 +14,10 @@ export default function Approvals() {
       <h1 className="text-2xl font-semibold">Flow approvals</h1>
       {msg && <p role="status" className="text-sm">{msg}</p>}
       <DataTable rows={data ?? null} loading={!data} error={error} empty="Nothing is waiting for your approval" columns={[
-        { header: 'Request', cell: (r: any) => <><div className="font-medium">{r.title}</div>{r.message && <div className="text-slate-500">{r.message}</div>}</> },
+        { header: 'Request', cell: (r: any) => <><div className="font-medium">{r.title}</div>{r.message && <div className="text-faint">{r.message}</div>}</> },
         { header: 'Flow', cell: (r: any) => r.flowName },
         { header: 'Since', cell: (r: any) => new Date(r.createdAt).toLocaleString() },
-        { header: '', cell: (r: any) => <span className="space-x-3"><button className="text-indigo-600" onClick={() => decide(r.id, 'approve')}>Approve</button><button className="text-red-600" onClick={() => decide(r.id, 'reject')}>Reject</button></span> },
+        { header: '', cell: (r: any) => <span className="space-x-3"><button className="text-accent-text" onClick={() => decide(r.id, 'approve')}>Approve</button><button className="text-danger" onClick={() => decide(r.id, 'reject')}>Reject</button></span> },
       ]} />
     </div>
   );

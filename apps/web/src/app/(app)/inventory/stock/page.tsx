@@ -27,10 +27,10 @@ export default function Stock() {
       <div className="flex flex-wrap items-center gap-3"><input aria-label="Search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className={inputCls + ' max-w-xs'} />
         <select aria-label="Warehouse filter" value={wh} onChange={(e) => setWh(e.target.value)} className={inputCls + ' max-w-[14rem]'}><option value="">All warehouses</option>{wOpts.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
         <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} /> Low stock only</label></div>
-      {done && <p role="status" className="text-sm text-green-700">{done}</p>}
+      {done && <p role="status" className="text-sm text-success">{done}</p>}
       <DataTable rows={data?.rows ?? null} error={error} empty="No products yet"
         columns={[{ header: 'SKU', cell: (r: any) => r.sku }, { header: 'Name', cell: (r: any) => r.name }, { header: 'Category', cell: (r: any) => r.category ?? '—' }, { header: 'On hand', cell: (r: any) => `${r.onHand} ${r.unit}` },
-          { header: 'Value', cell: (r: any) => inr(r.valuePaise) }, { header: 'Status', cell: (r: any) => (r.low ? <span className="rounded bg-amber-100 px-2 text-amber-800">Low</span> : 'OK') }]} />
+          { header: 'Value', cell: (r: any) => inr(r.valuePaise) }, { header: 'Status', cell: (r: any) => (r.low ? <span className="rounded bg-warn-soft px-2 text-warn">Low</span> : 'OK') }]} />
       {op === 'receive' && <FormModal title="Receive stock" submitLabel="Receive" onClose={() => setOp(null)} onSubmit={async (v) => { await post('/inventory/receipts', { warehouseId: v.warehouseId, note: v.note, lines: [{ ...line(v), unitCostPaise: v.cost ? Math.round(Number(v.cost) * 100) : undefined }] }); finish('Stock received.'); }}
         fields={[W(), P, { name: 'qty', label: 'Quantity', type: 'number', required: true }, { name: 'cost', label: 'Unit cost (₹, defaults to product cost)', type: 'number' }, ...track, { name: 'note', label: 'Note' }]} />}
       {op === 'issue' && <FormModal title="Issue stock" submitLabel="Issue" onClose={() => setOp(null)} onSubmit={async (v) => { await post('/inventory/issues', { warehouseId: v.warehouseId, note: v.note, lines: [line(v)] }); finish('Stock issued.'); }}

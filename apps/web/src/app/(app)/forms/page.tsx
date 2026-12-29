@@ -13,7 +13,7 @@ export default function Forms() {
     <div className="space-y-4">
       <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Forms</h1>{canWrite && <button className={btn} onClick={() => setCreating(true)}>New form</button>}</div>
       <DataTable rows={list.data} error={list.error} loading empty="No forms yet" columns={[
-        { header: 'Name', cell: (f: any) => (canWrite ? <Link className="text-indigo-600" href={`/forms/${f.id}`}>{f.name}</Link> : f.name) }, { header: 'Status', cell: (f: any) => f.status }, { header: 'Creates leads', cell: (f: any) => (f.createLead ? 'Yes' : 'No') }, { header: 'Submissions', cell: (f: any) => f._count.submissions }]} />
+        { header: 'Name', cell: (f: any) => (canWrite ? <Link className="text-accent-text" href={`/forms/${f.id}`}>{f.name}</Link> : f.name) }, { header: 'Status', cell: (f: any) => f.status }, { header: 'Creates leads', cell: (f: any) => (f.createLead ? 'Yes' : 'No') }, { header: 'Submissions', cell: (f: any) => f._count.submissions }]} />
       {creating && <FormBuilder onClose={() => setCreating(false)} onSaved={(f) => location.assign(`/forms/${f.id}`)} />}
     </div>
   );

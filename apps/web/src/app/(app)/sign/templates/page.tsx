@@ -14,7 +14,7 @@ export default function SignTemplates() {
       <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Sign templates</h1>{canWrite && <button className={btn} onClick={() => setAdding(true)}>New template</button>}</div>
       {msg && <p role="status" className="text-sm">{msg}</p>}
       <DataTable rows={data?.items ?? null} loading={!data} error={error} empty="No templates yet"
-        columns={[{ header: 'Name', cell: (t: any) => t.name }, { header: 'Size', cell: (t: any) => `${(t.sizeBytes / 1024).toFixed(1)} KB` }, { header: '', cell: (t: any) => canWrite && <span className="space-x-3"><button className="text-indigo-600" onClick={() => setBulk(t)}>Send to many</button><button className="text-red-600" onClick={() => confirm('Delete this template?') && remove(t.id)}>Delete</button></span> }]} />
+        columns={[{ header: 'Name', cell: (t: any) => t.name }, { header: 'Size', cell: (t: any) => `${(t.sizeBytes / 1024).toFixed(1)} KB` }, { header: '', cell: (t: any) => canWrite && <span className="space-x-3"><button className="text-accent-text" onClick={() => setBulk(t)}>Send to many</button><button className="text-danger" onClick={() => confirm('Delete this template?') && remove(t.id)}>Delete</button></span> }]} />
       {bulk && <FormModal title={`Send ${bulk.name} to many`} submitLabel="Send" onClose={() => setBulk(null)} initial={{ title: bulk.name }}
         fields={[{ name: 'title', label: 'Title', required: true }, { name: 'recipients', label: 'Recipients, one per line: email, name', type: 'textarea', required: true }, { name: 'message', label: 'Message', type: 'textarea' }]}
         onSubmit={async (v) => {

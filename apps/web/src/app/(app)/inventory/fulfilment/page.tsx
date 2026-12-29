@@ -31,8 +31,8 @@ export default function Fulfilment() {
         <button className={btn2} onClick={() => setModal({ kind: 'drop' })}>Drop ship an order</button>
         {isAdmin && <button className={btn2} onClick={() => setModal({ kind: 'landed' })}>Add landed cost</button>}
       </div>}
-      {msg && <p role="status" className="text-sm text-green-700">{msg}</p>}
-      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      {msg && <p role="status" className="text-sm text-success">{msg}</p>}
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
 
       <section className="space-y-2"><h2 className="font-medium">Transfers</h2>
         <DataTable rows={transit.data} error={transit.error} empty="No transfers yet" columns={[

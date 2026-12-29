@@ -24,21 +24,21 @@ export default function PurchaseRequests() {
         <h1 className="text-2xl font-semibold">Purchase requests</h1>
         {canWrite && <div className="flex gap-2"><button className={btn2} onClick={() => setDialog({ kind: 'low' })}>Request low stock</button><button className={btn} onClick={() => setDialog({ kind: 'new' })}>New request</button></div>}
       </div>
-      <p className="text-sm text-slate-600">A request is approved first, then turned into a draft purchase order.</p>
-      {msg && <p role="alert" className="text-sm text-red-600">{msg}</p>}
+      <p className="text-sm text-muted">A request is approved first, then turned into a draft purchase order.</p>
+      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
       <DataTable rows={data?.items ?? null} error={error} empty="No purchase requests yet"
         columns={[
           { header: 'Number', cell: (r: any) => r.number },
           { header: 'Items', cell: (r: any) => <ul>{r.lines.map((l: any) => <li key={l.id}>{l.qty} × {l.sku} {l.productName}</li>)}</ul> },
           { header: 'Estimate', cell: (r: any) => inr(r.totalPaise) },
-          { header: 'Requested by', cell: (r: any) => <>{r.requestedBy}{r.reason && <div className="text-xs text-slate-500">{r.reason}</div>}</> },
-          { header: 'Status', cell: (r: any) => <>{r.status}{r.decidedBy && <div className="text-xs text-slate-500">{r.decidedBy}{r.decisionNote ? `: ${r.decisionNote}` : ''}</div>}</> },
+          { header: 'Requested by', cell: (r: any) => <>{r.requestedBy}{r.reason && <div className="text-xs text-faint">{r.reason}</div>}</> },
+          { header: 'Status', cell: (r: any) => <>{r.status}{r.decidedBy && <div className="text-xs text-faint">{r.decidedBy}{r.decisionNote ? `: ${r.decisionNote}` : ''}</div>}</> },
           { header: '', cell: (r: any) => (
             <div className="flex flex-wrap gap-2">
               {r.status === 'SUBMITTED' && canApprove && <><button className={btn} onClick={() => act(`${r.id}/approve`)}>Approve</button><button className={btn2} onClick={() => setDialog({ kind: 'reject', id: r.id, number: r.number })}>Reject</button></>}
               {r.status === 'APPROVED' && canWrite && <button className={btn} onClick={() => setDialog({ kind: 'order', id: r.id, number: r.number })}>Create order</button>}
-              {['SUBMITTED', 'APPROVED'].includes(r.status) && canWrite && (canApprove || r.requestedById === me.user.id) && <button className="text-red-600" onClick={() => confirm(`Cancel ${r.number}?`) && act(`${r.id}/cancel`)}>Cancel request</button>}
-              {r.purchaseOrderId && <Link className="text-indigo-600" href={`/inventory/orders/purchase/${r.purchaseOrderId}`}>View order</Link>}
+              {['SUBMITTED', 'APPROVED'].includes(r.status) && canWrite && (canApprove || r.requestedById === me.user.id) && <button className="text-danger" onClick={() => confirm(`Cancel ${r.number}?`) && act(`${r.id}/cancel`)}>Cancel request</button>}
+              {r.purchaseOrderId && <Link className="text-accent-text" href={`/inventory/orders/purchase/${r.purchaseOrderId}`}>View order</Link>}
             </div>) },
         ]} />
       {dialog?.kind === 'new' && <FormModal title="New purchase request" submitLabel="Send for approval" onClose={close}

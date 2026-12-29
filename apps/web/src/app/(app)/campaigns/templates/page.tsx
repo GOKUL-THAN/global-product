@@ -14,12 +14,12 @@ export default function Templates() {
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Email templates</h1>
         {canWrite && <button className={btn} onClick={() => setCreating(true)}>New template</button>}</div>
       <div className="flex gap-2"><input aria-label="Search templates" placeholder="Search name, subject" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} /></div>
-      {msg && <p role="status" className="text-sm text-slate-700">{msg}</p>}
+      {msg && <p role="status" className="text-sm text-fg">{msg}</p>}
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage} empty="No templates yet"
         columns={[
           { header: 'Name', cell: (r: any) => <span className="font-medium">{r.name}</span> },
           { header: 'Subject', cell: (r: any) => r.subject },
-          { header: 'Default', cell: (r: any) => r.isDefault ? <span className="text-xs bg-green-100 text-green-700 rounded px-2 py-0.5">Yes</span> : <span className="text-xs text-slate-400">No</span> },
+          { header: 'Default', cell: (r: any) => r.isDefault ? <span className="text-xs bg-success-soft text-success rounded px-2 py-0.5">Yes</span> : <span className="text-xs text-faint">No</span> },
         ]} />
       {creating && <FormModal title="New email template" onClose={() => setCreating(false)} onSubmit={async (v) => { await post('/campaigns/templates', v); reload(); }}
         fields={[

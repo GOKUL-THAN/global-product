@@ -25,12 +25,12 @@ export default function Pipelines() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Sales pipelines</h1>{admin && <button className={btn} onClick={() => setEditing({})}>New pipeline</button>}</div>
-      <p className="text-sm text-slate-600">Every pipeline ends in Won and Lost.</p>
-      {msg && <p role="alert" className="text-sm text-red-600">{msg}</p>}
+      <p className="text-sm text-muted">Every pipeline ends in Won and Lost.</p>
+      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
       <DataTable rows={data ?? null} loading={!data} error={error} empty="No pipelines" columns={[
         { header: 'Name', cell: (p: any) => p.name },
         { header: 'Stages', cell: (p: any) => open(p.stages).map((s: any) => `${s.name} ${s.probability}%`).join(' → ') },
-        { header: '', cell: (p: any) => admin && p.id && <span className="space-x-3"><button className="text-indigo-600" onClick={() => setEditing(p)}>Edit</button><button className="text-red-600" onClick={() => remove(p)}>Delete</button></span> },
+        { header: '', cell: (p: any) => admin && p.id && <span className="space-x-3"><button className="text-accent-text" onClick={() => setEditing(p)}>Edit</button><button className="text-danger" onClick={() => remove(p)}>Delete</button></span> },
       ]} />
       {editing && <FormModal title={editing.id ? `Edit ${editing.name}` : 'New pipeline'} submitLabel="Save" onClose={() => setEditing(null)}
         initial={{ name: editing.name ?? '', stages: open(editing.stages ?? []).map((s: any) => `${s.name}, ${s.probability}`).join('\n') }}

@@ -24,14 +24,14 @@ export default function TeamChat() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Chat</h1><div className="flex gap-2"><button className={btn} onClick={() => setModal('channel')}>New channel</button><button className={btn2} onClick={() => setModal('direct')}>Direct message</button></div></div>
-      {(channels.error || err) && <p role="alert" className="text-sm text-red-600">{channels.error || err}</p>}
+      {(channels.error || err) && <p role="alert" className="text-sm text-danger">{channels.error || err}</p>}
       <div className="grid gap-4 md:grid-cols-[14rem_1fr]">
-        <ul className="rounded-lg bg-white p-2 text-sm ring-1 ring-slate-200">{(channels.data ?? []).map((c: any) => <li key={c.id}><button aria-current={c.id === id} onClick={() => setId(c.id)} className={`flex w-full justify-between rounded px-2 py-1 text-left ${c.id === id ? 'bg-indigo-50 font-medium' : ''}`}><span>{c.isDirect ? '' : c.isPrivate ? '🔒 ' : '# '}{c.name}</span>{c.unread > 0 && c.id !== id && <span className="text-indigo-600">{c.unread}</span>}</button></li>)}
-          {channels.data?.length === 0 && <li className="p-2 text-slate-500">No conversations yet.</li>}</ul>
-        <div className="flex h-[65vh] flex-col rounded-lg bg-white ring-1 ring-slate-200">
-          {!current ? <p className="p-4 text-sm text-slate-500">Choose a conversation.</p> : <>
+        <ul className="rounded-lg bg-surface p-2 text-sm ring-1 ring-line">{(channels.data ?? []).map((c: any) => <li key={c.id}><button aria-current={c.id === id} onClick={() => setId(c.id)} className={`flex w-full justify-between rounded px-2 py-1 text-left ${c.id === id ? 'bg-accent-soft font-medium' : ''}`}><span>{c.isDirect ? '' : c.isPrivate ? '🔒 ' : '# '}{c.name}</span>{c.unread > 0 && c.id !== id && <span className="text-accent-text">{c.unread}</span>}</button></li>)}
+          {channels.data?.length === 0 && <li className="p-2 text-faint">No conversations yet.</li>}</ul>
+        <div className="flex h-[65vh] flex-col rounded-lg bg-surface ring-1 ring-line">
+          {!current ? <p className="p-4 text-sm text-faint">Choose a conversation.</p> : <>
             <div className="flex items-center justify-between border-b p-2 text-sm"><b>{current.name}</b>{!current.isDirect && (current.joined ? <button className={btn2} onClick={() => act(() => post(`/chat/channels/${id}/leave`))}>Leave</button> : <button className={btn2} onClick={() => act(() => post(`/chat/channels/${id}/join`))}>Join</button>)}</div>
-            <div className="flex-1 space-y-2 overflow-y-auto p-3 text-sm">{messages.map((m) => <div key={m.id}><b>{m.mine ? 'You' : m.sender}</b> <span className="text-xs text-slate-400">{new Date(m.createdAt).toLocaleString()}</span>{m.mine && <button aria-label="Delete message" className="ml-2 text-xs text-slate-400" onClick={() => act(() => api(`/chat/messages/${m.id}`, { method: 'DELETE' }))}>✕</button>}<p className="whitespace-pre-wrap break-words">{m.body}</p></div>)}<div ref={end} /></div>
+            <div className="flex-1 space-y-2 overflow-y-auto p-3 text-sm">{messages.map((m) => <div key={m.id}><b>{m.mine ? 'You' : m.sender}</b> <span className="text-xs text-faint">{new Date(m.createdAt).toLocaleString()}</span>{m.mine && <button aria-label="Delete message" className="ml-2 text-xs text-faint" onClick={() => act(() => api(`/chat/messages/${m.id}`, { method: 'DELETE' }))}>✕</button>}<p className="whitespace-pre-wrap break-words">{m.body}</p></div>)}<div ref={end} /></div>
             <form onSubmit={send} className="flex gap-2 border-t p-2"><input aria-label="Message" value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} disabled={!current.joined} placeholder={current.joined ? 'Write a message' : 'Join to write'} className={inputCls} /><button className={btn} disabled={!current.joined || !text.trim()}>Send</button></form>
           </>}
         </div>

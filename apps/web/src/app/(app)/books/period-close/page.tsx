@@ -21,20 +21,20 @@ export default function PeriodClose() {
     try { const r = await api('/books/year-close', { method: 'POST', body: JSON.stringify({ yearEnd }) }); setMsg(`Closed as ${r.number}; profit moved to retained earnings: ${inr(r.profitPaise)}`); }
     catch (e2) { setErr(errMsg(e2)); } finally { setBusy(false); }
   }
-  if (error) return <p role="alert" className="text-red-600">{error}</p>;
-  if (!data) return <p className="text-slate-500">Loading…</p>;
+  if (error) return <p role="alert" className="text-danger">{error}</p>;
+  if (!data) return <p className="text-faint">Loading…</p>;
   return (
     <div className="max-w-xl space-y-4"><h1 className="text-2xl font-semibold">Period close</h1>
-      <p className="text-sm text-slate-600">Locking a date stops any entry dated on or before it from being posted (invoices, bills, payments, journals), in the application and in the database. Corrections to a closed period must be made in an open period, or the lock must be reopened with a recorded reason.</p>
-      <div className="rounded-lg bg-white p-4 ring-1 ring-slate-200"><div className="text-xs text-slate-500">Books are locked through</div><div data-testid="lock-state" className="text-2xl font-semibold">{data.lockedThrough ?? 'Not locked'}</div></div>
-      {err && <p role="alert" className="text-red-600">{err}</p>}{msg && <p role="status" className="text-green-700">{msg}</p>}
-      {admin ? <form onSubmit={save} className="space-y-3 rounded-lg bg-white p-4 ring-1 ring-slate-200">
+      <p className="text-sm text-muted">Locking a date stops any entry dated on or before it from being posted (invoices, bills, payments, journals), in the application and in the database. Corrections to a closed period must be made in an open period, or the lock must be reopened with a recorded reason.</p>
+      <div className="rounded-lg bg-surface p-4 ring-1 ring-line"><div className="text-xs text-faint">Books are locked through</div><div data-testid="lock-state" className="text-2xl font-semibold">{data.lockedThrough ?? 'Not locked'}</div></div>
+      {err && <p role="alert" className="text-danger">{err}</p>}{msg && <p role="status" className="text-success">{msg}</p>}
+      {admin ? <form onSubmit={save} className="space-y-3 rounded-lg bg-surface p-4 ring-1 ring-line">
         <label className="block text-sm">Lock through<input aria-label="Lock through" type="date" required className={`${inputCls} block`} value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="block text-sm">Reason (required to move the lock earlier)<input aria-label="Reason" className={`${inputCls} block w-full`} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-        <button className={btn} disabled={busy}>Set lock</button></form> : <p className="text-sm text-slate-500">Only Books administrators can change the lock.</p>}
-      {admin && <form onSubmit={close} className="space-y-3 rounded-lg bg-white p-4 ring-1 ring-slate-200">
+        <button className={btn} disabled={busy}>Set lock</button></form> : <p className="text-sm text-faint">Only Books administrators can change the lock.</p>}
+      {admin && <form onSubmit={close} className="space-y-3 rounded-lg bg-surface p-4 ring-1 ring-line">
         <h2 className="font-medium">Year-end close</h2>
-        <p className="text-sm text-slate-600">Moves income and expense balances up to this date into retained earnings. Do this before locking the date. The entry cannot be reversed.</p>
+        <p className="text-sm text-muted">Moves income and expense balances up to this date into retained earnings. Do this before locking the date. The entry cannot be reversed.</p>
         <label className="block text-sm">Financial year ends<input aria-label="Financial year ends" type="date" required className={`${inputCls} block`} value={yearEnd} onChange={(e) => setYearEnd(e.target.value)} /></label>
         <button className={btn} disabled={busy}>Close year</button></form>}
     </div>

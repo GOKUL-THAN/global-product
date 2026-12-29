@@ -15,11 +15,11 @@ export default function Assets() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Fixed assets</h1>{admin && <button className={btn} onClick={() => setAdding(true)}>Add asset</button>}</div>
       {admin && <div className="flex items-end gap-2"><label className="text-sm">Depreciation month<input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputCls} /></label><button className={btn2} onClick={depreciate}>Run depreciation</button></div>}
-      {msg && <p role="status" className="text-sm text-green-700">{msg}</p>}{err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      {msg && <p role="status" className="text-sm text-success">{msg}</p>}{err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <DataTable rows={list.data} error={list.error} loading empty="No assets yet" columns={[
         { header: 'Code', cell: (a: any) => a.code }, { header: 'Name', cell: (a: any) => a.name }, { header: 'Cost', cell: (a: any) => inr(a.costPaise) }, { header: 'Depreciated', cell: (a: any) => inr(a.accumulatedPaise) },
         { header: 'Book value', cell: (a: any) => inr(a.costPaise - a.accumulatedPaise) }, { header: 'Method', cell: (a: any) => (a.method === 'STRAIGHT_LINE' ? `Straight line, ${a.usefulLifeMonths} months` : `Written down, ${a.annualRatePct}% a year`) },
-        { header: 'Status', cell: (a: any) => a.status }, { header: '', cell: (a: any) => admin && a.status === 'ACTIVE' && <button className="text-red-600" onClick={() => setDisposing(a)}>Dispose</button> }]} />
+        { header: 'Status', cell: (a: any) => a.status }, { header: '', cell: (a: any) => admin && a.status === 'ACTIVE' && <button className="text-danger" onClick={() => setDisposing(a)}>Dispose</button> }]} />
       {adding && <FormModal title="Add asset" onClose={() => setAdding(false)} initial={{ method: 'STRAIGHT_LINE', life: '36', salvage: '0', acquiredOn: new Date().toISOString().slice(0, 10) }}
         onSubmit={async (v) => { await post('/books/assets', { name: v.name, costPaise: Math.round(Number(v.cost) * 100), salvagePaise: Math.round(Number(v.salvage ?? 0) * 100), method: v.method, usefulLifeMonths: Number(v.life), annualRatePct: v.rate ? Number(v.rate) : undefined, acquiredOn: v.acquiredOn, paidFromId: v.paidFromId }); list.reload(); }}
         fields={[{ name: 'name', label: 'Name', required: true }, { name: 'cost', label: 'Cost (₹)', type: 'number', required: true }, { name: 'salvage', label: 'Salvage value (₹)', type: 'number' }, { name: 'acquiredOn', label: 'Acquired on', type: 'date', required: true },

@@ -15,11 +15,11 @@ function pattern(ch: string): number[] | null {
 
 export function Barcode({ value }: { value: string }) {
   const chars = `*${value.toUpperCase()}*`.split('').map(pattern);
-  if (value.includes('*') || chars.some((c) => !c)) return <p className="text-xs text-slate-500">This code has characters a Code 39 barcode cannot carry.</p>;
+  if (value.includes('*') || chars.some((c) => !c)) return <p className="text-xs text-faint">This code has characters a Code 39 barcode cannot carry.</p>;
   let x = 10; const bars: { x: number; w: number }[] = [];
   for (const c of chars) { c!.forEach((w, i) => { if (i % 2 === 0) bars.push({ x, w }); x += w; }); x += 1; }
   return (
-    <figure className="inline-block bg-white p-2 text-center">
+    <figure className="inline-block bg-surface p-2 text-center">
       <svg width={(x + 10) * 1.5} height={60} viewBox={`0 0 ${x + 10} 40`} preserveAspectRatio="none" role="img" aria-label={`Barcode ${value}`}>{bars.map((b) => <rect key={b.x} x={b.x} y={0} width={b.w} height={40} fill="black" />)}</svg>
       <figcaption className="font-mono text-xs">{value}</figcaption>
     </figure>

@@ -34,9 +34,9 @@ export default function WorkDrive() {
   const act = async (fn: () => Promise<unknown>, ok: string) => { setMsg(''); try { await fn(); setMsg(ok); reloadFolders(); reloadFiles(); reloadShares(); reloadCurrent(); } catch (e) { setMsg(errMsg(e)); } };
 
   const breadcrumb = () => {
-    return <div className="flex items-center gap-1 text-xs text-slate-500 mb-2">
-      <Link href="/workdrive" className="hover:text-indigo-600">WorkDrive</Link>
-      {folderId && <span className="text-slate-400">›</span>}
+    return <div className="flex items-center gap-1 text-xs text-faint mb-2">
+      <Link href="/workdrive" className="hover:text-accent-text">WorkDrive</Link>
+      {folderId && <span className="text-faint">›</span>}
       {folderId && <span className="font-medium">{folder?.name ?? folderPath.find((f) => f.id === folderId)?.name ?? 'Folder'}</span>}
     </div>;
   };
@@ -52,43 +52,43 @@ export default function WorkDrive() {
         </div></div>
       {breadcrumb()}
       <div className="flex gap-2"><input aria-label="Search files and folders" placeholder="Search files and folders" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} /></div>
-      {msg && <p role="status" className="text-sm text-slate-700">{msg}</p>}
+      {msg && <p role="status" className="text-sm text-fg">{msg}</p>}
       <div className="grid gap-3 grid-cols-1 md:grid-cols-4">
         <Kpi label="Folders" value={folders?.items.length ?? 0} /> <Kpi label="Files" value={files?.items.length ?? 0} />
         <Kpi label="Total items" value={(folders?.items.length ?? 0) + (files?.items.length ?? 0)} />
       </div>
-      <div className="rounded-lg bg-white ring-1 ring-slate-200 overflow-hidden">
+      <div className="rounded-lg bg-surface ring-1 ring-line overflow-hidden">
         <table className="w-full text-left text-sm">
-          <thead className="text-slate-500"><tr><th className="p-3 font-medium">Type</th><th className="p-3 font-medium">Name</th><th className="p-3 font-medium">Versions</th><th className="p-3 font-medium">Size</th><th className="p-3 font-medium">Updated</th></tr></thead>
+          <thead className="text-faint"><tr><th className="p-3 font-medium">Type</th><th className="p-3 font-medium">Name</th><th className="p-3 font-medium">Versions</th><th className="p-3 font-medium">Size</th><th className="p-3 font-medium">Updated</th></tr></thead>
           <tbody>
             {folders?.items.map((f: any) => (
-              <tr key={f.id} className="border-t hover:bg-slate-50">
-                <td className="p-3"><span className="text-indigo-600">📁</span></td>
-                <td className="p-3"><Link className="text-indigo-600 font-medium" href={`/workdrive?folderId=${encodeURIComponent(f.id)}`}>{f.name}</Link></td>
-                <td className="p-3">—</td><td className="p-3">—</td><td className="p-3 text-slate-500 text-xs">{new Date(f.updatedAt).toLocaleDateString()}</td>
+              <tr key={f.id} className="border-t hover:bg-subtle">
+                <td className="p-3"><span className="text-accent-text">📁</span></td>
+                <td className="p-3"><Link className="text-accent-text font-medium" href={`/workdrive?folderId=${encodeURIComponent(f.id)}`}>{f.name}</Link></td>
+                <td className="p-3">—</td><td className="p-3">—</td><td className="p-3 text-faint text-xs">{new Date(f.updatedAt).toLocaleDateString()}</td>
               </tr>
             ))}
             {files?.items.map((f: any) => (
-              <tr key={f.id} className="border-t hover:bg-slate-50">
-                <td className="p-3"><span className="text-slate-600">📄</span></td>
-                <td className="p-3"><Link className="text-indigo-600 font-medium" href={`/workdrive/files/${f.id}`}>{f.name}</Link></td>
-                <td className="p-3">{f.versions?.length ?? 1}</td><td className="p-3">{(f.sizeBytes / 1024).toFixed(1)} KB</td><td className="p-3 text-slate-500 text-xs">{new Date(f.updatedAt).toLocaleDateString()}</td>
+              <tr key={f.id} className="border-t hover:bg-subtle">
+                <td className="p-3"><span className="text-muted">📄</span></td>
+                <td className="p-3"><Link className="text-accent-text font-medium" href={`/workdrive/files/${f.id}`}>{f.name}</Link></td>
+                <td className="p-3">{f.versions?.length ?? 1}</td><td className="p-3">{(f.sizeBytes / 1024).toFixed(1)} KB</td><td className="p-3 text-faint text-xs">{new Date(f.updatedAt).toLocaleDateString()}</td>
               </tr>
             ))}
-            {!folders?.items.length && !files?.items.length && <tr><td colSpan={5} className="p-6 text-center text-slate-500">No items yet</td></tr>}
+            {!folders?.items.length && !files?.items.length && <tr><td colSpan={5} className="p-6 text-center text-faint">No items yet</td></tr>}
           </tbody>
         </table>
       </div>
-      {canManage && !!shares?.length && <div className="rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200">
+      {canManage && !!shares?.length && <div className="rounded-lg bg-surface p-4 text-sm ring-1 ring-line">
         <h2 className="font-semibold">Folder shared with</h2>
         <ul>{shares.map((s) => <li key={s.id} className="flex justify-between py-1"><span>{targets.who(s)} · {s.role}</span>
-          <button className="text-red-600" onClick={() => act(() => api(`/workdrive/shares/${s.id}`, { method: 'DELETE' }), 'Access removed')}>Remove</button></li>)}</ul>
+          <button className="text-danger" onClick={() => act(() => api(`/workdrive/shares/${s.id}`, { method: 'DELETE' }), 'Access removed')}>Remove</button></li>)}</ul>
       </div>}
-      {!folderId && !!(shared?.folders.length || shared?.files.length) && <div className="rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200">
+      {!folderId && !!(shared?.folders.length || shared?.files.length) && <div className="rounded-lg bg-surface p-4 text-sm ring-1 ring-line">
         <h2 className="font-semibold">Shared with me</h2>
         <ul>
-          {shared.folders.map((f: any) => <li key={f.id} className="py-1">📁 <Link className="text-indigo-600" href={`/workdrive?folderId=${f.id}`}>{f.name}</Link></li>)}
-          {shared.files.map((f: any) => <li key={f.id} className="py-1">📄 <Link className="text-indigo-600" href={`/workdrive/files/${f.id}`}>{f.name}</Link></li>)}
+          {shared.folders.map((f: any) => <li key={f.id} className="py-1">📁 <Link className="text-accent-text" href={`/workdrive?folderId=${f.id}`}>{f.name}</Link></li>)}
+          {shared.files.map((f: any) => <li key={f.id} className="py-1">📄 <Link className="text-accent-text" href={`/workdrive/files/${f.id}`}>{f.name}</Link></li>)}
         </ul>
       </div>}
       {sharing && folderId && <ShareModal title="Share folder" target={{ folderId }} options={targets.options} onClose={() => setSharing(false)} onDone={() => { setMsg('Share saved'); reloadShares(); }} />}

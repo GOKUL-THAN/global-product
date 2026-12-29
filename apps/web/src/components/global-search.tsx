@@ -72,10 +72,10 @@ export function GlobalSearch() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Search everything"
-        className="flex items-center gap-2 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+        className="flex items-center gap-2 rounded-md border border-line-strong px-3 py-1.5 text-sm text-faint hover:bg-subtle"
       >
         <span>Search<span className="hidden sm:inline">…</span></span>
-        <kbd className="hidden sm:inline rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">Ctrl K</kbd>
+        <kbd className="hidden sm:inline rounded bg-subtle px-1.5 py-0.5 text-xs text-faint">Ctrl K</kbd>
       </button>
 
       {open && (
@@ -84,10 +84,10 @@ export function GlobalSearch() {
             role="dialog"
             aria-modal="true"
             aria-label="Global search"
-            className="mx-auto max-w-xl rounded-xl bg-white shadow-2xl ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700 overflow-hidden"
+            className="mx-auto max-w-xl rounded-xl bg-surface shadow-2xl ring-1 ring-line overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center border-b border-slate-200 px-4 py-3 dark:border-slate-700">
+            <div className="flex items-center border-b border-line px-4 py-3">
               <input
                 autoFocus
                 type="search"
@@ -98,20 +98,20 @@ export function GlobalSearch() {
                   else if (e.key === 'Enter' && results[active]) go(results[active]);
                 }}
                 placeholder="Search records across your products…"
-                className="w-full bg-transparent text-sm focus:outline-none dark:text-slate-100"
+                className="w-full bg-transparent text-sm focus:outline-none"
               />
-              <button onClick={() => setOpen(false)} className="ml-2 text-xs text-slate-400 hover:text-slate-600">ESC</button>
+              <button onClick={() => setOpen(false)} className="ml-2 text-xs text-faint hover:text-muted">ESC</button>
             </div>
-            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="max-h-80 overflow-y-auto divide-y divide-line">
               {q.trim().length < 2 ? (
-                <div className="p-4 text-center text-xs text-slate-500">
+                <div className="p-4 text-center text-xs text-faint">
                   <p>Type at least 2 characters to search across your enabled products.</p>
                   {recent.length > 0 && <p className="mt-2 space-x-2">Recent: {recent.map((r) => <button key={r} type="button" className="underline" onClick={() => setQ(r)}>{r}</button>)}</p>}
                 </div>
               ) : loading ? (
-                <p className="p-4 text-center text-xs text-slate-500">Searching…</p>
+                <p className="p-4 text-center text-xs text-faint">Searching…</p>
               ) : results.length === 0 ? (
-                <p className="p-4 text-center text-xs text-slate-500">No matching records found.</p>
+                <p className="p-4 text-center text-xs text-faint">No matching records found.</p>
               ) : (
                 results.map((hit, i) => (
                   <button
@@ -120,13 +120,13 @@ export function GlobalSearch() {
                     onClick={() => go(hit)}
                     aria-current={i === active}
                     ref={i === active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                    className={`flex w-full items-center justify-between px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800 ${i === active ? 'bg-slate-100 dark:bg-slate-800' : ''}`}
+                    className={`flex w-full items-center justify-between px-4 py-2.5 text-left hover:bg-subtle ${i === active ? 'bg-subtle' : ''}`}
                   >
                     <div>
-                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{hit.title}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">{hit.subtitle}</p>
+                      <p className="text-sm font-medium text-fg">{hit.title}</p>
+                      <p className="text-xs text-faint">{hit.subtitle}</p>
                     </div>
-                    <span className="rounded bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                    <span className="rounded bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-text">
                       {hit.product} · {hit.type}
                     </span>
                   </button>

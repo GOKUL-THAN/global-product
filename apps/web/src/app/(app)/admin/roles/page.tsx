@@ -11,11 +11,11 @@ export default function Roles() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Roles & permissions</h1>{canManage && <button className={btn} onClick={() => setCreating(true)}>New custom role</button>}</div>
-      {msg && <p role="alert" className="text-sm text-red-600">{msg}</p>}
+      {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
       <DataTable rows={data ?? null} error={error}
         columns={[{ header: 'Role', cell: (r: any) => r.name }, { header: 'Type', cell: (r: any) => (r.isSystem ? 'System' : 'Custom') }, { header: 'Users', cell: (r: any) => r.users }, { header: 'Permissions', cell: (r: any) => r.permissions.length },
-          { header: '', cell: (r: any) => <div className="flex gap-3 text-indigo-600"><button onClick={() => setView(r)}>View</button>
-            {canManage && !r.isSystem && <button className="text-red-600" onClick={async () => { if (!confirm(`Delete role "${r.name}"?`)) return; try { await api(`/admin/roles/${r.id}`, { method: 'DELETE' }); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Delete</button>}</div> }]} />
+          { header: '', cell: (r: any) => <div className="flex gap-3 text-accent-text"><button onClick={() => setView(r)}>View</button>
+            {canManage && !r.isSystem && <button className="text-danger" onClick={async () => { if (!confirm(`Delete role "${r.name}"?`)) return; try { await api(`/admin/roles/${r.id}`, { method: 'DELETE' }); reload(); } catch (e) { setMsg(errMsg(e)); } }}>Delete</button>}</div> }]} />
       {view && <Modal title={view.name} onClose={() => setView(null)}><ul className="max-h-72 overflow-auto text-sm">{view.permissions.map((p: string) => <li key={p} className="border-b py-1">{p}</li>)}</ul></Modal>}
       {creating && <CreateRole mine={me.permissions} onClose={() => setCreating(false)} onDone={reload} />}
     </div>
@@ -29,10 +29,10 @@ function CreateRole({ mine, onClose, onDone }: { mine: string[]; onClose: () => 
   return (
     <Modal title="New custom role" onClose={onClose}>
       <input aria-label="Role name" placeholder="Role name" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
-      <p className="mt-2 text-xs text-slate-500">You can only grant permissions you hold yourself.</p>
+      <p className="mt-2 text-xs text-faint">You can only grant permissions you hold yourself.</p>
       <div className="mt-2 max-h-64 space-y-2 overflow-auto">{Object.entries(groups).map(([g, ps]) => <fieldset key={g} className="text-sm"><legend className="font-medium capitalize">{g}</legend>
         {ps.map((p) => <label key={p} className="mr-3 inline-flex items-center gap-1"><input type="checkbox" checked={sel.has(p)} onChange={() => toggle(p)} />{p.split('.').slice(1).join('.')}</label>)}</fieldset>)}</div>
-      {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
+      {err && <p role="alert" className="mt-2 text-sm text-danger">{err}</p>}
       <div className="mt-3 flex justify-end gap-2"><button className={btn2} onClick={onClose}>Cancel</button>
         <button className={btn} disabled={name.trim().length < 2 || !sel.size} onClick={async () => { try { await post('/admin/roles', { name: name.trim(), permissions: [...sel] }); onDone(); onClose(); } catch (e) { setErr(errMsg(e)); } }}>Create</button></div>
     </Modal>

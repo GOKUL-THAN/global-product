@@ -11,8 +11,8 @@ export default function CashFlow() {
   return (
     <div className="space-y-4"><h1 className="text-2xl font-semibold">Cash flow</h1>
       <div className="flex gap-2"><input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls + ' max-w-[10rem]'} /><input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls + ' max-w-[10rem]'} /></div>
-      {error && <p role="alert" className="text-red-600">{error}</p>}
-      {d && <div className="max-w-2xl rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200"><p className="text-slate-500">{d.from} to {d.to} · cash and bank accounts</p>
+      {error && <p role="alert" className="text-danger">{error}</p>}
+      {d && <div className="max-w-2xl rounded-lg bg-surface p-4 text-sm ring-1 ring-line"><p className="text-faint">{d.from} to {d.to} · cash and bank accounts</p>
         <table className="w-full"><tbody><Row bold a="Opening balance" b={d.openingPaise} />
           {(['operating', 'financing'] as const).flatMap((g) => [<tr key={g}><td colSpan={2} className="pt-3 font-medium capitalize">{g} activities</td></tr>,
             ...d.items.filter((i: any) => i.activity === g).map((i: any) => <Row key={i.code} a={i.name} b={i.amountPaise} />), <Row key={g + 't'} bold a={`Net from ${g}`} b={g === 'operating' ? d.operatingPaise : d.financingPaise} />])}

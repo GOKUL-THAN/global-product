@@ -12,7 +12,7 @@ export default function Instructions() {
   return (
     <div className="max-w-3xl space-y-4">
       <h1 className="text-2xl font-semibold">Assistant instructions</h1>
-      <p className="text-sm text-slate-600">Added to every new conversation. They cannot replace the assistant’s safety rules.</p>
+      <p className="text-sm text-muted">Added to every new conversation. They cannot replace the assistant’s safety rules.</p>
       {note}
       <textarea aria-label="Instructions" rows={6} maxLength={4000} value={text ?? current} onChange={(e) => setText(e.target.value)} className={inputCls} />
       <button className={btn} disabled={text === null} onClick={() => run(() => post('/ai/instructions', { text }), 'Saved as a new version')}>Save new version</button>

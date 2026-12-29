@@ -11,8 +11,8 @@ export default function SignRequest() {
   const me = useMe(); const canWrite = me.permissions.includes('sign.write');
   const { data: req, error, reload } = useList<any>(() => api(`/sign/requests/${id}`), [id]);
   const [msg, setMsg] = useState('');
-  if (error) return <p role="alert" className="text-red-600">{error}</p>;
-  if (!req) return <p className="text-slate-500">Loading…</p>;
+  if (error) return <p role="alert" className="text-danger">{error}</p>;
+  if (!req) return <p className="text-faint">Loading…</p>;
   const act = async (fn: () => Promise<unknown>, ok: string) => { setMsg(''); try { await fn(); setMsg(ok); reload(); } catch (e) { setMsg(errMsg(e)); } };
   const certificate = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(req, null, 2)], { type: 'application/json' }));
@@ -20,18 +20,18 @@ export default function SignRequest() {
   };
   return (
     <div className="space-y-4">
-      <Link href={`/sign/documents/${req.documentId}`} className="text-sm text-indigo-600">← {req.document.title}</Link>
+      <Link href={`/sign/documents/${req.documentId}`} className="text-sm text-accent-text">← {req.document.title}</Link>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">{req.title} <span className="rounded bg-slate-100 px-2 py-0.5 align-middle text-xs">{req.status}</span></h1>
+        <h1 className="text-2xl font-semibold">{req.title} <span className="rounded bg-subtle px-2 py-0.5 align-middle text-xs">{req.status}</span></h1>
         <div className="flex gap-2">
           {canWrite && req.status === 'SENT' && <button className={btn} onClick={() => act(() => post(`/sign/requests/${id}/remind`), 'A new link was emailed')}>Send reminder</button>}
           <button className={btn2} onClick={() => act(async () => reload(), 'Refreshed')}>Refresh</button>
           <button className={btn2} onClick={certificate}>Download record</button>
-          {canWrite && req.status === 'SENT' && <button className="text-red-600" onClick={() => confirm('Cancel this request?') && act(() => post(`/sign/requests/${id}/cancel`), 'Request cancelled')}>Cancel request</button>}
+          {canWrite && req.status === 'SENT' && <button className="text-danger" onClick={() => confirm('Cancel this request?') && act(() => post(`/sign/requests/${id}/cancel`), 'Request cancelled')}>Cancel request</button>}
         </div>
       </div>
       {msg && <p role="status" className="text-sm">{msg}</p>}
-      <p className="break-all text-xs text-slate-500">Document SHA-256: {req.documentSha256}{req.expiresAt && ` · expires ${new Date(req.expiresAt).toLocaleDateString()}`}</p>
+      <p className="break-all text-xs text-faint">Document SHA-256: {req.documentSha256}{req.expiresAt && ` · expires ${new Date(req.expiresAt).toLocaleDateString()}`}</p>
       <h2 className="font-semibold">Signers</h2>
       <DataTable rows={req.signatures} columns={[
         { header: '#', cell: (s: any) => s.order }, { header: 'Signer', cell: (s: any) => (s.signatoryName ? `${s.signatoryName} <${s.signatoryEmail}>` : s.signatoryEmail) }, { header: 'Status', cell: (s: any) => s.status },

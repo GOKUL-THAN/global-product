@@ -57,27 +57,27 @@ function Inner() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Global One Workspace</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">Welcome, {me.user.fullName} · Roles: {me.roles.map((r) => r.name).join(', ')}</p>
+          <p className="text-sm text-muted">Welcome, {me.user.fullName} · Roles: {me.roles.map((r) => r.name).join(', ')}</p>
         </div>
         {quick.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {quick.map((q) => (
-              <Link key={q.href} href={q.href} className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700">{q.label}</Link>
+              <Link key={q.href} href={q.href} className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover">{q.label}</Link>
             ))}
           </div>
         )}
       </div>
 
-      {product && <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm">{product.name} is authorized for you, but its module is not built yet.</div>}
+      {product && <div className="rounded-lg border border-warn bg-warn-soft p-4 text-sm">{product.name} is authorized for you, but its module is not built yet.</div>}
 
       <Executive />
 
       {usage && (
         <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
           {Object.entries(usage).map(([k, v]) => (
-            <div key={k} className="rounded-lg bg-white p-4 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+            <div key={k} className="rounded-lg bg-surface p-4 ring-1 ring-line">
               <div className="text-2xl font-semibold">{v}</div>
-              <div className="text-xs text-slate-500">{k.replace(/([A-Z])/g, ' $1').toLowerCase()}</div>
+              <div className="text-xs text-faint">{k.replace(/([A-Z])/g, ' $1').toLowerCase()}</div>
             </div>
           ))}
         </section>
@@ -86,21 +86,21 @@ function Inner() {
       {(favProducts.length > 0 || recentProducts.length > 0) && (
         <div className="grid gap-4 md:grid-cols-2">
           {favProducts.length > 0 && (
-            <section className="rounded-lg bg-white p-4 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
-              <h2 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-300">★ Favorite Applications</h2>
+            <section className="rounded-lg bg-surface p-4 ring-1 ring-line">
+              <h2 className="mb-2 text-sm font-semibold text-fg">★ Favorite Applications</h2>
               <div className="flex flex-wrap gap-2">
                 {favProducts.map((p) => (
-                  <Link key={p.key} href={PRODUCT_HOME[p.key]} onClick={() => recordRecent(p.key)} className="rounded-md bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-300">{p.name}</Link>
+                  <Link key={p.key} href={PRODUCT_HOME[p.key]} onClick={() => recordRecent(p.key)} className="rounded-md bg-accent-soft px-3 py-1.5 text-sm font-medium text-accent-text hover:bg-accent-soft">{p.name}</Link>
                 ))}
               </div>
             </section>
           )}
           {recentProducts.length > 0 && (
-            <section className="rounded-lg bg-white p-4 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
-              <h2 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-300">Recently Used</h2>
+            <section className="rounded-lg bg-surface p-4 ring-1 ring-line">
+              <h2 className="mb-2 text-sm font-semibold text-fg">Recently Used</h2>
               <div className="flex flex-wrap gap-2">
                 {recentProducts.map((p) => (
-                  <Link key={p.key} href={PRODUCT_HOME[p.key]} onClick={() => recordRecent(p.key)} className="rounded-md border border-slate-200 px-3 py-1.5 text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">{p.name}</Link>
+                  <Link key={p.key} href={PRODUCT_HOME[p.key]} onClick={() => recordRecent(p.key)} className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-subtle">{p.name}</Link>
                 ))}
               </div>
             </section>
@@ -116,17 +116,17 @@ function Inner() {
             value={appQuery}
             onChange={(e) => setAppQuery(e.target.value)}
             placeholder="Filter applications…"
-            className="w-56 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+            className="w-56 rounded-md border border-line-strong px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
           />
         </div>
         <div className="grid gap-3 md:grid-cols-3">
           {filtered.map((p) => PRODUCT_HOME[p.key] ? (
-            <div key={p.key} className="flex items-center justify-between rounded-lg bg-white p-4 ring-1 ring-slate-200 hover:ring-indigo-400 dark:bg-slate-900 dark:ring-slate-800">
+            <div key={p.key} className="flex items-center justify-between rounded-lg bg-surface p-4 ring-1 ring-line hover:ring-accent">
               <Link href={PRODUCT_HOME[p.key]} onClick={() => recordRecent(p.key)} className="flex-1 font-medium">{p.name}</Link>
               <button type="button" aria-label={`Pin ${p.name}`} onClick={() => toggleFav(p.key)} className={`ml-2 text-sm ${favs.includes(p.key) ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'}`}>★</button>
             </div>
           ) : (
-            <div key={p.key} className="rounded-lg bg-slate-50 p-4 text-slate-500 ring-1 ring-slate-200">{p.name}<span className="ml-2 text-xs">not built yet</span></div>
+            <div key={p.key} className="rounded-lg bg-subtle p-4 text-faint ring-1 ring-line">{p.name}<span className="ml-2 text-xs">not built yet</span></div>
           ))}
         </div>
       </section>

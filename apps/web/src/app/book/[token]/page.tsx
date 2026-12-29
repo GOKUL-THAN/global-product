@@ -17,15 +17,15 @@ export default function BookAppointment() {
     catch (x) { setErr(errMsg(x)); setSlot(''); loadSlots(date); }
   }
   if (done) return <p role="status" className="p-10 text-center">You are booked for {done}.</p>;
-  if (!info) return <p role={err ? 'alert' : undefined} className="p-10 text-center text-slate-600">{err || 'Loading…'}</p>;
+  if (!info) return <p role={err ? 'alert' : undefined} className="p-10 text-center text-muted">{err || 'Loading…'}</p>;
   return (
     <main className="mx-auto max-w-md space-y-4 p-8">
-      <h1 className="text-2xl font-semibold">{info.name}</h1><p className="text-sm text-slate-600">{info.business} · {info.durationMinutes} minutes · times shown in your time zone</p>
+      <h1 className="text-2xl font-semibold">{info.name}</h1><p className="text-sm text-muted">{info.business} · {info.durationMinutes} minutes · times shown in your time zone</p>
       <label className="block text-sm">Day<input type="date" min={new Date().toISOString().slice(0, 10)} value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></label>
-      {date && !slots.length && <p className="text-sm text-slate-500">No free times that day.</p>}
+      {date && !slots.length && <p className="text-sm text-faint">No free times that day.</p>}
       <div className="flex flex-wrap gap-2">{slots.map((s) => <button key={s} type="button" aria-pressed={slot === s} className={slot === s ? btn : btn2} onClick={() => setSlot(s)}>{new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</button>)}</div>
       {slot && <form onSubmit={book} className="space-y-3"><label className="block text-sm">Your name<input required minLength={2} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></label><label className="block text-sm">Email<input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} /></label><button className={btn}>Confirm booking</button></form>}
-      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
     </main>
   );
 }

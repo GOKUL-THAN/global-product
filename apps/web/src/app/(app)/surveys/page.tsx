@@ -20,7 +20,7 @@ export default function Surveys() {
       {note}
       <DataTable rows={list.data} error={list.error} empty="No surveys yet" columns={[
         { header: 'Title', cell: (r: any) => r.title }, { header: 'Status', cell: (r: any) => r.status }, { header: 'Responses', cell: (r: any) => r.responses },
-        { header: 'Link', cell: (r: any) => (r.status === 'OPEN' ? <a className="text-indigo-600" href={`/survey/${r.publicToken}`} target="_blank">open</a> : '—') },
+        { header: 'Link', cell: (r: any) => (r.status === 'OPEN' ? <a className="text-accent-text" href={`/survey/${r.publicToken}`} target="_blank">open</a> : '—') },
         { header: '', key: 'a', cell: (r: any) => <span className="space-x-2">
           <button className={btn2} onClick={() => run(() => post(`/surveys/${r.id}/status`, { status: r.status === 'OPEN' ? 'CLOSED' : 'OPEN' }))}>{r.status === 'OPEN' ? 'Close' : 'Open'}</button>
           <button className={btn2} onClick={() => run(async () => setResults(await api(`/surveys/${r.id}/results`)), '')}>Results</button>
@@ -29,7 +29,7 @@ export default function Surveys() {
       {adding && <FormModal title="New survey" onClose={() => setAdding(false)} onSubmit={async (v) => { await post('/surveys', { title: v.title, questions: parse(v.questions) }); list.reload(); }}
         fields={[{ name: 'title', label: 'Title', required: true }, { name: 'questions', label: HELP, type: 'textarea', required: true }]} />}
       {results && <Modal title={`${results.title}: ${results.responses} responses`} onClose={() => setResults(null)}>
-        <ul className="max-h-[60vh] space-y-3 overflow-y-auto text-sm">{results.questions.map((q: any) => <li key={q.key}><b>{q.label}</b> <span className="text-slate-500">({q.answered} answered)</span>
+        <ul className="max-h-[60vh] space-y-3 overflow-y-auto text-sm">{results.questions.map((q: any) => <li key={q.key}><b>{q.label}</b> <span className="text-faint">({q.answered} answered)</span>
           {q.average !== undefined && <p>Average {q.average ?? '—'}{q.score !== undefined && ` · NPS ${q.score ?? '—'}`}</p>}
           {q.counts && <ul>{Object.entries(q.counts).map(([k, n]) => <li key={k}>{k}: {String(n)}</li>)}</ul>}
           {q.answers && <ul className="list-disc pl-5">{q.answers.map((a: string, i: number) => <li key={i}>{a}</li>)}</ul>}</li>)}</ul>

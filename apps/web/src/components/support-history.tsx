@@ -7,10 +7,10 @@ import { useList } from '@/components/ui';
 export function SupportHistory({ query }: { query: string }) {
   const { data, error } = useList(() => api(`/desk/customer-history?${query}`), [query]);
   return (
-    <section className="rounded-lg bg-white p-4 ring-1 ring-slate-200">
+    <section className="rounded-lg bg-surface p-4 ring-1 ring-line">
       <h2 className="mb-2 font-medium">Support history{data ? ` (${data.open} open)` : ''}</h2>
-      {error ? <p className="text-sm text-slate-500">{error}</p> : !data ? <p className="text-sm text-slate-500">Loading…</p> : !data.items.length ? <p className="text-sm text-slate-500">No tickets</p>
-        : data.items.map((t: any) => <Link key={t.id} href={`/desk/tickets/${t.id}`} className="block py-1 text-sm text-indigo-600">{t.code} · {t.subject} <span className="text-slate-500">{t.status}</span></Link>)}
+      {error ? <p className="text-sm text-faint">{error}</p> : !data ? <p className="text-sm text-faint">Loading…</p> : !data.items.length ? <p className="text-sm text-faint">No tickets</p>
+        : data.items.map((t: any) => <Link key={t.id} href={`/desk/tickets/${t.id}`} className="block py-1 text-sm text-accent-text">{t.code} · {t.subject} <span className="text-faint">{t.status}</span></Link>)}
     </section>
   );
 }

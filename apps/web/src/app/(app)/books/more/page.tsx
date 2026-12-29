@@ -60,14 +60,14 @@ export default function BooksMore() {
 
       <label className="block text-sm">Period<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className={inputCls + ' max-w-[12rem]'} /></label>
       <Section title="GSTR-3B working">
-        {gst.error && <p role="alert" className="text-sm text-red-600">{gst.error}</p>}
+        {gst.error && <p role="alert" className="text-sm text-danger">{gst.error}</p>}
         {gst.data && <>
           <DataTable rows={boxes.map(([k, label]) => ({ id: k, label, ...gst.data[k] }))} columns={[
             { header: 'Box', cell: (r: any) => r.label }, { header: 'Taxable', cell: (r: any) => inr(r.taxablePaise) }, { header: 'IGST', cell: (r: any) => inr(r.igstPaise) },
             { header: 'CGST', cell: (r: any) => inr(r.cgstPaise) }, { header: 'SGST', cell: (r: any) => inr(r.sgstPaise) }, { header: 'Cess', cell: (r: any) => inr(r.cessPaise) },
           ]} />
           <p className="text-sm">Nil-rated supplies {inr(gst.data.outwardNilRatedPaise)} · Estimated cash payable <b>{inr(gst.data.estimatedCashPayablePaise)}</b></p>
-          <p className="text-xs text-slate-500">{gst.data.note}</p>
+          <p className="text-xs text-faint">{gst.data.note}</p>
         </>}
       </Section>
       <Section title="All companies you can read (no inter-company eliminations)">

@@ -12,10 +12,10 @@ export default function Components() {
   const list = useList(() => api('/people/payroll/components'), []); const [adding, setAdding] = useState(false); const [err, setErr] = useState('');
   return (
     <div className="space-y-4">
-      <Link href="/people/payroll" className="text-sm text-indigo-600">← Payroll</Link>
+      <Link href="/people/payroll" className="text-sm text-accent-text">← Payroll</Link>
       <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Pay components</h1><div className="flex gap-2"><button className={btn2} onClick={async () => { setErr(''); try { const r = await post('/people/payroll-template/india'); setErr(`${r.added.length ? 'Added ' + r.added.join(', ') : 'Nothing new to add'}. ${r.note}`); list.reload(); } catch (x) { setErr(errMsg(x)); } }}>Load India starter set</button><button className={btn} onClick={() => setAdding(true)}>Add component</button></div></div>
-      <p className="rounded bg-amber-50 p-3 text-sm text-amber-900">No statutory rates are built in. Confirm every rate and ceiling (PF, ESI, professional tax, TDS) with a qualified payroll adviser before you finalize a run. Changes apply when a draft run is recalculated.</p>
-      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      <p className="rounded bg-warn-soft p-3 text-sm text-warn">No statutory rates are built in. Confirm every rate and ceiling (PF, ESI, professional tax, TDS) with a qualified payroll adviser before you finalize a run. Changes apply when a draft run is recalculated.</p>
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <DataTable rows={list.data} error={list.error} loading empty="No components: payslips show the whole salary with no deductions" columns={[
         { header: 'Code', cell: (c: any) => c.code }, { header: 'Name', cell: (c: any) => c.name }, { header: 'Type', cell: (c: any) => c.kind }, { header: 'Calculation', cell: (c: any) => CALC[c.calc] },
         { header: 'Value', cell: (c: any) => (c.calc === 'FIXED' ? inr(c.value) : c.calc === 'SLAB' ? (c.slabs ?? []).map((s: any) => `${s.uptoPaise === null ? 'above' : 'to ' + inr(s.uptoPaise)}: ${inr(s.amountPaise)}`).join('; ') : `${c.value / 100}%`) }, { header: 'Wage ceiling', cell: (c: any) => (c.wageCeilingPaise === null ? '—' : inr(c.wageCeilingPaise)) },

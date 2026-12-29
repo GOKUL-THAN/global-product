@@ -17,7 +17,7 @@ export default function Orders() {
     <div className="space-y-4"><div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">{k.title}</h1>{canWrite && <button className={btn} onClick={() => setCreating(true)}>New {kind === 'purchase' ? 'purchase' : 'sales'} order</button>}</div>
       <select aria-label="Status filter" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={inputCls + ' max-w-[12rem]'}><option value="">All statuses</option>{(kind === 'purchase' ? ['DRAFT', 'ORDERED', 'PARTIAL', 'RECEIVED', 'CANCELLED'] : ['DRAFT', 'CONFIRMED', 'PARTIAL', 'FULFILLED', 'CANCELLED']).map((s) => <option key={s}>{s}</option>)}</select>
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage}
-        columns={[{ header: 'Number', cell: (o: any) => <Link className="text-indigo-600" href={`/inventory/orders/${kind}/${o.id}`}>{o.number ?? '(draft)'}</Link> }, { header: k.partner[0].toUpperCase() + k.partner.slice(1), cell: label }, { header: 'Status', cell: (o: any) => o.status }, { header: 'Lines', cell: (o: any) => o.lines.length }, { header: 'Total', cell: (o: any) => inr(o.totalPaise) }]} />
+        columns={[{ header: 'Number', cell: (o: any) => <Link className="text-accent-text" href={`/inventory/orders/${kind}/${o.id}`}>{o.number ?? '(draft)'}</Link> }, { header: k.partner[0].toUpperCase() + k.partner.slice(1), cell: label }, { header: 'Status', cell: (o: any) => o.status }, { header: 'Lines', cell: (o: any) => o.lines.length }, { header: 'Total', cell: (o: any) => inr(o.totalPaise) }]} />
       {creating && <NewOrder kind={kind} onClose={() => setCreating(false)} onDone={reload} />}
     </div>
   );
@@ -47,7 +47,7 @@ function NewOrder({ kind, onClose, onDone }: { kind: string; onClose: () => void
           <input aria-label={`Quantity ${i + 1}`} type="number" min="1" value={l.qty} onChange={(e) => upd(i, 'qty', e.target.value)} className={inputCls + ' w-20'} />
           <input aria-label={`${k.priceLabel} ${i + 1}`} type="number" min="0" step="0.01" placeholder="₹" value={l.price} onChange={(e) => upd(i, 'price', e.target.value)} className={inputCls + ' w-28'} /></div>)}
         <button type="button" className={btn2} onClick={() => setLines([...lines, { productId: '', qty: '1', price: '' }])}>+ Line</button>
-        <p>Total {inr(total)}</p>{err && <p role="alert" className="text-red-600">{err}</p>}</div>
+        <p>Total {inr(total)}</p>{err && <p role="alert" className="text-danger">{err}</p>}</div>
       <div className="mt-3 flex justify-end gap-2"><button className={btn2} onClick={onClose}>Cancel</button><button className={btn} disabled={!partner || !wh || lines.some((l) => !l.productId || !(Number(l.qty) > 0) || l.price === '')} onClick={save}>Save draft</button></div>
     </Modal>
   );

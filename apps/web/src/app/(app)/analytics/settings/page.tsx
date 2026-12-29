@@ -15,7 +15,7 @@ export default function AnalyticsSettings() {
       <h1 className="text-2xl font-semibold">Time zone & PDF export</h1>
       {note}
       <Section title="Reporting time zone">
-        <p className="text-sm text-slate-600">Days and months in trends are cut in: <b>{settings.data?.timeZone ?? '…'}</b></p>
+        <p className="text-sm text-muted">Days and months in trends are cut in: <b>{settings.data?.timeZone ?? '…'}</b></p>
         <div className="flex gap-2"><input aria-label="Time zone" list="zones" value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Asia/Kolkata" className={inputCls + ' max-w-xs'} />
           <datalist id="zones">{['UTC', 'Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London', 'America/New_York'].map((z) => <option key={z} value={z} />)}</datalist>
           <button className={btn} disabled={!zone} onClick={() => run(() => api('/analytics/settings', { method: 'PUT', body: JSON.stringify({ timeZone: zone }) }))}>Save</button></div>

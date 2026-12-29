@@ -33,23 +33,23 @@ export default function Security() {
   return (
     <div className="max-w-3xl space-y-6">
       <h1 className="text-2xl font-semibold">Security</h1>
-      {me.mfaRequired && <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">Your organization requires two-factor authentication. Set it up below to use the rest of the suite.</p>}
-      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}{msg && <p role="status" className="text-sm text-green-700">{msg}</p>}
-      <section className="space-y-3 rounded-lg bg-white p-4 ring-1 ring-slate-200">
+      {me.mfaRequired && <p role="alert" className="rounded-md bg-warn-soft p-3 text-sm text-warn">Your organization requires two-factor authentication. Set it up below to use the rest of the suite.</p>}
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}{msg && <p role="status" className="text-sm text-success">{msg}</p>}
+      <section className="space-y-3 rounded-lg bg-surface p-4 ring-1 ring-line">
         <h2 className="font-medium">Two-factor authentication (authenticator app)</h2>
-        <p className="text-sm text-slate-600">Status: <b>{enabled ? 'Enabled' : 'Not enabled'}</b></p>
+        <p className="text-sm text-muted">Status: <b>{enabled ? 'Enabled' : 'Not enabled'}</b></p>
         {!enabled && !setup && <button className={btn} onClick={() => run(async () => setSetup(await post('/auth/mfa/setup')), 'Scan the QR code, then enter a code to confirm.')}>Set up</button>}
         {!enabled && setup && <div className="space-y-2">
           {qr && <img src={qr} alt="MFA QR code" width={180} height={180} />}
-          <p className="text-xs text-slate-600">Can’t scan? Enter this key manually: <code className="select-all rounded bg-slate-100 px-1">{setup.secret}</code></p>
+          <p className="text-xs text-muted">Can’t scan? Enter this key manually: <code className="select-all rounded bg-subtle px-1">{setup.secret}</code></p>
           <div className="flex gap-2"><input aria-label="Authenticator code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} inputMode="numeric" className={inputCls + ' max-w-[8rem]'} />
             <button className={btn} onClick={() => run(() => post('/auth/mfa/enable', { code }), 'Two-factor authentication enabled.', true)}>Enable</button></div></div>}
         {enabled && <div className="flex gap-2"><input aria-label="Authenticator code" placeholder="Code to disable" value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} className={inputCls + ' max-w-[10rem]'} />
           <button className={btn2} onClick={() => run(() => post('/auth/mfa/disable', { code }), 'Two-factor authentication disabled.', true)}>Disable</button></div>}
       </section>
-      <form onSubmit={changePassword} className="space-y-3 rounded-lg bg-white p-4 ring-1 ring-slate-200">
+      <form onSubmit={changePassword} className="space-y-3 rounded-lg bg-surface p-4 ring-1 ring-line">
         <h2 className="font-medium">Change password</h2>
-        <p className="text-sm text-slate-600">At least 10 characters with upper case, lower case and a digit. Your other sessions will be signed out.</p>
+        <p className="text-sm text-muted">At least 10 characters with upper case, lower case and a digit. Your other sessions will be signed out.</p>
         {([['currentPassword', 'Current password', 'current-password'], ['newPassword', 'New password', 'new-password'], ['confirm', 'Repeat new password', 'new-password']] as const).map(([name, label, auto]) =>
           <label key={name} className="block max-w-sm text-sm">{label}<input name={name} type="password" autoComplete={auto} required className={inputCls} /></label>)}
         <button className={btn} disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
@@ -57,7 +57,7 @@ export default function Security() {
       <section className="space-y-2"><h2 className="font-medium">Active sessions</h2>
         <DataTable rows={sessions.data ?? null} error={sessions.error}
           columns={[{ header: 'Started', cell: (s: any) => new Date(s.createdAt).toLocaleString() }, { header: 'IP', cell: (s: any) => s.ip ?? '—' }, { header: 'Device', cell: (s: any) => (s.userAgent ?? '—').slice(0, 50) },
-            { header: '', cell: (s: any) => <button className="text-red-600" onClick={() => run(async () => { await api(`/auth/sessions/${s.id}`, { method: 'DELETE' }); sessions.reload(); }, 'Session revoked')}>Revoke</button> }]} /></section>
+            { header: '', cell: (s: any) => <button className="text-danger" onClick={() => run(async () => { await api(`/auth/sessions/${s.id}`, { method: 'DELETE' }); sessions.reload(); }, 'Session revoked')}>Revoke</button> }]} /></section>
       <section className="space-y-2"><h2 className="font-medium">Recent sign-in and security activity</h2>
         <DataTable rows={activity.data ?? null} error={activity.error} empty="Nothing recorded yet"
           columns={[{ header: 'When', cell: (a: any) => new Date(a.createdAt).toLocaleString() }, { header: 'Event', cell: (a: any) => EVENTS[a.action] ?? a.action }, { header: 'IP', cell: (a: any) => a.ip ?? '—' }]} /></section>

@@ -15,13 +15,13 @@ export default function Segments() {
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Contact segments</h1>
         {canWrite && <button className={btn} onClick={() => setCreating(true)}>New segment</button>}</div>
       <div className="flex gap-2"><input aria-label="Search segments" placeholder="Search name" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} /></div>
-      {msg && <p role="status" className="text-sm text-slate-700">{msg}</p>}
-      <p className="text-xs text-slate-500">Conditions are a JSON array of filters over CRM contacts, e.g. field equals value. Supported fields: firstName, lastName, email, phone, city, state, source.</p>
+      {msg && <p role="status" className="text-sm text-fg">{msg}</p>}
+      <p className="text-xs text-faint">Conditions are a JSON array of filters over CRM contacts, e.g. field equals value. Supported fields: firstName, lastName, email, phone, city, state, source.</p>
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage} empty="No segments yet"
         columns={[
           { header: 'Name', cell: (r: any) => <span className="font-medium">{r.name}</span> },
           { header: 'Members', cell: (r: any) => r.memberCount },
-          { header: '', cell: (r: any) => canWrite ? (<button className="text-red-600" onClick={() => onDelete(r.id)}>Delete</button>) : null },
+          { header: '', cell: (r: any) => canWrite ? (<button className="text-danger" onClick={() => onDelete(r.id)}>Delete</button>) : null },
         ]} />
       {creating && <FormModal title="New segment" onClose={() => setCreating(false)} onSubmit={async (v) => {
         try { v.conditions = JSON.parse(v.conditions || '[]'); } catch { setMsg('Conditions must be valid JSON'); return; }

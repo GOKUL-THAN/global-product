@@ -25,16 +25,16 @@ export default function Deals() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Deals pipeline</h1>{(pipelines.data?.length ?? 0) > 1 && <select aria-label="Pipeline" className="rounded-md border px-2 py-1 text-sm" value={pipelineId} onChange={(e) => setPipelineId(e.target.value)}>{pipelines.data.map((p: any) => <option key={p.id ?? 'default'} value={p.id ?? 'default'}>{p.name}</option>)}</select>}{canWrite && <button className={btn} onClick={() => setCreating(true)}>New deal</button>}</div>
-      {(error || msg) && <p role="alert" className="text-sm text-red-600">{error || msg}</p>}
+      {(error || msg) && <p role="alert" className="text-sm text-danger">{error || msg}</p>}
       <div className="grid auto-cols-[15rem] grid-flow-col gap-3 overflow-x-auto pb-2">
         {stages.map((s) => { const items = (data?.items ?? []).filter((d: any) => d.stage === s);
-          return <section key={s} aria-label={label(s)} className="rounded-lg bg-slate-100 p-2">
-            <h2 className="px-1 text-xs font-semibold text-slate-600">{label(s)} · {items.length} · {inr(items.reduce((a: number, d: any) => a + d.amountPaise, 0))}</h2>
-            <div className="mt-2 space-y-2">{items.map((d: any) => <article key={d.id} className="rounded-md bg-white p-2 text-sm shadow-sm">
-              <Link href={`/crm/deals/${d.id}`} className="font-medium text-indigo-700">{d.name}</Link><div className="text-xs text-slate-500">{d.account?.name ?? 'No account'} · {inr(d.amountPaise)}</div>
+          return <section key={s} aria-label={label(s)} className="rounded-lg bg-subtle p-2">
+            <h2 className="px-1 text-xs font-semibold text-muted">{label(s)} · {items.length} · {inr(items.reduce((a: number, d: any) => a + d.amountPaise, 0))}</h2>
+            <div className="mt-2 space-y-2">{items.map((d: any) => <article key={d.id} className="rounded-md bg-surface p-2 text-sm shadow-sm">
+              <Link href={`/crm/deals/${d.id}`} className="font-medium text-accent-text">{d.name}</Link><div className="text-xs text-faint">{d.account?.name ?? 'No account'} · {inr(d.amountPaise)}</div>
               {canWrite && <select aria-label={`Move ${d.name}`} value={d.stage} onChange={(e) => move(d.id, e.target.value)} className="mt-1 w-full rounded border text-xs">{stages.map((x) => <option key={x} value={x}>{label(x)}</option>)}</select>}
-              {canWrite && d.stage !== 'WON' && d.stage !== 'LOST' && <Link href={`/crm/quotes/new?dealId=${d.id}`} className="mt-1 block text-xs text-indigo-600">New quote</Link>}
-              {d.lostReason && <div className="text-xs text-red-600">Lost: {d.lostReason}</div>}</article>)}</div></section>; })}
+              {canWrite && d.stage !== 'WON' && d.stage !== 'LOST' && <Link href={`/crm/quotes/new?dealId=${d.id}`} className="mt-1 block text-xs text-accent-text">New quote</Link>}
+              {d.lostReason && <div className="text-xs text-danger">Lost: {d.lostReason}</div>}</article>)}</div></section>; })}
       </div>
       {creating && <FormModal title="New deal" onClose={() => setCreating(false)}
         onSubmit={async (v) => { const { amount, ...rest } = v; await post('/crm/deals', { ...(splitCustom(rest, cf.defs) as object), ...(pipelineId === 'default' ? {} : { pipelineId }), amountPaise: Math.round(Number(amount ?? 0) * 100) }); reload(); }}

@@ -24,12 +24,12 @@ const monthName = (s: string) => new Date(`${s}-01T00:00:00Z`).toLocaleDateStrin
 function Card({ label, value, href, change, goodWhen = 'up', note }: { label: string; value: React.ReactNode; href: string; change?: Pair; goodWhen?: 'up' | 'down'; note?: string }) {
   const c = change?.changePct;
   return (
-    <Link href={href} className="block rounded-lg bg-white p-4 ring-1 ring-slate-200 hover:ring-indigo-400">
-      <div className="text-xs text-slate-500">{label}</div>
+    <Link href={href} className="block rounded-lg bg-surface p-4 ring-1 ring-line hover:ring-accent">
+      <div className="text-xs text-faint">{label}</div>
       <div className="text-2xl font-semibold">{value}</div>
-      {change && <div className={`text-xs ${c === null || c === undefined || c === 0 ? 'text-slate-500' : (c > 0) === (goodWhen === 'up') ? 'text-green-700' : 'text-red-600'}`}>
+      {change && <div className={`text-xs ${c === null || c === undefined || c === 0 ? 'text-faint' : (c > 0) === (goodWhen === 'up') ? 'text-success' : 'text-danger'}`}>
         {c === null || c === undefined ? 'No earlier figure to compare' : `${c > 0 ? '▲' : c < 0 ? '▼' : '■'} ${Math.abs(c)}% vs previous period`}</div>}
-      {note && <div className="text-xs text-slate-500">{note}</div>}
+      {note && <div className="text-xs text-faint">{note}</div>}
     </Link>
   );
 }
@@ -42,19 +42,19 @@ function Trend({ rows }: { rows: NonNullable<Summary['money']>['trend'] }) {
   const max = Math.max(1, ...rows.flatMap((r) => [r.revenuePaise, r.expensesPaise]));
   const series = [{ key: 'revenuePaise', name: 'Revenue', fill: 'bg-[#2a78d6] dark:bg-[#3987e5]' }, { key: 'expensesPaise', name: 'Expenses', fill: 'bg-[#eb6834] dark:bg-[#d95926]' }] as const;
   return (
-    <section aria-label="Revenue and expenses, last 12 months" className="rounded-lg bg-white p-4 ring-1 ring-slate-200">
+    <section aria-label="Revenue and expenses, last 12 months" className="rounded-lg bg-surface p-4 ring-1 ring-line">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Revenue and expenses, last 12 months</h2>
-        <ul className="flex gap-3 text-xs text-slate-600">{series.map((s) => <li key={s.key} className="flex items-center gap-1"><span className={`inline-block h-2.5 w-2.5 rounded-sm ${s.fill}`} />{s.name}</li>)}</ul></div>
-      <p className="mt-1 text-xs text-slate-500">Tallest bar: {inr(max)}</p>
-      <div className="mt-2 flex h-36 items-end gap-1 border-b border-slate-200">
+        <ul className="flex gap-3 text-xs text-muted">{series.map((s) => <li key={s.key} className="flex items-center gap-1"><span className={`inline-block h-2.5 w-2.5 rounded-sm ${s.fill}`} />{s.name}</li>)}</ul></div>
+      <p className="mt-1 text-xs text-faint">Tallest bar: {inr(max)}</p>
+      <div className="mt-2 flex h-36 items-end gap-1 border-b border-line">
         {rows.map((r) => (
           <div key={r.month} className="flex h-full flex-1 items-end justify-center gap-0.5" title={`${monthName(r.month)}\nRevenue ${inr(r.revenuePaise)}\nExpenses ${inr(r.expensesPaise)}`}>
             {series.map((s) => <div key={s.key} className={`w-full max-w-3 rounded-t ${s.fill}`} style={{ height: `${Math.max(0, (r[s.key] / max) * 100)}%` }} />)}
           </div>))}
       </div>
-      <div className="mt-1 flex gap-1 text-[10px] text-slate-500">{rows.map((r, i) => <span key={r.month} className="flex-1 overflow-hidden whitespace-nowrap text-center">{i % 2 ? monthName(r.month) : ''}</span>)}</div>
-      <details className="mt-2 text-sm"><summary className="cursor-pointer text-indigo-600">Show as table</summary>
-        <table className="mt-2 w-full text-left"><thead className="text-slate-500"><tr><th className="py-1">Month</th><th className="py-1 text-right">Revenue</th><th className="py-1 text-right">Expenses</th></tr></thead>
+      <div className="mt-1 flex gap-1 text-[10px] text-faint">{rows.map((r, i) => <span key={r.month} className="flex-1 overflow-hidden whitespace-nowrap text-center">{i % 2 ? monthName(r.month) : ''}</span>)}</div>
+      <details className="mt-2 text-sm"><summary className="cursor-pointer text-accent-text">Show as table</summary>
+        <table className="mt-2 w-full text-left"><thead className="text-faint"><tr><th className="py-1">Month</th><th className="py-1 text-right">Revenue</th><th className="py-1 text-right">Expenses</th></tr></thead>
           <tbody>{rows.map((r) => <tr key={r.month} className="border-t"><td className="py-1">{monthName(r.month)}</td><td className="py-1 text-right tabular-nums">{inr(r.revenuePaise)}</td><td className="py-1 text-right tabular-nums">{inr(r.expensesPaise)}</td></tr>)}</tbody></table></details>
     </section>
   );
@@ -69,14 +69,14 @@ export function Executive() {
       <div className="flex flex-wrap items-center gap-2">
         <div role="group" aria-label="Period" className="flex gap-1">
           {([['month', 'This month'], ['quarter', 'This quarter'], ['year', 'Financial year']] as const).map(([k, label]) =>
-            <button key={k} type="button" aria-pressed={period === k} onClick={() => setPeriod(k)} className={period === k ? 'rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white' : btn2}>{label}</button>)}
+            <button key={k} type="button" aria-pressed={period === k} onClick={() => setPeriod(k)} className={period === k ? 'rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white' : btn2}>{label}</button>)}
         </div>
-        {d && <p className="text-xs text-slate-500">{day(d.from)} – {day(d.to)}, compared with {day(d.previousFrom)} – {day(d.previousTo)}</p>}
+        {d && <p className="text-xs text-faint">{day(d.from)} – {day(d.to)}, compared with {day(d.previousFrom)} – {day(d.previousTo)}</p>}
       </div>
-      {s.error && <p role="alert" className="text-sm text-red-600">{s.error} <button className="underline" onClick={s.reload}>Try again</button></p>}
-      {!d && !s.error && <p className="text-sm text-slate-500">Loading figures…</p>}
+      {s.error && <p role="alert" className="text-sm text-danger">{s.error} <button className="underline" onClick={s.reload}>Try again</button></p>}
+      {!d && !s.error && <p className="text-sm text-faint">Loading figures…</p>}
       {d && <>
-        {d.attention.length > 0 && <section aria-label="Needs attention" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
+        {d.attention.length > 0 && <section aria-label="Needs attention" className="rounded-lg bg-warn-soft p-4 text-sm text-warn">
           <h2 className="font-medium">Needs attention</h2>
           <ul className="mt-1 list-disc pl-5">{d.attention.map((a) => <li key={a.kind}><Link className="underline" href={a.href}>{a.count !== null && `${a.count} `}{a.text}</Link></li>)}</ul></section>}
         {d.money && <><Section title="Money">

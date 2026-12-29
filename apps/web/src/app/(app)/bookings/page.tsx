@@ -24,7 +24,7 @@ export default function Bookings() {
       <Section title="Services" action={<button className={btn} onClick={() => setEdit({})}>New service</button>}>
         <DataTable rows={services.data} error={services.error} empty="No services yet" columns={[
           { header: 'Service', cell: (r: any) => r.name }, { header: 'Length', cell: (r: any) => `${r.durationMinutes} min` }, { header: 'Open', cell: (r: any) => `${r.weekdays.map((d: number) => DAYS[d]).join(' ')} ${clock(r.startMinute)}–${clock(r.endMinute)}` },
-          { header: 'Booking page', cell: (r: any) => (r.active ? <a className="text-indigo-600" href={`/book/${r.publicToken}`} target="_blank">open</a> : 'off') },
+          { header: 'Booking page', cell: (r: any) => (r.active ? <a className="text-accent-text" href={`/book/${r.publicToken}`} target="_blank">open</a> : 'off') },
           { header: '', key: 'a', cell: (r: any) => <button className={btn2} onClick={() => setEdit(r)}>Edit</button> },
         ]} />
       </Section>

@@ -22,13 +22,13 @@ export default function Leads() {
           {canWrite && <><button className={btn2} onClick={() => setImporting(true)}>Import CSV</button><button className={btn} onClick={() => setCreating(true)}>New lead</button></>}</div></div>
       <div className="flex gap-2"><input aria-label="Search leads" placeholder="Search name, company, email" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
         <select aria-label="Status filter" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={inputCls + ' max-w-[10rem]'}><option value="">All statuses</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></div>
-      {msg && <p role="status" className="text-sm text-slate-700">{msg}</p>}
+      {msg && <p role="status" className="text-sm text-fg">{msg}</p>}
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage} empty="No leads match"
-        columns={[{ header: 'Name', cell: (r: any) => <Link className="text-indigo-600" href={`/crm/leads/${r.id}`}>{r.firstName} {r.lastName}</Link> }, { header: 'Company', cell: (r: any) => r.company ?? '—' }, { header: 'Email', cell: (r: any) => r.email ?? '—' },
+        columns={[{ header: 'Name', cell: (r: any) => <Link className="text-accent-text" href={`/crm/leads/${r.id}`}>{r.firstName} {r.lastName}</Link> }, { header: 'Company', cell: (r: any) => r.company ?? '—' }, { header: 'Email', cell: (r: any) => r.email ?? '—' },
           { header: 'Source', cell: (r: any) => r.source ?? '—' }, { header: 'Score', cell: (r: any) => r.score }, { header: 'Status', cell: (r: any) => r.status },
-          { header: '', cell: (r: any) => canWrite && <div className="flex gap-3 text-indigo-600">
+          { header: '', cell: (r: any) => canWrite && <div className="flex gap-3 text-accent-text">
             {r.status !== 'CONVERTED' && <button onClick={() => act(() => post(`/crm/leads/${r.id}/convert`, {}), 'Lead converted to contact, account and deal')}>Convert</button>}
-            <button className="text-red-600" onClick={() => confirm('Delete this lead?') && act(() => api(`/crm/leads/${r.id}`, { method: 'DELETE' }), 'Lead deleted')}>Delete</button></div> }]} />
+            <button className="text-danger" onClick={() => confirm('Delete this lead?') && act(() => api(`/crm/leads/${r.id}`, { method: 'DELETE' }), 'Lead deleted')}>Delete</button></div> }]} />
       {creating && <FormModal title="New lead" onClose={() => setCreating(false)} onSubmit={async (v) => { await post('/crm/leads', splitCustom(v, cf.defs)); reload(); }}
         fields={[{ name: 'firstName', label: 'First name', required: true }, { name: 'lastName', label: 'Last name', required: true }, { name: 'company', label: 'Company' }, { name: 'email', label: 'Email', type: 'email' }, { name: 'phone', label: 'Phone' }, { name: 'source', label: 'Source (website, referral, event…)' }, { name: 'stateCode', label: 'State code (used for territory assignment)' }, ...cf.fields]} />}
       {importing && <ImportModal onClose={() => { setImporting(false); reload(); }} />}
@@ -40,10 +40,10 @@ function ImportModal({ onClose }: { onClose: () => void }) {
   const [csv, setCsv] = useState(''); const [res, setRes] = useState<any>(null); const [err, setErr] = useState('');
   return (
     <Modal title="Import leads from CSV" onClose={onClose}>
-      <p className="mb-2 text-xs text-slate-500">Columns: firstName, lastName (required), company, email, phone, source</p>
+      <p className="mb-2 text-xs text-faint">Columns: firstName, lastName (required), company, email, phone, source</p>
       <input type="file" accept=".csv,text/csv" aria-label="CSV file" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv(await f.text()); }} className="mb-2 text-sm" />
       <textarea aria-label="CSV text" value={csv} onChange={(e) => setCsv(e.target.value)} rows={6} className={inputCls} />
-      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       {res && <p role="status" className="text-sm">Imported {res.imported}, rejected {res.rejected}{res.errors.map((e: any) => ` · row ${e.row}: ${e.error}`)}</p>}
       <div className="mt-3 flex justify-end gap-2"><button className={btn2} onClick={onClose}>Close</button>
         <button className={btn} disabled={!csv} onClick={async () => { setErr(''); try { setRes(await post('/crm/leads/import', { csv })); } catch (e) { setErr(errMsg(e)); } }}>Import</button></div>

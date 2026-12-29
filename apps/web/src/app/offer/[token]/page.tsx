@@ -11,11 +11,11 @@ export default function Offer() {
   if (!o) return <main className="p-8 text-center" role={err ? 'alert' : undefined}>{err || 'Loading…'}</main>;
   return (
     <main className="mx-auto max-w-lg space-y-3 p-6">
-      <p className="text-sm text-slate-500">{o.company}</p><h1 className="text-2xl font-semibold">Offer for {o.candidate}</h1>
+      <p className="text-sm text-faint">{o.company}</p><h1 className="text-2xl font-semibold">Offer for {o.candidate}</h1>
       <dl className="space-y-1 text-sm"><div>Position: <b>{o.designation}</b></div><div>Monthly gross: <b>{inr(Number(o.monthlyPaise))}</b></div><div>Joining date: {o.joinDate.slice(0, 10)}</div><div>Reply by: {o.expiresOn.slice(0, 10)}</div></dl>
       {o.message && <p className="whitespace-pre-wrap text-sm">{o.message}</p>}
-      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
-      {o.status !== 'SENT' ? <p role="status" className="font-medium">You {o.status === 'ACCEPTED' ? 'accepted' : 'declined'} this offer.</p> : o.expired ? <p className="text-red-600">This offer has expired.</p> : <div className="flex gap-2"><button className={btn} onClick={() => respond('ACCEPTED')}>Accept</button><button className={btn2} onClick={() => respond('DECLINED')}>Decline</button></div>}
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      {o.status !== 'SENT' ? <p role="status" className="font-medium">You {o.status === 'ACCEPTED' ? 'accepted' : 'declined'} this offer.</p> : o.expired ? <p className="text-danger">This offer has expired.</p> : <div className="flex gap-2"><button className={btn} onClick={() => respond('ACCEPTED')}>Accept</button><button className={btn2} onClick={() => respond('DECLINED')}>Decline</button></div>}
     </main>
   );
 }

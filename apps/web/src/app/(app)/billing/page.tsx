@@ -15,13 +15,13 @@ export default function Subscriptions() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">Subscriptions</h1>
-        <div className="flex items-center gap-2"><Link className="text-sm text-indigo-600" href="/billing/plans">Plans</Link>
+        <div className="flex items-center gap-2"><Link className="text-sm text-accent-text" href="/billing/plans">Plans</Link>
           {admin && <button className={btn2} onClick={async () => { setErr(''); setMsg(''); try { const r = await post('/billing/run'); setMsg(`${r.invoices} invoice(s) raised${r.failed ? `, ${r.failed} subscription(s) failed` : ''}`); subs.reload(); } catch (e) { setErr(errMsg(e)); } }}>Run billing now</button>}
           {canWrite && <button className={btn} onClick={() => setCreating(true)}>New subscription</button>}</div></div>
       {report.data && <section className="grid grid-cols-2 gap-4 md:grid-cols-4"><Kpi label="Monthly recurring revenue (before GST)" value={inr(report.data.mrrPaise)} /><Kpi label="Active" value={report.data.active} /><Kpi label="In trial" value={report.data.inTrial} /><Kpi label="Paused" value={report.data.paused} /></section>}
-      {msg && <p role="status" className="text-sm text-green-700">{msg}</p>}{err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      {msg && <p role="status" className="text-sm text-success">{msg}</p>}{err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <DataTable rows={subs.data} error={subs.error} loading empty="No subscriptions yet" columns={[
-        { header: 'Code', cell: (s: any) => <Link className="text-indigo-600" href={`/billing/${s.id}`}>{s.code}</Link> }, { header: 'Customer', cell: (s: any) => s.customer }, { header: 'Plan', cell: (s: any) => s.plan.name }, { header: 'Qty', cell: (s: any) => s.quantity },
+        { header: 'Code', cell: (s: any) => <Link className="text-accent-text" href={`/billing/${s.id}`}>{s.code}</Link> }, { header: 'Customer', cell: (s: any) => s.customer }, { header: 'Plan', cell: (s: any) => s.plan.name }, { header: 'Qty', cell: (s: any) => s.quantity },
         { header: 'Price (before GST)', cell: (s: any) => inr(s.ratePaise * s.quantity) }, { header: 'Status', cell: (s: any) => (s.lastError ? `${s.status} · billing failed` : s.status) }, { header: 'Next billing', cell: (s: any) => (s.status === 'ACTIVE' ? s.nextBillingDate.slice(0, 10) : '—') }]} />
       {creating && <FormModal title="New subscription" submitLabel="Subscribe" onClose={() => setCreating(false)} initial={{ startDate: new Date().toISOString().slice(0, 10), quantity: '1', autoIssue: 'false' }}
         onSubmit={async (v) => { await post('/billing/subscriptions', { customerId: v.customerId, planId: v.planId, quantity: Number(v.quantity), startDate: v.startDate, autoIssue: v.autoIssue === 'true', couponCode: v.couponCode?.toUpperCase() }); subs.reload(); }}

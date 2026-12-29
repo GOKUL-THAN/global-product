@@ -12,7 +12,7 @@ export default function QuoteView() {
   const { data: q, error, reload } = useList<any>(() => api(`/crm/quotes/${id}`), [id]);
   const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [editing, setEditing] = useState(false); const [note, setNote] = useState(''); const [link, setLink] = useState('');
   async function run(fn: () => Promise<string | void>) { setErr(''); setMsg(''); try { const m = await fn(); if (m) setMsg(m); reload(); } catch (e) { setErr(e instanceof ApiError ? e.message : errMsg(e)); } }
-  if (error) return <p role="alert" className="text-red-600">{error}</p>; if (!q) return <p className="text-slate-500">Loading…</p>;
+  if (error) return <p role="alert" className="text-danger">{error}</p>; if (!q) return <p className="text-faint">Loading…</p>;
   const money = (p: number) => (q.currency === 'INR' ? inr(p) : new Intl.NumberFormat('en-IN', { style: 'currency', currency: q.currency }).format(p / 100));
   if (editing) return <div className="max-w-4xl space-y-4"><h1 className="text-2xl font-semibold">Edit {q.number}</h1>
     <QuoteEditor quoteId={id} deals={[{ id: q.dealId, name: q.dealName }]} onSaved={() => { setEditing(false); reload(); }}
@@ -20,18 +20,18 @@ export default function QuoteView() {
     <button className={btn2} onClick={() => setEditing(false)}>Cancel</button></div>;
   return (
     <div className="max-w-4xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">{q.number} · {q.title}</h1><div className="flex items-center gap-2"><button type="button" className={`no-print ${btn2}`} onClick={() => window.print()}>Print / PDF</button><span data-testid="quote-status" className="rounded bg-slate-100 px-2 py-1 text-sm">{q.expired ? 'SENT (expired)' : q.status}</span></div></div>
-      <p className="text-sm text-slate-600">Deal: <Link className="text-indigo-600" href={`/crm/quotes?dealId=${q.dealId}`}>{q.dealName}</Link> · Valid until {q.validUntil}{q.currency !== 'INR' && ` · ${q.currency} at ₹${Number(q.fxRate)}`}{q.decisionNote && <> · Note: {q.decisionNote}</>}</p>
-      {err && <p role="alert" className="text-red-600">{err}</p>}{msg && <p role="status" className="text-green-700">{msg}</p>}
-      <table className="w-full text-sm"><thead><tr className="border-b text-left text-slate-500"><th>Description</th><th>HSN</th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">GST</th><th className="text-right">Amount</th></tr></thead>
-        <tbody>{q.lines.map((l: any) => <tr key={l.id} className="border-b border-slate-100"><td className="py-1">{l.description}</td><td>{l.hsn}</td><td className="text-right">{l.quantity}</td><td className="text-right">{money(l.ratePaise)}</td><td className="text-right">{l.gstRate}%</td><td className="text-right">{money(l.taxablePaise)}</td></tr>)}</tbody></table>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="text-2xl font-semibold">{q.number} · {q.title}</h1><div className="flex items-center gap-2"><button type="button" className={`no-print ${btn2}`} onClick={() => window.print()}>Print / PDF</button><span data-testid="quote-status" className="rounded bg-subtle px-2 py-1 text-sm">{q.expired ? 'SENT (expired)' : q.status}</span></div></div>
+      <p className="text-sm text-muted">Deal: <Link className="text-accent-text" href={`/crm/quotes?dealId=${q.dealId}`}>{q.dealName}</Link> · Valid until {q.validUntil}{q.currency !== 'INR' && ` · ${q.currency} at ₹${Number(q.fxRate)}`}{q.decisionNote && <> · Note: {q.decisionNote}</>}</p>
+      {err && <p role="alert" className="text-danger">{err}</p>}{msg && <p role="status" className="text-success">{msg}</p>}
+      <table className="w-full text-sm"><thead><tr className="border-b text-left text-faint"><th>Description</th><th>HSN</th><th className="text-right">Qty</th><th className="text-right">Rate</th><th className="text-right">GST</th><th className="text-right">Amount</th></tr></thead>
+        <tbody>{q.lines.map((l: any) => <tr key={l.id} className="border-b border-line"><td className="py-1">{l.description}</td><td>{l.hsn}</td><td className="text-right">{l.quantity}</td><td className="text-right">{money(l.ratePaise)}</td><td className="text-right">{l.gstRate}%</td><td className="text-right">{money(l.taxablePaise)}</td></tr>)}</tbody></table>
       <dl className="ml-auto w-64 space-y-1 text-sm"><div className="flex justify-between"><dt>Subtotal</dt><dd>{money(q.subtotalPaise)}</dd></div>
         {q.intraState ? <><div className="flex justify-between"><dt>CGST</dt><dd>{money(q.cgstPaise)}</dd></div><div className="flex justify-between"><dt>SGST</dt><dd>{money(q.sgstPaise)}</dd></div></> : <div className="flex justify-between"><dt>IGST</dt><dd>{money(q.igstPaise)}</dd></div>}
         <div className="flex justify-between border-t pt-1 font-semibold"><dt>Total</dt><dd data-testid="quote-total">{money(q.totalPaise)}</dd></div></dl>
-      {link && <p className="no-print rounded bg-amber-50 p-2 text-sm">Send this link to your customer (shown once; a new link replaces it): <code className="select-all break-all">{link}</code></p>}
-      {q.status === 'ACCEPTED' && <p data-testid="invoice-state" className="text-sm">{q.invoiceId ? <>A draft invoice with these lines was created in Books. <Link className="text-indigo-600" href="/books/invoices">Open Books → Invoices</Link></> : 'The Books invoice is being prepared…'}</p>}
+      {link && <p className="no-print rounded bg-warn-soft p-2 text-sm">Send this link to your customer (shown once; a new link replaces it): <code className="select-all break-all">{link}</code></p>}
+      {q.status === 'ACCEPTED' && <p data-testid="invoice-state" className="text-sm">{q.invoiceId ? <>A draft invoice with these lines was created in Books. <Link className="text-accent-text" href="/books/invoices">Open Books → Invoices</Link></> : 'The Books invoice is being prepared…'}</p>}
       {q.status === 'ACCEPTED' && canWrite && <SalesOrder quote={q} />}
-      {q.notes && <p className="text-sm text-slate-600">{q.notes}</p>}
+      {q.notes && <p className="text-sm text-muted">{q.notes}</p>}
       {canWrite && <div className="flex flex-wrap items-end gap-2">
         {q.status === 'DRAFT' && <><button className={btn2} onClick={() => setEditing(true)}>Edit</button><button className={btn} onClick={() => run(async () => { await post(`/crm/quotes/${id}/send`); return 'Marked as sent. (No email is sent — SMTP is not configured.)'; })}>Mark as sent</button>
           <button className={btn2} onClick={() => { if (confirm(`Delete ${q.number}?`)) run(async () => { await api(`/crm/quotes/${id}`, { method: 'DELETE' }); router.push('/crm/quotes'); }); }}>Delete</button></>}
@@ -58,11 +58,11 @@ function SalesOrder({ quote }: { quote: any }) {
   }
   return (
     <div className="no-print space-y-2">
-      {msg ? <p role="status" className="text-sm text-green-700">{msg}</p> : <button className={btn2} onClick={() => setOpen(!open)}>Create sales order</button>}
-      {open && opts.data && <form onSubmit={submit} className="space-y-2 rounded-lg bg-white p-4 ring-1 ring-slate-200">
+      {msg ? <p role="status" className="text-sm text-success">{msg}</p> : <button className={btn2} onClick={() => setOpen(!open)}>Create sales order</button>}
+      {open && opts.data && <form onSubmit={submit} className="space-y-2 rounded-lg bg-surface p-4 ring-1 ring-line">
         <label className="block text-sm">Warehouse<select name="warehouseId" required className={inputCls}>{opts.data.warehouses.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
         {quote.lines.map((l: any) => <label key={l.id} className="block text-sm">Product for “{l.description}”<select name={l.id} required className={inputCls}><option value="">Choose…</option>{opts.data.products.map((p: any) => <option key={p.id} value={p.id}>{p.sku} {p.name}</option>)}</select></label>)}
-        {err && <p role="alert" className="text-sm text-red-600">{err}</p>}<button className={btn}>Create</button></form>}
+        {err && <p role="alert" className="text-sm text-danger">{err}</p>}<button className={btn}>Create</button></form>}
     </div>
   );
 }

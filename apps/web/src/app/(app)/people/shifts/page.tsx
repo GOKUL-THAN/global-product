@@ -9,7 +9,7 @@ export default function Shifts() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between"><h1 className="text-2xl font-semibold">Shifts</h1><button className={btn} onClick={() => setAdding(true)}>New shift</button></div>
-      <p className="text-sm text-slate-600">Assign a shift on each employee’s page.</p>
+      <p className="text-sm text-muted">Assign a shift on each employee’s page.</p>
       <DataTable rows={shifts.data} error={shifts.error} empty="No shifts yet" columns={[{ header: 'Name', cell: (s: any) => s.name }, { header: 'Starts', cell: (s: any) => s.startTime }, { header: 'Ends', cell: (s: any) => s.endTime }, { header: 'Grace (min)', cell: (s: any) => s.graceMinutes }]} />
       <section className="space-y-2"><h2 className="font-medium">Late arrivals</h2><input aria-label="Month" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className={inputCls + ' max-w-[12rem]'} />
         <DataTable rows={late.data} error={late.error} empty="No late arrivals" columns={[{ header: 'Date', cell: (r: any) => r.date }, { header: 'Employee', cell: (r: any) => r.employee }, { header: 'Shift', cell: (r: any) => r.shift }, { header: 'Checked in', cell: (r: any) => r.checkIn }, { header: 'Minutes late', cell: (r: any) => r.lateMinutes }]} /></section>

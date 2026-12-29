@@ -21,7 +21,7 @@ export function WhenReady({ lists, children }: { lists: { loaded: boolean; error
   const ready = lists.every((l) => l.loaded);
   return (
     <fieldset disabled={!ready} aria-busy={!ready} className="min-w-0 space-y-6">
-      {failed && <p role="alert" className="text-sm text-red-600">Some choices could not be loaded: {failed.error}</p>}
+      {failed && <p role="alert" className="text-sm text-danger">Some choices could not be loaded: {failed.error}</p>}
       {children}
     </fieldset>
   );
@@ -31,6 +31,6 @@ export function WhenReady({ lists, children }: { lists: { loaded: boolean; error
 export function useRun(after?: () => void) {
   const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const run = async (fn: () => Promise<unknown>, done = 'Saved') => { setErr(''); setMsg(''); try { await fn(); setMsg(done); after?.(); } catch (e) { setErr(errMsg(e)); } };
-  const note = <>{msg && <p role="status" className="text-sm text-green-700">{msg}</p>}{err && <p role="alert" className="text-sm text-red-600">{err}</p>}</>;
+  const note = <>{msg && <p role="status" className="text-sm text-success">{msg}</p>}{err && <p role="alert" className="text-sm text-danger">{err}</p>}</>;
   return { run, note };
 }

@@ -14,8 +14,8 @@ export default function Approvals() {
   const rows = data?.items ?? null;
   return (
     <div className="space-y-4"><h1 className="text-2xl font-semibold">Time approvals</h1>
-      <p className="text-sm text-slate-600">Submitted time on projects you manage. You cannot approve your own time unless you are a Projects admin.</p>
-      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}{msg && <p role="status" className="text-sm text-green-700">{msg}</p>}
+      <p className="text-sm text-muted">Submitted time on projects you manage. You cannot approve your own time unless you are a Projects admin.</p>
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}{msg && <p role="status" className="text-sm text-success">{msg}</p>}
       <DataTable rows={rows} error={error} empty="Nothing is waiting for approval"
         columns={[{ header: '', cell: (e: any) => <input type="checkbox" aria-label={`Select ${e.userName} ${e.date.slice(0, 10)}`} checked={sel.includes(e.id)} onChange={(ev) => setSel(ev.target.checked ? [...sel, e.id] : sel.filter((x) => x !== e.id))} /> },
           { header: 'Person', cell: (e: any) => e.userName }, { header: 'Date', cell: (e: any) => e.date.slice(0, 10) }, { header: 'Project', cell: (e: any) => e.project?.name }, { header: 'Time', cell: (e: any) => hm(e.minutes) }, { header: 'Billable', cell: (e: any) => (e.billable ? 'Yes' : 'No') }, { header: 'Note', cell: (e: any) => e.note ?? '' }]} />

@@ -7,8 +7,8 @@ import { useMe } from '@/lib/me';
 export default function Analytics() {
   const me = useMe(); const [msg, setMsg] = useState('');
   const { data, error, reload } = useList(() => api('/campaigns/analytics').catch((e) => { setMsg(errMsg(e)); return null; }), []);
-  if (error) return <p role="alert" className="text-red-600">{error}</p>;
-  if (!data) return <p className="text-slate-500">Loading…</p>;
+  if (error) return <p role="alert" className="text-danger">{error}</p>;
+  if (!data) return <p className="text-faint">Loading…</p>;
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Campaign analytics</h1>
@@ -21,10 +21,10 @@ export default function Analytics() {
         <Kpi label="Open rate" value={data.openRate + '%'} />
         <Kpi label="Click rate" value={data.clickRate + '%'} />
       </div>
-      {msg && <p role="status" className="text-sm text-slate-700">{msg}</p>}
-      <div className="rounded-lg bg-white p-4 ring-1 ring-slate-200">
+      {msg && <p role="status" className="text-sm text-fg">{msg}</p>}
+      <div className="rounded-lg bg-surface p-4 ring-1 ring-line">
         <table className="w-full text-left text-sm">
-          <thead className="text-slate-500"><tr><th className="p-3">Campaign</th><th className="p-3">Status</th><th className="p-3">Sent</th><th className="p-3">Opened</th><th className="p-3">Clicked</th></tr></thead>
+          <thead className="text-faint"><tr><th className="p-3">Campaign</th><th className="p-3">Status</th><th className="p-3">Sent</th><th className="p-3">Opened</th><th className="p-3">Clicked</th></tr></thead>
           <tbody>
             {data.byCampaign.map((c: any) => <tr key={c.id} className="border-t"><td className="p-3">{c.name}</td><td className="p-3">{c.status}</td><td className="p-3">{c.sent}</td><td className="p-3">{c.opened}</td><td className="p-3">{c.clicked}</td></tr>)}
           </tbody>

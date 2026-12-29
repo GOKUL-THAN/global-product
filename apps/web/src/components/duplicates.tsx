@@ -17,12 +17,12 @@ export function Duplicates({ entity }: { entity: 'leads' | 'contacts' }) {
   return (
     <>
       <button className={btn2} onClick={async () => { setErr(''); try { setGroups(await api(`/crm/${entity}/duplicates`)); } catch (e) { setErr(errMsg(e)); } }}>Find duplicates</button>
-      {err && <span role="alert" className="text-sm text-red-600">{err}</span>}
+      {err && <span role="alert" className="text-sm text-danger">{err}</span>}
       {groups && <Modal title={`Possible duplicate ${entity}`} onClose={() => setGroups(null)}>
         {!groups.length ? <p className="text-sm">No two {entity} share an email or phone number.</p> : <ul className="space-y-3 text-sm">{groups.map((g) => <li key={`${g.by}${g.value}`}>
-          <p className="text-slate-500">Same {g.by}: {g.value}</p>
-          <ul>{g.records.map((r: any) => <li key={r.id} className="flex justify-between gap-3"><Link className="text-indigo-600" href={`/crm/${entity}/${r.id}`}>{r.firstName} {r.lastName}</Link>{canMerge && <button className="text-indigo-600" onClick={() => keep(r.id, g.records.filter((x: any) => x.id !== r.id).map((x: any) => x.id))}>Keep this one</button>}</li>)}</ul></li>)}</ul>}
-        {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+          <p className="text-faint">Same {g.by}: {g.value}</p>
+          <ul>{g.records.map((r: any) => <li key={r.id} className="flex justify-between gap-3"><Link className="text-accent-text" href={`/crm/${entity}/${r.id}`}>{r.firstName} {r.lastName}</Link>{canMerge && <button className="text-accent-text" onClick={() => keep(r.id, g.records.filter((x: any) => x.id !== r.id).map((x: any) => x.id))}>Keep this one</button>}</li>)}</ul></li>)}</ul>}
+        {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       </Modal>}
     </>
   );

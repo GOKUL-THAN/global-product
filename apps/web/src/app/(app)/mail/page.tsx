@@ -258,7 +258,7 @@ export default function MailPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Global Mail</h1>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-faint">
             {status?.externalDelivery
               ? 'Internal & external SMTP delivery enabled'
               : 'Internal organization mail (configure SMTP_* on server for external delivery)'}
@@ -270,7 +270,7 @@ export default function MailPage() {
             placeholder="Search mail…"
             value={q}
             onChange={(e) => { setQ(e.target.value); setPage(1); }}
-            className="w-56 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-56 rounded-md border border-line-strong px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
           />
           {canWrite && <button className={btn2} onClick={editSignature}>Signature</button>}
           {canWrite && (
@@ -284,45 +284,45 @@ export default function MailPage() {
         </div>
       </div>
 
-      {notice && <p role="status" className="text-sm text-green-700">{notice}</p>}
-      {err && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+      {notice && <p role="status" className="text-sm text-success">{notice}</p>}
+      {err && <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{err}</p>}
 
       <div className="grid gap-4 lg:grid-cols-[180px_1fr_1.4fr]">
         {/* Folders */}
-        <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200 space-y-1 h-fit">
+        <div className="rounded-lg bg-surface p-2 ring-1 ring-line space-y-1 h-fit">
           {FOLDERS.map((f) => (
             <button
               key={f.key}
               onClick={() => { setFolder(f.key); setLabel(''); setPage(1); setSelected(null); }}
               className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-sm ${
-                folder === f.key ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
+                folder === f.key ? 'bg-accent-soft font-medium text-accent-text' : 'text-fg hover:bg-subtle'
               }`}
             >
               <span>{f.label}</span>
               {f.key === 'INBOX' && (status?.unread ?? 0) > 0 && (
-                <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-xs text-white">{status!.unread}</span>
+                <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-white">{status!.unread}</span>
               )}
             </button>
           ))}
-          {!!status?.labels?.length && <p className="px-3 pt-3 text-xs uppercase text-slate-400">Labels</p>}
-          {status?.labels?.map((l) => <button key={l} onClick={() => { setLabel(l); setPage(1); setSelected(null); }} className={`block w-full truncate rounded-md px-3 py-1.5 text-left text-sm ${label === l ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-700 hover:bg-slate-100'}`}>{l}</button>)}
+          {!!status?.labels?.length && <p className="px-3 pt-3 text-xs uppercase text-faint">Labels</p>}
+          {status?.labels?.map((l) => <button key={l} onClick={() => { setLabel(l); setPage(1); setSelected(null); }} className={`block w-full truncate rounded-md px-3 py-1.5 text-left text-sm ${label === l ? 'bg-accent-soft font-medium text-accent-text' : 'text-fg hover:bg-subtle'}`}>{l}</button>)}
         </div>
 
         {/* Message list */}
-        <div className="rounded-lg bg-white ring-1 ring-slate-200 divide-y divide-slate-100 overflow-hidden">
+        <div className="rounded-lg bg-surface ring-1 ring-line divide-y divide-line overflow-hidden">
           {loading && !items ? (
-            <p className="p-6 text-center text-sm text-slate-500">Loading…</p>
+            <p className="p-6 text-center text-sm text-faint">Loading…</p>
           ) : !items?.length ? (
-            <p className="p-6 text-center text-sm text-slate-500">No messages in {folder.toLowerCase()}</p>
+            <p className="p-6 text-center text-sm text-faint">No messages in {folder.toLowerCase()}</p>
           ) : (
             items.map((it) => (
               <div
                 key={it.id}
                 onClick={() => openMessage(it.id)}
-                className={`cursor-pointer p-3 hover:bg-slate-50 ${selected?.id === it.id ? 'bg-indigo-50/60' : ''}`}
+                className={`cursor-pointer p-3 hover:bg-subtle ${selected?.id === it.id ? 'bg-accent-soft' : ''}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`truncate text-sm ${!it.isRead ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
+                  <span className={`truncate text-sm ${!it.isRead ? 'font-semibold text-fg' : 'text-fg'}`}>
                     {folder === 'SENT' || folder === 'DRAFTS' ? `To: ${it.to.join(', ') || '(none)'}` : it.from}
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
@@ -333,17 +333,17 @@ export default function MailPage() {
                     >
                       ★
                     </button>
-                    <span className="text-xs text-slate-400">{new Date(it.at).toLocaleDateString()}</span>
+                    <span className="text-xs text-faint">{new Date(it.at).toLocaleDateString()}</span>
                   </div>
                 </div>
-                <p className={`truncate text-sm ${!it.isRead ? 'font-medium text-slate-900' : 'text-slate-600'}`}>
+                <p className={`truncate text-sm ${!it.isRead ? 'font-medium text-fg' : 'text-muted'}`}>
                   {it.subject || '(no subject)'}
                 </p>
               </div>
             ))
           )}
           {total > 25 && (
-            <div className="flex items-center justify-between bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <div className="flex items-center justify-between bg-subtle px-3 py-2 text-xs text-muted">
               <button disabled={page <= 1} onClick={() => setPage(page - 1)} className={btn2}>Prev</button>
               <span>Page {page} / {pages}</span>
               <button disabled={page >= pages} onClick={() => setPage(page + 1)} className={btn2}>Next</button>
@@ -352,22 +352,22 @@ export default function MailPage() {
         </div>
 
         {/* Reading pane */}
-        <div className="rounded-lg bg-white p-5 ring-1 ring-slate-200 min-h-[360px]">
+        <div className="rounded-lg bg-surface p-5 ring-1 ring-line min-h-[360px]">
           {!selected ? (
-            <p className="text-sm text-slate-500">Select a message to read.</p>
+            <p className="text-sm text-faint">Select a message to read.</p>
           ) : (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
                 <div>
                   <h2 className="text-lg font-semibold">{selected.subject || '(no subject)'}</h2>
-                  <p className="text-xs text-slate-500 mt-1">
-                    From: <span className="font-medium text-slate-700">{selected.from.name}</span> &lt;{selected.from.email}&gt;
+                  <p className="text-xs text-faint mt-1">
+                    From: <span className="font-medium text-fg">{selected.from.name}</span> &lt;{selected.from.email}&gt;
                   </p>
-                  <p className="text-xs text-slate-500">To: {selected.to.join(', ') || '—'}</p>
-                  {selected.cc.length > 0 && <p className="text-xs text-slate-500">Cc: {selected.cc.join(', ')}</p>}
-                  {selected.bcc && selected.bcc.length > 0 && <p className="text-xs text-slate-500">Bcc: {selected.bcc.join(', ')}</p>}
+                  <p className="text-xs text-faint">To: {selected.to.join(', ') || '—'}</p>
+                  {selected.cc.length > 0 && <p className="text-xs text-faint">Cc: {selected.cc.join(', ')}</p>}
+                  {selected.bcc && selected.bcc.length > 0 && <p className="text-xs text-faint">Bcc: {selected.bcc.join(', ')}</p>}
                 </div>
-                <span className="text-xs text-slate-400">{new Date(selected.at).toLocaleString()}</span>
+                <span className="text-xs text-faint">{new Date(selected.at).toLocaleString()}</span>
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -399,19 +399,19 @@ export default function MailPage() {
                 {selected.folder !== 'INBOX' && selected.inbound && (
                   <button className={btn2} onClick={() => patchEntry(selected.id, { folder: 'INBOX' })}>Move to Inbox</button>
                 )}
-                <button className="rounded-md border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50" onClick={() => deleteEntry(selected.id)}>
+                <button className="rounded-md border border-danger px-3 py-1.5 text-sm text-danger hover:bg-danger-soft" onClick={() => deleteEntry(selected.id)}>
                   {selected.folder === 'TRASH' ? 'Delete forever' : 'Move to Trash'}
                 </button>
               </div>
 
               {/* html is built by the server from escaped text: only bold, italic, lists and links can appear. */}
-              <div className="break-words rounded-md bg-slate-50 p-4 text-sm text-slate-800 [&_a]:text-indigo-600 [&_a]:underline" dangerouslySetInnerHTML={{ __html: selected.html || '(empty body)' }} />
-              {selected.attachments.length > 0 && <ul className="space-y-1 text-sm">{selected.attachments.map((f) => <li key={f.id}><button className="text-indigo-600" onClick={() => downloadFile(`/mail/messages/${selected.id}/attachments/${f.id}`, f.name).catch((e) => setErr(errMsg(e)))}>📎 {f.name}</button> <span className="text-xs text-slate-400">{Math.ceil(f.sizeBytes / 1024)} KB</span></li>)}</ul>}
+              <div className="break-words rounded-md bg-subtle p-4 text-sm text-fg [&_a]:text-accent-text [&_a]:underline" dangerouslySetInnerHTML={{ __html: selected.html || '(empty body)' }} />
+              {selected.attachments.length > 0 && <ul className="space-y-1 text-sm">{selected.attachments.map((f) => <li key={f.id}><button className="text-accent-text" onClick={() => downloadFile(`/mail/messages/${selected.id}/attachments/${f.id}`, f.name).catch((e) => setErr(errMsg(e)))}>📎 {f.name}</button> <span className="text-xs text-faint">{Math.ceil(f.sizeBytes / 1024)} KB</span></li>)}</ul>}
 
               {selected.deliveries && selected.deliveries.length > 0 && (
-                <div className="border-t border-slate-100 pt-3">
+                <div className="border-t border-line pt-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold uppercase text-slate-500">External Delivery Status</h3>
+                    <h3 className="text-xs font-semibold uppercase text-faint">External Delivery Status</h3>
                     {canWrite && selected.deliveries.some((d) => d.status === 'FAILED') && (
                       <button className={btn2} onClick={() => retryDelivery(selected.id)}>Retry failed</button>
                     )}
@@ -420,7 +420,7 @@ export default function MailPage() {
                     {selected.deliveries.map((d) => (
                       <li key={d.email} className="flex items-center justify-between">
                         <span>{d.email}</span>
-                        <span className={d.status === 'FAILED' ? 'text-red-600' : d.status === 'SENT' ? 'text-emerald-600' : 'text-slate-500'}>
+                        <span className={d.status === 'FAILED' ? 'text-danger' : d.status === 'SENT' ? 'text-success' : 'text-faint'}>
                           {d.status}{d.error ? ` — ${d.error}` : ''}
                         </span>
                       </li>
@@ -437,7 +437,7 @@ export default function MailPage() {
         <Modal title={compose.draftId ? 'Edit Draft' : 'Compose Mail'} onClose={() => setCompose(null)}>
           <div className="space-y-3">
             {status && status.people.length > 0 && (
-              <label className="block text-xs text-slate-500">
+              <label className="block text-xs text-faint">
                 Quick-add colleague
                 <select
                   className={`${inputCls} mt-1`}
@@ -481,10 +481,10 @@ export default function MailPage() {
               <textarea ref={bodyRef} rows={6} className={inputCls} value={compose.body} onChange={(e) => setCompose({ ...compose, body: e.target.value })} />
             </label>
             <div className="flex flex-wrap items-center gap-2 text-sm" aria-label="Formatting"><button type="button" className={btn2} onClick={() => format('**', '**')}><b>Bold</b></button><button type="button" className={btn2} onClick={() => format('*', '*')}><i>Italic</i></button><button type="button" className={btn2} onClick={() => format('\n- ', '')}>• List</button></div>
-            {compose.body && <div aria-label="Preview" className="rounded bg-slate-50 p-2 text-sm" dangerouslySetInnerHTML={{ __html: richHtml(compose.body) }} />}
+            {compose.body && <div aria-label="Preview" className="rounded bg-subtle p-2 text-sm" dangerouslySetInnerHTML={{ __html: richHtml(compose.body) }} />}
             <label className="block text-sm">Attach a file<input type="file" className="mt-1 block text-sm" onChange={(e) => { const f = e.target.files?.[0]; if (f) attach(f); e.target.value = ''; }} /></label>
-            {!!compose.files?.length && <ul className="text-sm">{compose.files.map((f) => <li key={f.id}>📎 {f.name} <button type="button" className="text-red-600" onClick={() => detach(f.id)}>Remove</button></li>)}</ul>}
-            {sendErr && <p role="alert" className="text-sm text-red-600">{sendErr}</p>}
+            {!!compose.files?.length && <ul className="text-sm">{compose.files.map((f) => <li key={f.id}>📎 {f.name} <button type="button" className="text-danger" onClick={() => detach(f.id)}>Remove</button></li>)}</ul>}
+            {sendErr && <p role="alert" className="text-sm text-danger">{sendErr}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" className={btn2} disabled={sending} onClick={() => handleCompose('draft')}>Save Draft</button>
               <button type="button" className={btn} disabled={sending} onClick={() => handleCompose('send')}>{sending ? 'Sending…' : 'Send'}</button>

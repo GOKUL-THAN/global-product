@@ -20,16 +20,16 @@ export default function Campaigns() {
         <div className="flex gap-2">{canWrite && <button className={btn} onClick={() => setBouncing(true)}>Record bounces</button>}{canWrite && <button className={btn} onClick={() => setCreating(true)}>New campaign</button>}</div></div>
       <div className="flex gap-2"><input aria-label="Search campaigns" placeholder="Search name, subject" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={inputCls + ' max-w-xs'} />
         <select aria-label="Status filter" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className={inputCls + ' max-w-[10rem]'}><option value="">All statuses</option>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></div>
-      {msg && <p role="status" className="text-sm text-slate-700">{msg}</p>}
+      {msg && <p role="status" className="text-sm text-fg">{msg}</p>}
       <DataTable rows={data?.items ?? null} error={error} total={data?.total} page={page} pageSize={15} onPage={setPage} empty="No campaigns yet"
         columns={[
-          { header: 'Name', cell: (r: any) => <Link className="text-indigo-600 font-medium" href={`/campaigns/${r.id}`}>{r.name}</Link> },
+          { header: 'Name', cell: (r: any) => <Link className="text-accent-text font-medium" href={`/campaigns/${r.id}`}>{r.name}</Link> },
           { header: 'Subject', cell: (r: any) => r.subject },
           { header: 'Status', cell: (r: any) => r.status },
           { header: 'Template', cell: (r: any) => (r.template && r.template.name) ?? '—' },
           { header: 'Segment', cell: (r: any) => (r.segment && r.segment.name) ?? '—' },
           { header: 'Sent', cell: (r: any) => r.sentCount }, { header: 'Opened', cell: (r: any) => r.openCount }, { header: 'Clicked', cell: (r: any) => r.clickCount },
-          { header: '', cell: (r: any) => canWrite ? (<button className="text-red-600" onClick={() => onDelete(r.id)}>Delete</button>) : null },
+          { header: '', cell: (r: any) => canWrite ? (<button className="text-danger" onClick={() => onDelete(r.id)}>Delete</button>) : null },
         ]} />
       {bouncing && <FormModal title="Record bounced addresses" onClose={() => setBouncing(false)} fields={[{ name: 'emails', label: 'Addresses, one per line or comma separated', type: 'textarea', required: true }]} onSubmit={async (v) => { const r = await post('/campaigns/bounces', { emails: v.emails.split(/[\s,;]+/).filter(Boolean) }); setMsg(`${r.marked} contact(s) will no longer be mailed`); reload(); }} />}
       {creating && <FormModal title="New campaign" onClose={() => setCreating(false)} onSubmit={async (v) => { await post('/campaigns', { ...v, followUpDays: v.followUpDays ? Number(v.followUpDays) : undefined, scheduledAt: v.scheduledAt ? new Date(v.scheduledAt).toISOString() : undefined, ...(v.scheduledAt ? { status: 'SCHEDULED' } : {}) }); reload(); }}

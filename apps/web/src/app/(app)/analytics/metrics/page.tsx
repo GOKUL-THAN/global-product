@@ -8,10 +8,10 @@ const show = (unit: string, v: number) => (unit === 'paise' ? `₹${(v / 100).to
 
 function Values({ id, unit }: { id: string; unit: string }) {
   const r = useList<any>(() => api(`/analytics/metrics/${id}/query`), [id]);
-  if (r.error) return <p className="text-sm text-red-600">{r.error}</p>;
-  if (!r.data) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (r.error) return <p className="text-sm text-danger">{r.error}</p>;
+  if (!r.data) return <p className="text-sm text-faint">Loading…</p>;
   return <div className="text-sm"><p className="text-2xl font-semibold">{show(unit, r.data.total)}</p>
-    {r.data.points.length > 0 && <details><summary className="cursor-pointer text-slate-600">By period</summary><ul>{r.data.points.filter((p: any) => p.value !== 0).map((p: any) => <li key={p.label}>{p.label}: {show(unit, p.value)}</li>)}</ul></details>}</div>;
+    {r.data.points.length > 0 && <details><summary className="cursor-pointer text-muted">By period</summary><ul>{r.data.points.filter((p: any) => p.value !== 0).map((p: any) => <li key={p.label}>{p.label}: {show(unit, p.value)}</li>)}</ul></details>}</div>;
 }
 
 export default function CustomMetrics() {
@@ -26,7 +26,7 @@ export default function CustomMetrics() {
     <option value="">{required ? 'Choose…' : 'None'}</option>{catalog.data?.filter((m) => required || !first || m.kind === first.kind).map((m) => <option key={m.key} value={m.key}>{m.product} · {m.label}</option>)}</select></label>;
   return (
     <div className="space-y-4"><h1 className="text-2xl font-semibold">Custom metrics</h1>
-      <form className="grid gap-3 rounded-lg bg-white p-4 ring-1 ring-slate-200 md:grid-cols-3" onSubmit={(e) => { e.preventDefault(); run(async () => { await post('/analytics/metrics', { name, expression: expr, inputs: { a, ...(b && { b }) }, unit, shared }); setName(''); }); }}>
+      <form className="grid gap-3 rounded-lg bg-surface p-4 ring-1 ring-line md:grid-cols-3" onSubmit={(e) => { e.preventDefault(); run(async () => { await post('/analytics/metrics', { name, expression: expr, inputs: { a, ...(b && { b }) }, unit, shared }); setName(''); }); }}>
         <label className="block text-sm">Name<input required minLength={2} className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></label>
         {pick('Metric a', a, setA, true)}{pick('Metric b', b, setB, false)}
         <label className="block text-sm">Operation<select className={inputCls} value={op} disabled={!b} onChange={(e) => setOp(e.target.value)}>{['+', '-', '*', '/'].map((o) => <option key={o}>{o}</option>)}</select></label>
@@ -35,12 +35,12 @@ export default function CustomMetrics() {
         {canShare && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />Share with organization</label>}
         <button className={btn}>Create metric</button>
       </form>
-      {(err || catalog.error) && <p role="alert" className="text-sm text-red-600">{err || catalog.error}</p>}
-      <div className="grid gap-4 md:grid-cols-2">{list.data?.map((m) => <section key={m.id} className="space-y-1 rounded-lg bg-white p-4 ring-1 ring-slate-200">
+      {(err || catalog.error) && <p role="alert" className="text-sm text-danger">{err || catalog.error}</p>}
+      <div className="grid gap-4 md:grid-cols-2">{list.data?.map((m) => <section key={m.id} className="space-y-1 rounded-lg bg-surface p-4 ring-1 ring-line">
         <div className="flex justify-between"><h2 className="font-medium">{m.name}</h2>{m.mine && <button className={btn2} onClick={() => run(() => api(`/analytics/metrics/${m.id}`, { method: 'DELETE' }))}>Delete</button>}</div>
-        <p className="text-xs text-slate-500">{m.expression} — {Object.entries(m.inputs).map(([k, v]) => `${k} = ${v}`).join(', ')} · last 30 days</p>
+        <p className="text-xs text-faint">{m.expression} — {Object.entries(m.inputs).map(([k, v]) => `${k} = ${v}`).join(', ')} · last 30 days</p>
         <Values id={m.id} unit={m.unit} /></section>)}</div>
-      {list.data?.length === 0 && <p className="text-sm text-slate-500">None yet.</p>}
+      {list.data?.length === 0 && <p className="text-sm text-faint">None yet.</p>}
     </div>
   );
 }

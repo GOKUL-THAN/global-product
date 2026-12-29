@@ -10,7 +10,7 @@ function Inner() {
   const [state, setState] = useState<'working' | 'ok' | string>(token ? 'working' : 'This link is missing its token.');
   useEffect(() => { if (token) post('/auth/verify-email', { token }, false).then(() => setState('ok')).catch((e) => setState(errMsg(e))); }, [token]);
   return <Card title="Email verification">
-    {state === 'working' ? <p>Verifying…</p> : state === 'ok' ? <p role="status" className="text-green-700">Your email is verified. Thank you!</p> : <p role="alert" className="text-red-600">{state}</p>}
+    {state === 'working' ? <p>Verifying…</p> : state === 'ok' ? <p role="status" className="text-success">Your email is verified. Thank you!</p> : <p role="alert" className="text-danger">{state}</p>}
     <BackToLogin /></Card>;
 }
 export default function P() { return <Suspense><Inner /></Suspense>; }

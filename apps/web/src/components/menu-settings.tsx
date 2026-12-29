@@ -22,12 +22,12 @@ export function MenuSettings({ appName, menu }: { appName: string | null; menu: 
   }
   const kept = () => Object.fromEntries(Object.entries(labels).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
   return (
-    <section className="space-y-3 rounded-lg bg-white p-4 ring-1 ring-slate-200">
+    <section className="space-y-3 rounded-lg bg-surface p-4 ring-1 ring-line">
       <h2 className="font-medium">App name and menu</h2>
-      <p className="text-sm text-slate-500">Changes what everyone in this organization sees in the sidebar. Hiding a page does not remove anyone’s access to it; use roles for that.</p>
+      <p className="text-sm text-faint">Changes what everyone in this organization sees in the sidebar. Hiding a page does not remove anyone’s access to it; use roles for that.</p>
       <label className="block max-w-xs text-sm">App name<input maxLength={40} placeholder="GMT Business Suite" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></label>
       <ul className="space-y-1">{groups.map((g, i) => <li key={g.key}>
-        <details className="rounded-md border border-slate-200 p-2"><summary className="cursor-pointer text-sm font-medium">{labels[`group:${g.key}`] || g.title}</summary>
+        <details className="rounded-md border border-line p-2"><summary className="cursor-pointer text-sm font-medium">{labels[`group:${g.key}`] || g.title}</summary>
           <div className="mt-2 space-y-2 text-sm">
             <div className="flex flex-wrap items-center gap-2"><span>Section name</span>{label(`group:${g.key}`, g.title)}
               <button type="button" className={btn2} disabled={i === 0} aria-label={`Move ${g.title} up`} onClick={() => move(i, -1)}>↑</button>
@@ -36,7 +36,7 @@ export function MenuSettings({ appName, menu }: { appName: string | null; menu: 
               <label className="flex w-52 items-center gap-2"><input type="checkbox" disabled={FIXED.includes(it.href)} checked={!hidden.includes(it.href)} onChange={(e) => setHidden(e.target.checked ? hidden.filter((h) => h !== it.href) : [...hidden, it.href])} />{it.label}</label>
               {label(it.href, it.label)}</div>)}
           </div></details></li>)}</ul>
-      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <div className="flex gap-2"><button type="button" className={btn} onClick={() => save({ appName: name.trim() || null, hidden, labels: kept(), order })}>Save menu</button>
         <button type="button" className={btn2} onClick={() => { if (confirm('Put the app name and menu back to the defaults?')) save({ appName: null, hidden: [], labels: {}, order: [] }); }}>Reset to default</button></div>
     </section>

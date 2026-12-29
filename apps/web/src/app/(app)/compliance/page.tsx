@@ -9,14 +9,14 @@ const patch = (url: string, body: object) => api(url, { method: 'PATCH', body: J
 const opts = (...values: string[]) => values.map((v) => ({ value: v, label: v.charAt(0) + v.slice(1).toLowerCase().replace(/_/g, ' ') }));
 const nice = (v: string) => opts(v)[0].label;
 const date = (s?: string | null) => (s ? new Date(s).toLocaleDateString('en-IN', { timeZone: 'UTC' }) : '—');
-const card = 'rounded-lg bg-white p-4 ring-1 ring-slate-200';
+const card = 'rounded-lg bg-surface p-4 ring-1 ring-line';
 type Run = (fn: () => Promise<unknown>) => Promise<void>;
 
 function Overview() {
   const s = useList<any>(() => api('/compliance/dashboard'), []);
-  if (s.error) return <p role="alert" className="text-sm text-red-600">{s.error}</p>;
+  if (s.error) return <p role="alert" className="text-sm text-danger">{s.error}</p>;
   const d = s.data;
-  if (!d) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (!d) return <p className="text-sm text-faint">Loading…</p>;
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -29,7 +29,7 @@ function Overview() {
         <Kpi label="Open privacy requests" value={d.openPrivacyRequests} />
         <Kpi label="Overdue privacy requests" value={d.overduePrivacyRequests} />
       </div>
-      <p className="text-xs text-slate-500">These figures summarise the records kept here. They are not a certification or a legal assessment under the DPDP Act, GDPR, ISO 27001 or SOC 2.</p>
+      <p className="text-xs text-faint">These figures summarise the records kept here. They are not a certification or a legal assessment under the DPDP Act, GDPR, ISO 27001 or SOC 2.</p>
     </div>
   );
 }
@@ -47,15 +47,15 @@ function Policies({ manage, run }: { manage: boolean; run: Run }) {
   return (
     <div className="space-y-3">
       {manage && <button className={btn} onClick={() => setEdit({})}>New policy</button>}
-      {s.error && <p role="alert" className="text-sm text-red-600">{s.error}</p>}
-      {s.data?.length === 0 && <p className="text-sm text-slate-500">{manage ? 'No policies yet.' : 'No policies have been published.'}</p>}
+      {s.error && <p role="alert" className="text-sm text-danger">{s.error}</p>}
+      {s.data?.length === 0 && <p className="text-sm text-faint">{manage ? 'No policies yet.' : 'No policies have been published.'}</p>}
       {s.data?.map((p) => (
         <article key={p.id} className={`${card} space-y-2`} aria-label={p.title}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div><h3 className="font-medium">{p.title}</h3>
-              <p className="text-xs text-slate-500">{p.category} · {nice(p.status)}{p.version > 0 && ` · version ${p.version}`}{manage && p.status === 'PUBLISHED' && ` · acknowledged by ${p.acknowledgedCount} of ${p.memberCount}`}</p></div>
+              <p className="text-xs text-faint">{p.category} · {nice(p.status)}{p.version > 0 && ` · version ${p.version}`}{manage && p.status === 'PUBLISHED' && ` · acknowledged by ${p.acknowledgedCount} of ${p.memberCount}`}</p></div>
             <div className="flex flex-wrap gap-2">
-              {p.status === 'PUBLISHED' && (p.acknowledged ? <span className="text-sm text-green-700">✓ You acknowledged this</span>
+              {p.status === 'PUBLISHED' && (p.acknowledged ? <span className="text-sm text-success">✓ You acknowledged this</span>
                 : <button className={btn} onClick={() => act(() => post(`/compliance/policies/${p.id}/acknowledge`, { version: p.version }))}>I have read this</button>)}
               {manage && p.status !== 'RETIRED' && <>
                 {p.status === 'DRAFT' && <button className={btn} onClick={() => act(() => post(`/compliance/policies/${p.id}/publish`))}>Publish</button>}
@@ -64,7 +64,7 @@ function Policies({ manage, run }: { manage: boolean; run: Run }) {
               {manage && p.version > 0 && <button className={btn2} onClick={() => run(async () => setHistory({ title: p.title, data: await api(`/compliance/policies/${p.id}/history`) }))}>History</button>}
             </div>
           </div>
-          <details><summary className="cursor-pointer text-sm text-indigo-600">Read</summary><p className="mt-2 whitespace-pre-wrap text-sm">{p.body}</p></details>
+          <details><summary className="cursor-pointer text-sm text-accent-text">Read</summary><p className="mt-2 whitespace-pre-wrap text-sm">{p.body}</p></details>
         </article>))}
       {edit && <FormModal title={edit.id ? 'Edit policy' : 'New policy'} fields={policyFields} initial={edit.id ? { title: edit.title, category: edit.category, body: edit.body } : {}} onClose={() => setEdit(null)}
         onSubmit={async (v) => { await (edit.id ? patch(`/compliance/policies/${edit.id}`, v) : post('/compliance/policies', v)); s.reload(); }} />}
@@ -72,7 +72,7 @@ function Policies({ manage, run }: { manage: boolean; run: Run }) {
         <div className="max-h-96 space-y-3 overflow-y-auto text-sm">
           {history.data.versions.map((v: any) => <div key={v.version}><p className="font-medium">Version {v.version}, {date(v.publishedAt)}, by {v.publishedBy ?? '—'}</p>
             <ul className="list-disc pl-5">{history.data.acknowledgements.filter((a: any) => a.version === v.version).map((a: any) => <li key={a.userId}>{a.name ?? 'Former member'}, {new Date(a.at).toLocaleString()}</li>)}</ul>
-            <details><summary className="cursor-pointer text-indigo-600">Text of version {v.version}</summary><p className="whitespace-pre-wrap">{v.body}</p></details></div>)}
+            <details><summary className="cursor-pointer text-accent-text">Text of version {v.version}</summary><p className="whitespace-pre-wrap">{v.body}</p></details></div>)}
         </div></Modal>}
     </div>
   );
@@ -93,10 +93,10 @@ function Incidents({ manage }: { manage: boolean }) {
   return (
     <div className="space-y-3">
       <button className={btn} onClick={() => setAdding(true)}>Report an incident</button>
-      {!manage && <p className="text-xs text-slate-500">You see the incidents you reported.</p>}
+      {!manage && <p className="text-xs text-faint">You see the incidents you reported.</p>}
       <DataTable rows={s.data ?? null} error={s.error} empty="No incidents recorded" columns={[
-        { header: 'Incident', cell: (i: any) => <><div className="font-medium">{i.title}</div><div className="text-xs text-slate-500">{i.description}</div>
-          {i.updates.length > 0 && <details className="text-xs"><summary className="cursor-pointer text-indigo-600">{i.updates.length} update(s)</summary><ul>{i.updates.map((u: any) => <li key={u.id}>{new Date(u.createdAt).toLocaleString()}, {u.author ?? '—'}: {u.note}</li>)}</ul></details>}</> },
+        { header: 'Incident', cell: (i: any) => <><div className="font-medium">{i.title}</div><div className="text-xs text-faint">{i.description}</div>
+          {i.updates.length > 0 && <details className="text-xs"><summary className="cursor-pointer text-accent-text">{i.updates.length} update(s)</summary><ul>{i.updates.map((u: any) => <li key={u.id}>{new Date(u.createdAt).toLocaleString()}, {u.author ?? '—'}: {u.note}</li>)}</ul></details>}</> },
         { header: 'Severity', cell: (i: any) => nice(i.severity) },
         { header: 'Status', cell: (i: any) => nice(i.status) },
         { header: 'Personal data', cell: (i: any) => (i.personalData ? 'Yes' : 'No') },
@@ -138,9 +138,9 @@ function Risks({ run }: { run: Run }) {
       <div className="flex gap-2"><button className={btn} onClick={() => setEdit({})}>Add risk</button>
         <button className={btn2} onClick={() => run(() => downloadFile('/compliance/risks.csv', 'risk-register.csv'))}>Export CSV</button></div>
       <DataTable rows={s.data ?? null} error={s.error} empty="No risks recorded" columns={[
-        { header: 'Risk', cell: (r: any) => <><div className="font-medium">{r.title}</div><div className="text-xs text-slate-500">{r.category}</div></> },
+        { header: 'Risk', cell: (r: any) => <><div className="font-medium">{r.title}</div><div className="text-xs text-faint">{r.category}</div></> },
         { header: 'Likelihood × impact', cell: (r: any) => `${r.likelihood} × ${r.impact}` },
-        { header: 'Score', cell: (r: any) => <span className={r.score >= 15 ? 'font-semibold text-red-600' : ''}>{r.score}{r.score >= 15 ? ' (high)' : ''}</span> },
+        { header: 'Score', cell: (r: any) => <span className={r.score >= 15 ? 'font-semibold text-danger' : ''}>{r.score}{r.score >= 15 ? ' (high)' : ''}</span> },
         { header: 'Treatment', cell: (r: any) => nice(r.treatment) },
         { header: 'Status', cell: (r: any) => nice(r.status) },
         { header: 'Review', cell: (r: any) => date(r.reviewDate) },
@@ -161,13 +161,13 @@ function Privacy() {
   return (
     <div className="space-y-3">
       <button className={btn} onClick={() => setAdding(true)}>Record a request</button>
-      <p className="text-xs text-slate-500">This tracks requests and their outcome. Finding, correcting or erasing the person’s data is still done in the product that holds it.</p>
+      <p className="text-xs text-faint">This tracks requests and their outcome. Finding, correcting or erasing the person’s data is still done in the product that holds it.</p>
       <DataTable rows={s.data ?? null} error={s.error} empty="No privacy requests" columns={[
-        { header: 'Requester', cell: (r: any) => <><div className="font-medium">{r.requesterName}</div><div className="text-xs text-slate-500">{r.requesterEmail}</div></> },
+        { header: 'Requester', cell: (r: any) => <><div className="font-medium">{r.requesterName}</div><div className="text-xs text-faint">{r.requesterEmail}</div></> },
         { header: 'Type', cell: (r: any) => nice(r.type) },
         { header: 'Received', cell: (r: any) => date(r.receivedOn) },
-        { header: 'Due', cell: (r: any) => <span className={!r.closedAt && r.dueDate.slice(0, 10) < today ? 'font-semibold text-red-600' : ''}>{date(r.dueDate)}{!r.closedAt && r.dueDate.slice(0, 10) < today && ' (overdue)'}</span> },
-        { header: 'Status', cell: (r: any) => <>{nice(r.status)}{r.resolution && <div className="text-xs text-slate-500">{r.resolution}</div>}</> },
+        { header: 'Due', cell: (r: any) => <span className={!r.closedAt && r.dueDate.slice(0, 10) < today ? 'font-semibold text-danger' : ''}>{date(r.dueDate)}{!r.closedAt && r.dueDate.slice(0, 10) < today && ' (overdue)'}</span> },
+        { header: 'Status', cell: (r: any) => <>{nice(r.status)}{r.resolution && <div className="text-xs text-faint">{r.resolution}</div>}</> },
         { header: '', cell: (r: any) => !r.closedAt && <button className={btn2} onClick={() => setEdit(r)}>Update</button> },
       ]} />
       {adding && <FormModal title="Record a privacy request" onClose={() => setAdding(false)} fields={[
@@ -194,10 +194,10 @@ export default function Compliance() {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Compliance</h1>
-      <div role="tablist" aria-label="Compliance sections" className="flex flex-wrap gap-1 border-b border-slate-200">
-        {tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setErr(''); }} className={`px-3 py-2 text-sm ${tab === t ? 'border-b-2 border-indigo-600 font-medium text-indigo-700' : 'text-slate-600'}`}>{t}</button>)}
+      <div role="tablist" aria-label="Compliance sections" className="flex flex-wrap gap-1 border-b border-line">
+        {tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setErr(''); }} className={`px-3 py-2 text-sm ${tab === t ? 'border-b-2 border-accent font-medium text-accent-text' : 'text-muted'}`}>{t}</button>)}
       </div>
-      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       {tab === 'Overview' && <Overview />}
       {tab === 'Policies' && <Policies manage={manage} run={run} />}
       {tab === 'Incidents' && <Incidents manage={manage} />}

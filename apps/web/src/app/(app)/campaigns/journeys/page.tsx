@@ -31,7 +31,7 @@ export default function Journeys() {
       </Section>
       <Section title="Landing pages" action={<button className={btn2} onClick={() => setForm({ title: 'New page', fields: pageFields, initial: { published: 'no' }, submit: (v) => post('/marketing/pages', pageBody(v)) })}>New page</button>}>
         <DataTable rows={pages.data} error={pages.error} empty="No pages" columns={[
-          { header: 'Title', cell: (r: any) => r.title }, { header: 'Address', cell: (r: any) => (r.published ? <a className="text-indigo-600" href={`/p/${r.slug}`} target="_blank">/p/{r.slug}</a> : `/p/${r.slug}`) }, { header: 'Views', cell: (r: any) => r.views }, { header: 'Published', cell: (r: any) => (r.published ? 'Yes' : 'No') },
+          { header: 'Title', cell: (r: any) => r.title }, { header: 'Address', cell: (r: any) => (r.published ? <a className="text-accent-text" href={`/p/${r.slug}`} target="_blank">/p/{r.slug}</a> : `/p/${r.slug}`) }, { header: 'Views', cell: (r: any) => r.views }, { header: 'Published', cell: (r: any) => (r.published ? 'Yes' : 'No') },
           { header: '', key: 'a', cell: (r: any) => <span className="space-x-2"><button className={btn2} onClick={() => setForm({ title: 'Edit page', fields: pageFields, initial: { slug: r.slug, title: r.title, headline: r.headline, body: r.body, formId: r.formId ?? '', buttonLabel: r.buttonLabel ?? '', published: r.published ? 'yes' : 'no' }, submit: (v) => api(`/marketing/pages/${r.id}`, { method: 'PATCH', body: JSON.stringify(pageBody(v)) }) })}>Edit</button>
             <button className={btn2} onClick={() => run(() => api(`/marketing/pages/${r.id}`, { method: 'DELETE' }), 'Deleted')}>Delete</button></span> },
         ]} />

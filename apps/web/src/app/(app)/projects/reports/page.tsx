@@ -10,11 +10,11 @@ export default function Reports() {
   return (
     <div className="space-y-4"><h1 className="text-2xl font-semibold">Utilization</h1>
       <div className="flex gap-2"><input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls + ' max-w-[10rem]'} /><input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls + ' max-w-[10rem]'} /></div>
-      {error && <p role="alert" className="text-red-600">{error}</p>}
-      {d && <div className="max-w-3xl rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200"><p className="mb-2 text-slate-500">Capacity per person: {hm(d.capacityMinutesPerPerson)} (8h × weekdays in range)</p>
-        <table className="w-full"><tbody><tr className="text-left text-slate-500"><th>Person</th><th className="text-right">Billable</th><th className="text-right">Non-billable</th><th className="text-right">Utilization</th></tr>
+      {error && <p role="alert" className="text-danger">{error}</p>}
+      {d && <div className="max-w-3xl rounded-lg bg-surface p-4 text-sm ring-1 ring-line"><p className="mb-2 text-faint">Capacity per person: {hm(d.capacityMinutesPerPerson)} (8h × weekdays in range)</p>
+        <table className="w-full"><tbody><tr className="text-left text-faint"><th>Person</th><th className="text-right">Billable</th><th className="text-right">Non-billable</th><th className="text-right">Utilization</th></tr>
           {d.rows.map((r: any) => <tr key={r.userId}><td className="py-1">{r.name}</td><td className="text-right">{hm(r.billableMinutes)}</td><td className="text-right">{hm(r.nonBillableMinutes)}</td><td className="text-right">{r.utilizationPct}%</td></tr>)}
-          {!d.rows.length && <tr><td className="py-2 text-slate-500" colSpan={4}>No time logged in this period.</td></tr>}</tbody></table></div>}
+          {!d.rows.length && <tr><td className="py-2 text-faint" colSpan={4}>No time logged in this period.</td></tr>}</tbody></table></div>}
     </div>
   );
 }

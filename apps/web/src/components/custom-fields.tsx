@@ -24,7 +24,7 @@ export function useCustomColumns<T extends { id: string }>(entity: CustomRecordK
 export function ExportButton({ entity }: { entity: 'invoice' | 'ticket' | 'employee' }) {
   const allowed = useMe().permissions.includes(READ[entity]); const [err, setErr] = useState('');
   if (!allowed) return null;
-  return <span><button type="button" className={btn2} onClick={() => { setErr(''); downloadCsv(`/custom-fields/${entity}/export`, `${entity}s.csv`).catch((e) => setErr(errMsg(e))); }}>Export CSV</button>{err && <span role="alert" className="ml-2 text-sm text-red-600">{err}</span>}</span>;
+  return <span><button type="button" className={btn2} onClick={() => { setErr(''); downloadCsv(`/custom-fields/${entity}/export`, `${entity}s.csv`).catch((e) => setErr(errMsg(e))); }}>Export CSV</button>{err && <span role="alert" className="ml-2 text-sm text-danger">{err}</span>}</span>;
 }
 
 /** The organization's own fields on one record. Administrators add and remove fields here too. */
@@ -32,7 +32,7 @@ export function CustomFields({ entity, recordId }: { entity: CustomRecordKind; r
   const me = useMe(); const canAdmin = me.permissions.includes(ADMIN[entity]); const canWrite = me.permissions.includes(WRITE[entity]);
   const { data, error, reload } = useList<{ fields: CustomDef[]; saved: boolean; values: Record<string, unknown> }>(() => api(`/custom-fields/${entity}/records/${recordId}`), [entity, recordId]);
   const [modal, setModal] = useState<'values' | 'field' | null>(null); const [err, setErr] = useState('');
-  if (error) return <p role="alert" className="text-sm text-red-600">{error}</p>;
+  if (error) return <p role="alert" className="text-sm text-danger">{error}</p>;
   if (!data || (!data.fields.length && !canAdmin)) return null;
   const defaults = data.saved ? data.values : Object.fromEntries(data.fields.filter((f) => f.defaultValue != null).map((f) => [f.key, f.defaultValue]));
   const remove = async (f: CustomDef) => {
@@ -41,12 +41,12 @@ export function CustomFields({ entity, recordId }: { entity: CustomRecordKind; r
     try { await api(`/custom-fields/${entity}/${f.id}`, { method: 'DELETE' }); reload(); } catch (e) { setErr(errMsg(e)); }
   };
   return (
-    <section aria-label="Custom fields" className="space-y-2 rounded-lg bg-white p-4 text-sm ring-1 ring-slate-200">
+    <section aria-label="Custom fields" className="space-y-2 rounded-lg bg-surface p-4 text-sm ring-1 ring-line">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-medium">Custom fields</h2>
         <span className="space-x-2">{canWrite && !!data.fields.length && <button className={btn2} onClick={() => setModal('values')}>Edit fields</button>}{canAdmin && <button className={btn2} onClick={() => setModal('field')}>Add field</button>}</span></div>
-      {!data.fields.length && <p className="text-slate-500">No custom fields yet. Fields you add appear on every {entity}.</p>}
-      <dl className="grid gap-2 sm:grid-cols-2">{data.fields.map((f) => <div key={f.id}><dt className="text-xs text-slate-500">{f.label}{canAdmin && <button className="ml-2 text-red-600" aria-label={`Delete field ${f.label}`} onClick={() => remove(f)}>✕</button>}</dt><dd>{shown(data.values[f.key])}</dd></div>)}</dl>
-      {err && <p role="alert" className="text-red-600">{err}</p>}
+      {!data.fields.length && <p className="text-faint">No custom fields yet. Fields you add appear on every {entity}.</p>}
+      <dl className="grid gap-2 sm:grid-cols-2">{data.fields.map((f) => <div key={f.id}><dt className="text-xs text-faint">{f.label}{canAdmin && <button className="ml-2 text-danger" aria-label={`Delete field ${f.label}`} onClick={() => remove(f)}>✕</button>}</dt><dd>{shown(data.values[f.key])}</dd></div>)}</dl>
+      {err && <p role="alert" className="text-danger">{err}</p>}
       {modal === 'values' && <FormModal title="Edit custom fields" onClose={() => setModal(null)} initial={customInitial(defaults)} fields={toFields(data.fields)}
         onSubmit={async (v) => { await api(`/custom-fields/${entity}/records/${recordId}`, { method: 'PUT', body: JSON.stringify({ values: (splitCustom(v, data.fields) as any).custom ?? {} }) }); reload(); }} />}
       {modal === 'field' && <FormModal title="New custom field" onClose={() => setModal(null)} onSubmit={async (v) => { await post(`/custom-fields/${entity}`, newDefinition(v)); reload(); }}

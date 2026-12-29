@@ -14,7 +14,7 @@ export default function CreatorPublicForm() {
     try { await post(`/public/creator/${token}`, { data }, false); setDone(true); } catch (x) { setErr(errMsg(x)); }
   }
   if (done) return <p role="status" className="p-10 text-center">Thank you. Your response was received.</p>;
-  if (!form) return <p role={err ? 'alert' : undefined} className="p-10 text-center text-slate-600">{err || 'Loading…'}</p>;
+  if (!form) return <p role={err ? 'alert' : undefined} className="p-10 text-center text-muted">{err || 'Loading…'}</p>;
   return (
     <form onSubmit={submit} className="mx-auto max-w-md space-y-3 p-8">
       <h1 className="text-2xl font-semibold">{form.name}</h1>
@@ -24,7 +24,7 @@ export default function CreatorPublicForm() {
           : f.type === 'longtext' ? <textarea required={f.required} rows={4} className={inputCls} value={values[f.key] ?? ''} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />
           : <input required={f.required} type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : 'text'} step="any" className={inputCls} value={values[f.key] ?? ''} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} />}
       </label>)}
-      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       <button className={btn}>Send</button>
     </form>
   );
