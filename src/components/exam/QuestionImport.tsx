@@ -6,7 +6,7 @@ import { apiRequest } from '@/lib/clientApi';
 import Notice, { type NoticeState } from '@/components/dashboard/Notice';
 import type { ImportResult } from '@/lib/questionImport';
 
-export default function QuestionImport({ onImported }: { onImported: () => void }) {
+export default function QuestionImport({ onImported }: { onImported?: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportResult | null>(null);
   const [tests, setTests] = useState<{ id: string; title: string }[]>([]);
@@ -45,7 +45,7 @@ export default function QuestionImport({ onImported }: { onImported: () => void 
         setPreview(null);
         setFile(null);
         if (input.current) input.current.value = '';
-        onImported();
+        onImported?.();
       }
     } catch {
       setNotice({ type: 'error', message: 'Network error. Please try again.' });
@@ -55,10 +55,16 @@ export default function QuestionImport({ onImported }: { onImported: () => void 
 
   return (
     <div className="card p-6 space-y-3">
-      <h2 className="font-display font-bold text-sm text-gray-900">Upload Many Questions from a File</h2>
+      <div>
+        <h2 className="font-display font-bold text-sm text-gray-900">Upload Question Paper / File</h2>
+        <p className="text-xs text-gray-500 mt-1">
+          Upload a PDF, Word (.docx), OpenDocument (.odt), PowerPoint (.pptx), Excel (.xlsx), CSV, RTF, or text file (up to 5 MB). Questions and their answers are extracted automatically from the file.
+        </p>
+      </div>
       <input
         ref={input}
         type="file"
+        accept=".pdf,.docx,.xlsx,.csv,.tsv,.odt,.pptx,.rtf,.txt,.md"
         aria-label="Question file"
         onChange={(e) => {
           const chosen = e.target.files?.[0] ?? null;
@@ -69,11 +75,11 @@ export default function QuestionImport({ onImported }: { onImported: () => void 
         className="block w-full text-sm"
       />
       <details className="text-xs text-gray-600">
-        <summary className="cursor-pointer font-semibold">How to lay out the file</summary>
-        <p className="mt-2">Word, OpenDocument, PowerPoint, RTF or text file (type the numbers and letters yourself, without automatic numbering):</p>
-        <pre className="mt-1 rounded-lg bg-slate-50 p-3 whitespace-pre-wrap">{'1. What is 2 + 3?\nA) 4\nB) 5\nC) 6\nD) 7\nAnswer: B\nMarks: 4\nExplanation: 2 + 3 = 5'}</pre>
+        <summary className="cursor-pointer font-semibold">Supported file layout</summary>
+        <p className="mt-2">PDF, Word, OpenDocument, PowerPoint, RTF or text file (include answers inline after each question, or as an Answer Key section at the end of the same file):</p>
+        <pre className="mt-1 rounded-lg bg-slate-50 p-3 whitespace-pre-wrap">{'1. What is 2 + 3?\nA) 4\nB) 5\nC) 6\nD) 7\nAnswer: B\nMarks: 4\nExplanation: 2 + 3 = 5\n\n— or at the end of the file —\nAnswer Key:\n1. B'}</pre>
         <p className="mt-2">Excel or CSV: the first row holds the headings Question, A, B, C, D, Answer, Marks, Explanation.</p>
-        <p className="mt-2">Two letters in Answer (A, C) make a multiple-answer question. No options makes a typed-answer question. For PDFs, pictures or equations, use “Upload a whole question paper” below.</p>
+        <p className="mt-2">Two letters in Answer (A, C) make a multiple-answer question. No options makes a numerical or short-answer question.</p>
       </details>
 
       <Notice notice={notice} />

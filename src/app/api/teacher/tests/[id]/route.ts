@@ -7,8 +7,7 @@ import { recordAudit } from '@/lib/audit';
 import prisma from '@/lib/db';
 import { deleteExamConfig, getExamConfig, saveExamConfig } from '@/lib/examConfig';
 import { EXAM_CATEGORIES, EXAM_LANGUAGES, MAX_EXAM_QUESTIONS, publishProblem } from '@/lib/examRules';
-import { parseText, type ImportedQuestion } from '@/lib/questionImport';
-import { saveQuestions } from '@/lib/saveQuestions';
+import { parseText } from '@/lib/questionImport';
 import { isTeachingAdmin, manageableTestWhere, ownStudentWhere } from '@/lib/teacherAccess';
 
 export const dynamic = 'force-dynamic';
@@ -42,7 +41,6 @@ const settingsSchema = z.object({
 });
 
 const questionSchema = z.union([
-  z.object({ action: z.literal('ADD_TEXT'), text: z.string().min(3).max(400_000) }),
   z.object({ action: z.literal('ADD_BANK'), questionIds: z.array(z.string()).min(1).max(MAX_EXAM_QUESTIONS) }),
   z.object({ action: z.literal('EDIT'), testQuestionId: z.string().min(1), text: z.string().min(3).max(10_000) }),
   z.object({ action: z.literal('REMOVE'), testQuestionId: z.string().min(1) }),
@@ -218,15 +216,8 @@ export async function POST(request: NextRequest, { params }: Params) {
 
     const last = test.questions.at(-1)?.number ?? 0;
     const room = MAX_EXAM_QUESTIONS - test.questions.length;
-    const negativeFor = (q: ImportedQuestion) => (q.type.endsWith('MCQ') ? 1 : 0);
 
-    if (data.action === 'ADD_TEXT') {
-      const result = parseText(data.text);
-      if (result.errors.length) return fail(result.errors.slice(0, 3).join(' '));
-      if (!result.questions.length) return fail('No questions found. Start each with a number, such as "1. ".');
-      if (result.questions.length > room) return fail(`Only ${room} more questions fit (limit ${MAX_EXAM_QUESTIONS}).`);
-      await prisma.$transaction((tx) => saveQuestions(tx, result.questions.map((q) => ({ ...q, negativeMarks: negativeFor(q) })), user.id, test.id, last), { timeout: 30_000 });
-    } else if (data.action === 'ADD_BANK') {
+    if (data.action === 'ADD_BANK') {
       const found = await prisma.question.findMany({
         where: { id: { in: data.questionIds, notIn: test.questions.map((q) => q.questionId) }, OR: [{ isPublished: true }, { authorId: user.id }] },
         select: { id: true },

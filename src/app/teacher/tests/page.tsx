@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { apiRequest } from '@/lib/clientApi';
 import TestAccessPanel from '@/components/exam/TestAccessPanel';
-import PaperUpload from '@/components/exam/PaperUpload';
+import QuestionImport from '@/components/exam/QuestionImport';
 import IntegrityReport from '@/components/exam/IntegrityReport';
 import Notice, { type NoticeState } from '@/components/dashboard/Notice';
 
@@ -75,7 +75,7 @@ export default function TeacherTestsPage() {
         </div>
       </form>
 
-      <PaperUpload key={tests.length} />
+      <QuestionImport key={tests.length} onImported={load} />
 
       <div className="card divide-y divide-gray-100">
         {tests.length === 0 && <p className="p-6 text-center text-sm text-gray-500">No tests yet.</p>}

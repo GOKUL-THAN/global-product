@@ -111,6 +111,7 @@ export function csvRows(source: string): string[][] {
 }
 
 interface Draft {
+  number: number;
   label: string;
   text: string;
   options: { text: string; starred: boolean }[];
@@ -151,43 +152,108 @@ function finish(draft: Draft, result: ImportResult) {
   result.questions.push({ ...base, type: correct > 1 ? 'MULTI_MCQ' : 'SINGLE_MCQ', options });
 }
 
+/** Splits a line like "A) 4  B) 5  C) 6  D) 7" into individual option lines. */
+function splitInlineOptions(line: string): string[] {
+  const parts = line.split(/\s+(?=(?:\*?)\s*(?:\([A-H]\)|[A-H][.)])\s+)/i);
+  return parts.length > 1 && /^(\*?)\s*(?:\(([A-H])\)|([A-H])[.)])\s*/i.test(parts[0])
+    ? parts
+    : [line];
+}
+
+/** Parses numbered ("1. B  2. A" or "1-B, 2-C") or ordered ("B, A, AC, 12") answer-key lines. */
+function parseAnswerKeySection(lines: string[], drafts: Draft[]) {
+  const numbered = new Map<number, string>();
+  const ordered: string[] = [];
+
+  for (const line of lines) {
+    const matches = Array.from(
+      line.matchAll(/(?:^|[\s,;])(?:Q(?:uestion)?\.?\s*)?(\d{1,3})\s*[.):\-–]\s*\(?([A-H](?:\s*(?:,|&|and)\s*[A-H])*|-?\d+(?:\.\d+)?)\)?(?=\s|$|[,;])/gi)
+    );
+    if (matches.length > 0) {
+      for (const m of matches) {
+        numbered.set(Number(m[1]), m[2].trim());
+      }
+      continue;
+    }
+    const tokens = line
+      .split(/[,;\t]+/)
+      .map((t) => t.trim())
+      .filter((t) => /^(?:[A-H](?:\s*(?:,|&|and)\s*[A-H])*|-?\d+(?:\.\d+)?)$/i.test(t));
+    if (tokens.length > 0) ordered.push(...tokens);
+  }
+
+  for (let i = 0; i < drafts.length; i++) {
+    const d = drafts[i];
+    if (d.answer.trim() || d.options.some((o) => o.starred)) continue;
+    const byNum = numbered.get(d.number);
+    if (byNum) d.answer = byNum;
+    else if (ordered[i]) d.answer = ordered[i];
+  }
+}
+
 /**
  * Typed format:
  *   1. Question        A) option   *B) correct option   Answer: B   Marks: 4   Explanation: why
+ *   Also supports an "Answer Key:" / "Answers:" section at the end of the same document.
  */
 export function parseText(source: string): ImportResult {
   const result: ImportResult = { questions: [], errors: [] };
+  const drafts: Draft[] = [];
+  const answerKeyLines: string[] = [];
   let draft: Draft | null = null;
-  const flush = () => { if (draft) finish(draft, result); draft = null; };
+  let inAnswerKey = false;
+  const flush = () => { if (draft) drafts.push(draft); draft = null; };
 
   for (const raw of source.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const start = /^(?:Q(?:uestion)?\s*)?(\d{1,3})\s*[.):]\s+(.*)$/i.exec(line);
-    const option = /^(\*?)\s*(?:\(([A-H])\)|([A-H])[.)])\s*(.*)$/i.exec(line);
-    const field = /^(answer|ans|marks|explanation|solution)\s*[:\-]\s*(.*)$/i.exec(line);
-    if (start) {
+
+    const keyHeading = /^(?:answer\s*key|answers|correct\s*answers|solutions?\s*key)\s*(?:[:\-]\s*(.*))?$/i.exec(line);
+    if (keyHeading && (drafts.length > 0 || draft !== null)) {
       flush();
-      draft = { label: `Question ${start[1]}`, text: start[2], options: [], answer: '' };
-    } else if (!draft) {
-      continue; // Headings and instructions before the first question.
-    } else if (field) {
-      const key = field[1].toLowerCase();
-      if (key === 'marks') draft.marks = field[2];
-      else if (key === 'answer' || key === 'ans') draft.answer = field[2];
-      else draft.explanation = field[2];
-    } else if (option) {
-      const starred = Boolean(option[1]) || /\*$/.test(option[4]);
-      draft.options.push({ text: option[4].replace(/\s*\*$/, ''), starred });
-    } else if (draft.explanation !== undefined) {
-      draft.explanation += `\n${line}`;
-    } else if (draft.options.length) {
-      draft.options[draft.options.length - 1].text += ` ${line}`;
-    } else {
-      draft.text += `\n${line}`;
+      inAnswerKey = true;
+      if (keyHeading[1]?.trim()) answerKeyLines.push(keyHeading[1].trim());
+      continue;
+    }
+    if (inAnswerKey) {
+      answerKeyLines.push(line);
+      continue;
+    }
+
+    for (const part of splitInlineOptions(line)) {
+      const start = /^(?:Q(?:uestion)?\.?\s*)?(\d{1,3})\s*[.):]\s+(.*)$/i.exec(part);
+      const option = /^(\*?)\s*(?:\(([A-H])\)|([A-H])[.)])\s*(.*)$/i.exec(part);
+      const field = /^(answer|ans|correct(?:\s+answer)?|marks|explanation|solution)\s*[:\-]\s*(.*)$/i.exec(part);
+      if (start) {
+        flush();
+        draft = { number: Number(start[1]), label: `Question ${start[1]}`, text: start[2], options: [], answer: '' };
+      } else if (!draft) {
+        continue; // Headings and instructions before the first question.
+      } else if (field) {
+        const key = field[1].toLowerCase();
+        if (key === 'marks') draft.marks = field[2];
+        else if (key === 'answer' || key === 'ans' || key.startsWith('correct')) draft.answer = field[2];
+        else draft.explanation = field[2];
+      } else if (option) {
+        const starred = Boolean(option[1]) || /\*$/.test(option[4]);
+        draft.options.push({ text: option[4].replace(/\s*\*$/, ''), starred });
+      } else if (draft.explanation !== undefined) {
+        draft.explanation += `\n${part}`;
+      } else if (draft.options.length) {
+        draft.options[draft.options.length - 1].text += ` ${part}`;
+      } else {
+        draft.text += `\n${part}`;
+      }
     }
   }
   flush();
+
+  if (answerKeyLines.length > 0) {
+    parseAnswerKeySection(answerKeyLines, drafts);
+  }
+  for (const d of drafts) {
+    finish(d, result);
+  }
   return result;
 }
 
@@ -206,6 +272,7 @@ export function parseRows(rows: string[][]): ImportResult {
     if (row.every((c) => !c?.trim())) return;
     finish(
       {
+        number: i + 1,
         label: `Row ${i + 2}`,
         text: cell(row, 'question'),
         options: Array.from(LETTERS.toLowerCase()).map((l) => cell(row, l)).filter(Boolean).map((text) => ({ text, starred: false })),
@@ -272,10 +339,24 @@ export function parseAnswerKey(key: string): ImportedQuestion[] | null {
   return answers;
 }
 
-export function parseQuestionFile(filename: string, buffer: Buffer): ImportResult {
+/** Plain text of a PDF file using pdf-parse. */
+export async function pdfText(buffer: Buffer): Promise<string> {
+  // Import the internal parser directly to skip pdf-parse's index.js self-test fixture read.
+  const mod = await import('pdf-parse/lib/pdf-parse.js');
+  const parse = (mod.default ?? mod) as (buf: Buffer) => Promise<{ text: string }>;
+  const data = await parse(buffer);
+  const text = (data?.text ?? '').trim();
+  if (!text) {
+    throw new TypeError('No readable text was found in this PDF. Please upload a text-based PDF or Word/Excel file.');
+  }
+  return text;
+}
+
+export async function parseQuestionFile(filename: string, buffer: Buffer): Promise<ImportResult> {
   const extension = filename.toLowerCase().split('.').pop();
   let result: ImportResult;
-  if (extension === 'docx') result = parseText(docxText(buffer));
+  if (extension === 'pdf') result = parseText(await pdfText(buffer));
+  else if (extension === 'docx') result = parseText(docxText(buffer));
   else if (extension === 'xlsx') result = parseRows(xlsxRows(buffer));
   else if (extension === 'csv') result = parseRows(csvRows(buffer.toString('utf8')));
   else if (extension === 'tsv') result = parseRows(buffer.toString('utf8').replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.split('\t')));
@@ -283,9 +364,9 @@ export function parseQuestionFile(filename: string, buffer: Buffer): ImportResul
   else if (extension === 'odt') result = parseText(odtText(buffer));
   else if (extension === 'pptx') result = parseText(pptxText(buffer));
   else if (extension === 'rtf') result = parseText(rtfText(buffer.toString('latin1')));
-  else throw new TypeError('Questions can be read from Word (.docx), OpenDocument, PowerPoint (.pptx), Excel (.xlsx), CSV, RTF and text files. For any other format, use "Upload a whole question paper".');
+  else throw new TypeError('Questions can be extracted from PDF (.pdf), Word (.docx), OpenDocument (.odt), PowerPoint (.pptx), Excel (.xlsx), CSV, RTF, or text files.');
 
-  if (!result.questions.length && !result.errors.length) result.errors.push('No questions were found. Check the format shown below.');
+  if (!result.questions.length && !result.errors.length) result.errors.push('No questions were found. Check the supported file layout.');
   if (result.questions.length > MAX_QUESTIONS) result.errors.push(`Upload at most ${MAX_QUESTIONS} questions at a time.`);
   return result;
 }

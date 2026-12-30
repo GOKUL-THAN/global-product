@@ -66,7 +66,6 @@ export default function ExamEditor({ testId, base }: { testId: string; base: str
   const [notice, setNotice] = useState<NoticeState>(null);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
-  const [paste, setPaste] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [search, setSearch] = useState('');
   const [bank, setBank] = useState<{ id: string; text: string; difficulty: string }[] | null>(null);
@@ -193,11 +192,6 @@ export default function ExamEditor({ testId, base }: { testId: string; base: str
             {!locked && (
               <>
                 <details className="text-sm">
-                  <summary className="cursor-pointer font-semibold text-brand-700">Type or paste questions</summary>
-                  <textarea rows={8} value={paste} onChange={(e) => setPaste(e.target.value)} aria-label="Questions" placeholder={'1. What is 2 + 3?\nA) 4\nB) 5\nC) 6\nD) 7\nAnswer: B'} className="input-field mt-2 font-mono text-xs" />
-                  <button type="button" disabled={busy || !paste.trim()} onClick={async () => { if (await send('POST', { action: 'ADD_TEXT', text: paste }, 'Questions added.')) setPaste(''); }} className="btn-primary mt-2 px-4 py-2 text-xs">Add questions</button>
-                </details>
-                <details className="text-sm">
                   <summary className="cursor-pointer font-semibold text-brand-700">Add from the question bank</summary>
                   <div className="mt-2 flex gap-2">
                     <input value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && findInBank()} placeholder="Search question text" aria-label="Search the question bank" className="input-field flex-1" />
@@ -215,7 +209,7 @@ export default function ExamEditor({ testId, base }: { testId: string; base: str
                     </>
                   )}
                 </details>
-                <p className="text-xs text-gray-500">To upload Word, Excel, PDF or picture files, use the upload boxes on the Question Bank page, or “Upload a Whole Question Paper” on the Tests page.</p>
+                <p className="text-xs text-gray-500">To add new questions, upload a PDF, Word, Excel, or text file on the Question Bank or Tests page.</p>
               </>
             )}
             <ol className="divide-y divide-gray-100 text-sm">

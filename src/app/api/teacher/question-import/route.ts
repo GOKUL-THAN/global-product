@@ -10,7 +10,7 @@ import { draftTestWhere } from '@/lib/teacherAccess';
 export const dynamic = 'force-dynamic';
 
 const STAFF = ['TEACHER', 'MENTOR', 'CONTENT_EDITOR', 'ACADEMIC_ADMIN', 'SUPER_ADMIN'] as const;
-const MAX_FILE = 2 * 1024 * 1024;
+const MAX_FILE = 5 * 1024 * 1024;
 
 /** Draft tests the teacher may add imported questions to. */
 export async function GET() {
@@ -33,17 +33,17 @@ export async function POST(request: NextRequest) {
   try {
     const user = await requireAuth([...STAFF]);
     if (Number(request.headers.get('content-length')) > MAX_FILE + 100_000) {
-      return NextResponse.json({ error: 'The file must be 2 MB or smaller.' }, { status: 413 });
+      return NextResponse.json({ error: 'The file must be 5 MB or smaller.' }, { status: 413 });
     }
     const form = await request.formData().catch(() => null);
     const file = form?.get('file');
     if (!(file instanceof File) || file.size > MAX_FILE) {
-      return NextResponse.json({ error: 'Choose a file of 2 MB or smaller.' }, { status: 400 });
+      return NextResponse.json({ error: 'Choose a file of 5 MB or smaller.' }, { status: 400 });
     }
 
     let result: ImportResult;
     try {
-      result = parseQuestionFile(file.name, Buffer.from(await file.arrayBuffer()));
+      result = await parseQuestionFile(file.name, Buffer.from(await file.arrayBuffer()));
     } catch (error) {
       const message = error instanceof TypeError ? error.message : 'The file could not be read. Is it damaged or password protected?';
       return NextResponse.json({ error: message }, { status: 400 });
