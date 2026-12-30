@@ -3,8 +3,9 @@ import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { z } from 'zod';
 import { canViewSolutions, isAttemptExpired } from '@/lib/testAccess';
-import { countViolations, isCurrentSession, MAX_VIOLATIONS } from '@/lib/examIntegrity';
+import { countViolations, isCurrentSession } from '@/lib/examIntegrity';
 import { readBody } from '@/lib/apiAuth';
+import { getExamConfig } from '@/lib/examConfig';
 
 export const dynamic = 'force-dynamic';
 
@@ -127,7 +128,7 @@ export async function PATCH(
     const { attemptId } = await params;
     const attempt = await prisma.testAttempt.findUnique({
       where: { id: attemptId },
-      select: { id: true, userId: true, status: true, startedAt: true, test: { select: { durationMinutes: true } } },
+      select: { id: true, userId: true, status: true, startedAt: true, testId: true, test: { select: { durationMinutes: true } } },
     });
 
     if (!attempt) {
@@ -147,7 +148,8 @@ export async function PATCH(
     if (!(await isCurrentSession(attemptId, request.headers.get('x-exam-session')))) {
       return NextResponse.json({ error: 'This test is open on another screen.' }, { status: 409 });
     }
-    if ((await countViolations(attemptId)) >= MAX_VIOLATIONS) {
+    const config = await getExamConfig(attempt.testId);
+    if (config.onLimit === 'SUBMIT' && (await countViolations(attemptId)) >= config.maxViolations) {
       return NextResponse.json({ error: 'Answers are locked after too many rule violations.' }, { status: 403 });
     }
 

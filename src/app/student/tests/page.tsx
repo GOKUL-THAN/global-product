@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ClipboardCheck, Clock, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
+import { finalizeExpired } from '@/lib/gradeAttempt';
 import { studentTestWhere } from '@/lib/testAccess';
 import { formatDateTime } from '@/lib/dates';
 
@@ -12,9 +13,11 @@ export default async function StudentTestsPage() {
   const user = await getCurrentUser();
   if (!user) return null;
 
+  await finalizeExpired({ userId: user.id });
+
   const [tests, attempts] = await Promise.all([
     prisma.test.findMany({
-      where: studentTestWhere(user.id),
+      where: await studentTestWhere(user.id),
       include: {
         course: { select: { title: true } },
         _count: { select: { questions: true } },

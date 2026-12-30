@@ -3,8 +3,10 @@ import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
 import { readBody } from '@/lib/apiAuth';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { getExamConfig } from '@/lib/examConfig';
+import { finalizeExpired } from '@/lib/gradeAttempt';
 import { isAttemptExpired, studentTestWhere } from '@/lib/testAccess';
-import { countViolations, MAX_VIOLATIONS, openSession, seededShuffle, shuffleOptions } from '@/lib/examIntegrity';
+import { countViolations, openSession, seededShuffle, shuffleOptions } from '@/lib/examIntegrity';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,7 +91,7 @@ export async function POST(
     }
 
     if (!isPrivileged) {
-      const allowed = await prisma.test.count({ where: { AND: [{ id: testId }, studentTestWhere(user.id)] } });
+      const allowed = await prisma.test.count({ where: { AND: [{ id: testId }, await studentTestWhere(user.id)] } });
       if (!allowed) {
         return NextResponse.json({ error: 'Enrol in this course to take the test.' }, { status: 403 });
       }
@@ -109,6 +111,8 @@ export async function POST(
       return NextResponse.json({ error: 'This test has no questions yet.' }, { status: 409 });
     }
 
+    const config = await getExamConfig(testId);
+
     // Everything the exam screen needs, with each student's paper in its own order.
     const examFor = async (attempt: { id: string }) => {
       const sectionOrder = new Map(test.sections.map((s) => [s.id, s.number]));
@@ -121,10 +125,15 @@ export async function POST(
         test: { ...test, rule: undefined, sections: test.sections.map(({ questions: _omit, ...section }) => section), questions },
         sessionKey: await openSession(attempt.id, user),
         violations: await countViolations(attempt.id),
-        maxViolations: MAX_VIOLATIONS,
+        maxViolations: config.maxViolations,
+        autoSubmit: config.onLimit === 'SUBMIT',
+        instructions: config.instructions,
         candidate: `${user.firstName} ${user.lastName} · ${user.email}`,
       };
     };
+
+    // An earlier attempt whose time ran out is marked before anything else.
+    await finalizeExpired({ testId, userId: user.id });
 
     // Resume existing IN_PROGRESS attempt if present
     const inProgress = await prisma.testAttempt.findFirst({
@@ -153,31 +162,25 @@ export async function POST(
       }
     }
 
-    const attemptCount = await prisma.testAttempt.count({
-      where: { testId, userId: user.id },
-    });
-
-    if (!isPrivileged && attemptCount >= test.maxAttempts) {
-      return NextResponse.json(
-        { error: `Maximum attempts (${test.maxAttempts}) reached for this test.` },
-        { status: 403 }
-      );
-    }
-
     const computedTotalMarks =
       test.totalMarks > 0
         ? test.totalMarks
         : test.questions.reduce((acc, tq) => acc + (tq.marks ?? tq.question.marks), 0);
 
-    const attempt = await prisma.testAttempt.create({
-      data: {
-        testId,
-        userId: user.id,
-        totalMarks: computedTotalMarks,
-        status: 'IN_PROGRESS',
-      },
-      include: { responses: true },
+    // Locked per student and test, so two requests at once cannot open two attempts.
+    const attempt = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`exam:${user.id}:${testId}`}))`;
+      const open = await tx.testAttempt.findFirst({ where: { testId, userId: user.id, status: 'IN_PROGRESS' }, include: { responses: true } });
+      if (open) return open;
+      if (!isPrivileged && (await tx.testAttempt.count({ where: { testId, userId: user.id } })) >= test.maxAttempts) return null;
+      return tx.testAttempt.create({
+        data: { testId, userId: user.id, totalMarks: computedTotalMarks, status: 'IN_PROGRESS' },
+        include: { responses: true },
+      });
     });
+    if (!attempt) {
+      return NextResponse.json({ error: `Maximum attempts (${test.maxAttempts}) reached for this test.` }, { status: 403 });
+    }
 
     return NextResponse.json({ attempt, resumed: false, ...(await examFor(attempt)) }, { status: 201 });
   } catch (error) {

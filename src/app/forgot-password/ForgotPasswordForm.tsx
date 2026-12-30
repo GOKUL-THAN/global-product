@@ -43,12 +43,9 @@ export default function ForgotPasswordForm() {
       <div className="auth-visual hidden lg:flex lg:w-1/2 bg-gradient-to-br from-slate-50 via-teal-50/50 to-emerald-50/50 border-r border-slate-200 relative items-center justify-center p-12">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(26,107,90,0.06),transparent_60%)] pointer-events-none" />
         <div className="relative z-10 text-center max-w-md">
-          <Link href="/" className="inline-flex items-center gap-3.5 mb-8">
+          <Link href="/" className="inline-flex flex-col items-center gap-2 mb-8">
             <Image src="/logo-new.png" alt="Global Minds Academy" width={224} height={56} priority className="shrink-0" />
-            <div className="text-left">
-              <span className="font-display font-black text-2xl text-brand-800 block"><T>GLOBAL MINDS</T></span>
-              <span className="text-[10px] uppercase tracking-widest text-accent-600 font-bold"><T>BUILD SKILLS | OWN THE FUTURE</T></span>
-            </div>
+            <span className="text-[10px] uppercase tracking-widest text-accent-600 font-bold"><T>BUILD SKILLS | OWN THE FUTURE</T></span>
           </Link>
           <h1 className="text-3xl font-display font-black text-slate-900 mb-4">
             <T>Reset Your Password</T>
@@ -63,12 +60,9 @@ export default function ForgotPasswordForm() {
       {/* Right Panel - Form */}
       <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 bg-gray-50">
         <div className="w-full max-w-md">
-          <Link href="/" className="lg:hidden flex items-center gap-2.5 mb-8">
+          <Link href="/" className="lg:hidden flex flex-col items-center gap-2 mb-8">
             <Image src="/logo-new.png" alt="Global Minds Academy" width={160} height={40} priority className="shrink-0" />
-            <div className="text-left">
-              <span className="font-display font-black text-base text-brand-800 block"><T>GLOBAL MINDS</T></span>
-              <span className="text-[9px] uppercase tracking-widest text-accent-600 font-bold"><T>BUILD SKILLS | OWN THE FUTURE</T></span>
-            </div>
+            <span className="text-[9px] uppercase tracking-widest text-accent-600 font-bold"><T>BUILD SKILLS | OWN THE FUTURE</T></span>
           </Link>
 
           {submitted ? (

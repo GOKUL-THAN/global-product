@@ -108,7 +108,8 @@ export async function POST(request: NextRequest) {
     const questionIds = answers.map((a) => a.questionId);
 
     const dbQuestions = await prisma.question.findMany({
-      where: { id: { in: questionIds } },
+      // Never marks a question that is in an exam the student has not finished: that would reveal its answer.
+      where: { id: { in: questionIds }, isPublished: true, ...notInPendingExam(user.id) },
       include: {
         subject: { select: { name: true, slug: true } },
         chapter: { select: { name: true } },

@@ -21,7 +21,7 @@ import { isAdminAllowedOnHost, isAdminHost } from '@/lib/adminHost';
  * Links inside the admin panel are written without "/admin" (the admin site has none in its addresses).
  * Elsewhere, send those addresses to the admin page. Only names that no public page uses belong here.
  */
-const ADMIN_ONLY_SECTIONS = ['/approvals', '/audit-logs', '/command', '/enquiries', '/feedback', '/leave', '/library', '/monitoring', '/reports', '/payments', '/schedule', '/security', '/tuitions', '/users'];
+const ADMIN_ONLY_SECTIONS = ['/approvals', '/audit-logs', '/command', '/diary', '/enquiries', '/exam-monitor', '/feedback', '/finance', '/flashcards', '/forum', '/helpdesk', '/inventory', '/payroll', '/remarks', '/syllabus', '/meetings', '/staff', '/surveys', '/leave', '/library', '/monitoring', '/reports', '/payments', '/schedule', '/security', '/tuitions', '/users'];
 
 const PROTECTED_PREFIXES = ['/super-admin', '/admin', '/student', '/teacher', '/parent'];
 

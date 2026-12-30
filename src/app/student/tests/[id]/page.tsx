@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { Clock, AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react';
 import { getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
+import { getExamConfig } from '@/lib/examConfig';
 import { studentTestWhere } from '@/lib/testAccess';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,7 @@ export default async function TestInstructionsPage({
 
   const { id } = await params;
   const test = await prisma.test.findFirst({
-    where: { AND: [{ id }, studentTestWhere(user.id)] },
+    where: { AND: [{ id }, await studentTestWhere(user.id)] },
     include: {
       sections: { orderBy: { number: 'asc' } },
       _count: { select: { questions: true } },
@@ -26,6 +27,7 @@ export default async function TestInstructionsPage({
 
   if (!test) redirect('/student/tests');
 
+  const config = await getExamConfig(id);
   const attempts = await prisma.testAttempt.findMany({
     where: { testId: id, userId: user.id },
     select: { status: true },
@@ -87,7 +89,10 @@ export default async function TestInstructionsPage({
             <li>You can mark any question for review and return to it via the Question Palette.</li>
             <li>The test auto-submits automatically when the countdown timer reaches 00:00.</li>
             <li>All scoring is calculated securely on the server after submission.</li>
-            <li>The exam is monitored: leaving the exam screen 3 times submits it automatically.</li>
+            <li>
+              The exam is monitored: leaving the exam screen {config.maxViolations} times {config.onLimit === 'SUBMIT' ? 'submits it automatically' : 'flags it for your teacher'}.
+            </li>
+            {config.instructions && <li className="whitespace-pre-line">{config.instructions}</li>}
           </ul>
         </div>
 

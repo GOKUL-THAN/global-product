@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { apiRequest } from '@/lib/clientApi';
 import TestAccessPanel from '@/components/exam/TestAccessPanel';
@@ -89,6 +90,8 @@ export default function TeacherTestsPage() {
               <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${t.isPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>
                 {t.isPublished ? 'Published' : 'Draft'}
               </span>
+              <Link href={`/teacher/tests/${t.id}`} className="btn-primary text-xs px-3 py-1.5">Edit &amp; settings</Link>
+              <Link href={`/teacher/tests/${t.id}/report`} className="btn-secondary text-xs px-3 py-1.5">Results</Link>
               <button type="button" aria-expanded={managing === t.id} onClick={() => setManaging(managing === t.id ? '' : t.id)} className="btn-secondary text-xs px-3 py-1.5">
                 {managing === t.id ? 'Close' : 'Students & publish'}
               </button>

@@ -44,7 +44,7 @@ export async function getSchedule(scope: ScheduleScope, now = new Date()): Promi
     batchWhere = { students: { some: { status: 'ACTIVE', student: { userId: scope.userId } } } };
     liveWhere = courses;
     assignmentWhere = { ...courses, id: { notIn: await blockedAssignmentIds(scope.userId) } };
-    testWhere = studentTestWhere(scope.userId);
+    testWhere = await studentTestWhere(scope.userId);
   } else if (scope.role === 'teacher') {
     const mine = { userId: scope.userId };
     // A slot may name its own teacher; otherwise it belongs to the batch's teacher.

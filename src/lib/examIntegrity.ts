@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from 'crypto';
 import prisma from '@/lib/db';
 
-/** The test is submitted automatically when a student reaches this many violations. */
-export const MAX_VIOLATIONS = 3;
-
 export const VIOLATION_TYPES = ['LEFT_TAB', 'LEFT_WINDOW', 'LEFT_FULLSCREEN', 'PRINT_SCREEN'] as const;
+
+/** Blocked actions: logged for the teacher, but not counted towards the limit. */
+export const EVENT_TYPES = ['COPY_PASTE', 'RIGHT_CLICK', 'BLOCKED_KEY'] as const;
 
 export function countViolations(attemptId: string): Promise<number> {
   return prisma.auditLog.count({ where: { entity: 'TestAttempt', entityId: attemptId, action: 'EXAM_VIOLATION' } });

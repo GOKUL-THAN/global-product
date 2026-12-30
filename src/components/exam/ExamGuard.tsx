@@ -6,6 +6,7 @@ interface Props {
   candidate: string;
   violations: number;
   maxViolations: number;
+  autoSubmit: boolean;
   onViolation: (type: string) => void;
   paused: boolean;
   children: ReactNode;
@@ -15,7 +16,7 @@ interface Props {
  * Covers the portal with the exam, blocks copying and printing, and reports leaving the screen.
  * A browser cannot stop a second device or a camera; the watermark makes leaked pictures traceable.
  */
-export default function ExamGuard({ candidate, violations, maxViolations, onViolation, paused, children }: Props) {
+export default function ExamGuard({ candidate, violations, maxViolations, autoSubmit, onViolation, paused, children }: Props) {
   const [away, setAway] = useState(false);
   const [fullscreenLost, setFullscreenLost] = useState(false);
   const [warning, setWarning] = useState(false);
@@ -27,10 +28,16 @@ export default function ExamGuard({ candidate, violations, maxViolations, onViol
       setWarning(true);
       report.current(type);
     };
-    const block = (e: Event) => e.preventDefault();
+    const block = (e: Event) => {
+      e.preventDefault();
+      report.current(e.type === 'contextmenu' ? 'RIGHT_CLICK' : 'COPY_PASTE');
+    };
     const onKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
-      if (((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(key)) || key === 'f12' || ((e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x', 'p', 's', 'u', 'f'].includes(key))) e.preventDefault();
+      if (((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(key)) || key === 'f12' || ((e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x', 'p', 's', 'u', 'f'].includes(key))) {
+        e.preventDefault();
+        if (e.type === 'keydown') report.current('BLOCKED_KEY');
+      }
       if (key === 'printscreen') {
         navigator.clipboard?.writeText('').catch(() => {});
         violate('PRINT_SCREEN');
@@ -111,7 +118,7 @@ export default function ExamGuard({ candidate, violations, maxViolations, onViol
             <p className="font-bold text-red-700">{warning ? 'Warning: you left the exam screen' : 'Full screen is required'}</p>
             <p className="text-sm text-gray-700">
               {warning
-                ? `This is recorded. At ${maxViolations} violations the test is submitted automatically (${violations} so far).`
+                ? `This is recorded${autoSubmit ? `. At ${maxViolations} violations the test is submitted automatically` : ' and flagged for your teacher'} (${violations} so far).`
                 : 'Return to full screen to continue the test.'}
             </p>
             <button

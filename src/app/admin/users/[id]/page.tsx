@@ -46,7 +46,10 @@ export default async function UserDetailPage({ params }: { params: { id: string 
         <h1 className="mt-2">{user.firstName} {user.lastName}</h1>
         <p className="admin-subtitle">{detail && `${detail.loginId} · `}{user.email} · {user.role.replace(/_/g, ' ')} · {user.status.replace(/_/g, ' ')}{locked && ' · LOCKED'}</p>
         {hasPermission(admin.role, 'monitoring:read') && ['STUDENT', 'TEACHER', 'MENTOR', 'PARENT'].includes(user.role) && (
+          <>
           <Link href={`/users/${user.id}/record`} className="btn-primary mt-3 inline-flex px-4 py-2 text-sm">Open full portal record</Link>
+          <Link href={`/users/${user.id}/documents`} className="btn-secondary ml-2 mt-3 inline-flex px-4 py-2 text-sm">ID card &amp; certificates</Link>
+          </>
         )}
       </div>
 

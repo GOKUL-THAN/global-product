@@ -13,7 +13,7 @@ export interface ImportResult {
   errors: string[];
 }
 
-export const MAX_QUESTIONS = 200;
+export const MAX_QUESTIONS = 300;
 const MAX_UNZIPPED = 8 * 1024 * 1024;
 const LETTERS = 'ABCDEFGH';
 

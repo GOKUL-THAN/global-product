@@ -52,6 +52,8 @@ export default function CBTExamClient({ testId }: { testId: string }) {
   const [sessionKey, setSessionKey] = useState('');
   const [violations, setViolations] = useState(0);
   const [maxViolations, setMaxViolations] = useState(3);
+  const [autoSubmit, setAutoSubmit] = useState(true);
+  const [instructions, setInstructions] = useState('');
   const [candidate, setCandidate] = useState('');
   const [confirming, setConfirming] = useState('');
   const [accessCode, setAccessCode] = useState('');
@@ -99,6 +101,8 @@ export default function CBTExamClient({ testId }: { testId: string }) {
         setSessionKey(data.sessionKey);
         setViolations(data.violations);
         setMaxViolations(data.maxViolations);
+        setAutoSubmit(data.autoSubmit);
+        setInstructions(data.instructions);
         setCandidate(data.candidate);
 
         const elapsed = Math.floor(
@@ -243,8 +247,8 @@ export default function CBTExamClient({ testId }: { testId: string }) {
 
   // Also covers reopening an attempt that had already reached the limit.
   useEffect(() => {
-    if (test && violations >= maxViolations) submitRef.current();
-  }, [test, violations, maxViolations]);
+    if (test && autoSubmit && violations >= maxViolations) submitRef.current();
+  }, [test, autoSubmit, violations, maxViolations]);
 
   if (!started) {
     return (
@@ -253,7 +257,7 @@ export default function CBTExamClient({ testId }: { testId: string }) {
         <ul className="list-disc ml-5 space-y-1.5">
           <li>The exam runs in full screen. Stay on it until you submit.</li>
           <li>Switching tab or app, leaving full screen or pressing Print Screen is recorded as a violation.</li>
-          <li>At 3 violations your test is submitted automatically. Your teacher sees the report.</li>
+          <li>Reaching the violation limit set for this exam can submit it automatically. Your teacher sees the report.</li>
           <li>Copying, pasting, right-click and printing are switched off.</li>
           <li>Keep the test open on one device only. Turn off notifications before you start.</li>
           <li>Disconnect any second screen. Do not use the back button.</li>
@@ -338,7 +342,7 @@ export default function CBTExamClient({ testId }: { testId: string }) {
   const isTextType = ['NUMERICAL', 'INTEGER', 'SHORT_ANSWER'].includes(activeTq.question.type);
 
   return (
-    <ExamGuard candidate={candidate} violations={violations} maxViolations={maxViolations} onViolation={reportViolation} paused={submitting}>
+    <ExamGuard candidate={candidate} violations={violations} maxViolations={maxViolations} autoSubmit={autoSubmit} onViolation={reportViolation} paused={submitting}>
     <div className="space-y-4">
       {confirming && (
         <div role="dialog" aria-modal="true" aria-label="Submit test" className="fixed inset-0 z-[120] bg-slate-900/60 flex items-center justify-center p-4">
@@ -380,6 +384,8 @@ export default function CBTExamClient({ testId }: { testId: string }) {
           </button>
         </div>
       </div>
+
+      {instructions && <p className="card whitespace-pre-line p-3 text-xs text-gray-700">{instructions}</p>}
 
       {submitError && (
         <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -517,7 +523,10 @@ export default function CBTExamClient({ testId }: { testId: string }) {
 
         <aside className="card p-5 h-fit space-y-4">
           <h2 className="font-display font-bold text-gray-900 text-sm">Question Palette</h2>
-          <div className="grid grid-cols-5 gap-2">
+          <p className="text-xs text-gray-500">
+            {questions.filter((q) => responses[q.number]?.selectedIds.length || responses[q.number]?.answer.trim()).length} answered of {questions.length}
+          </p>
+          <div className="grid max-h-[50vh] grid-cols-5 gap-2 overflow-y-auto p-1 sm:grid-cols-10 lg:grid-cols-5">
             {questions.map((q, idx) => {
               const r = responses[q.number];
               const answered = Boolean(r && (r.selectedIds.length > 0 || r.answer.trim().length > 0));

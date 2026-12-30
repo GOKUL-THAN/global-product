@@ -2,6 +2,8 @@ import prisma from './db';
 import { formatDate, formatDateTime } from './dates';
 import { getSchedule, type ScheduleScope } from './schedule';
 import { listLeave } from './leave';
+import { getRecord, listRecords } from './store';
+import type { ChapterMarks, Deck, Loan, MeetingBooking, MeetingSlot, Post, Remark, StaffDay, SurveyAnswer, Survey, Ticket } from './deskTypes';
 
 /**
  * Everything a student, teacher or parent can see about themselves in their portal, laid out as
@@ -43,6 +45,20 @@ async function scheduleSection(scope: ScheduleScope): Promise<RecordSection> {
 
 /** Records every signed-in person has: account details, devices, activity, messages and notifications. */
 async function accountSections(userId: string): Promise<RecordSection[]> {
+  const [posts, decks, loans, remarks, marks] = await Promise.all([
+    listRecords<Post>('post'), listRecords<Deck>('deck'), listRecords<Loan>('loan'),
+    listRecords<Remark>('remark'), getRecord<ChapterMarks>('syllabus', userId),
+  ]);
+  const chapters = marks ? await prisma.chapter.findMany({ where: { id: { in: Object.keys(marks) } }, select: { id: true, name: true, subject: { select: { name: true } } } }) : [];
+  const about = remarks.filter((r) => r.studentId === userId || r.byId === userId);
+  const added = <T,>(rows: T[], make: () => RecordSection) => (rows.length ? [make()] : []);
+  const [tickets, surveys, answers, slots, bookings, staffDays] = await Promise.all([
+    listRecords<Ticket>('ticket'), listRecords<Survey>('survey'), listRecords<SurveyAnswer>('answer'),
+    listRecords<MeetingSlot>('ptm-slot'), listRecords<MeetingBooking>('ptm-booking'), listRecords<StaffDay>('staff', `${userId}.`),
+  ]);
+  const surveyTitle = new Map(surveys.map((s) => [s.id, s.title]));
+  const slotById = new Map(slots.map((s) => [s.id, s]));
+  const meetings = bookings.filter((b) => b.parentId === userId || slotById.get(b.slotId)?.teacherId === userId);
   const [account, preferences, sessions, logs, messages, notifications] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true, createdAt: true, emailVerified: true, preferredLang: true, detail: true } }),
     prisma.notificationPreference.findMany({ where: { userId } }),
@@ -52,6 +68,18 @@ async function accountSections(userId: string): Promise<RecordSection[]> {
     prisma.notification.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take }),
   ]);
   return [
+    ...added(chapters, () => section('syllabus', 'Syllabus progress', ['Subject', 'Chapter', 'Status'], chapters.map((c) => [c.subject.name, c.name, marks![c.id]]))),
+    ...added(about, () => section('remarks', 'Teacher remarks', ['Date', 'Student', 'By', 'Type', 'Remark'], about.map((r) => [at(new Date(r.at)), r.studentName, r.byName, r.kind, text(r.text, 300)]))),
+    ...added(posts.filter((p) => p.authorId === userId), () => section('forum', 'Forum posts', ['Date', 'Class', 'Title', 'Replies'], posts.filter((p) => p.authorId === userId).map((p) => [at(new Date(p.createdAt)), p.groupName, text(p.title), String(p.replies.length)]))),
+    ...added(decks.filter((d) => d.ownerId === userId), () => section('decks', 'Flashcard decks', ['Created', 'Title', 'Class', 'Cards'], decks.filter((d) => d.ownerId === userId).map((d) => [at(new Date(d.createdAt)), text(d.title), d.groupName, String(d.cards.length)]))),
+    ...added(loans.filter((l) => l.userId === userId), () => section('loans', 'Books and items', ['Item', 'Issued', 'Due', 'Returned'], loans.filter((l) => l.userId === userId).map((l) => [l.itemName, l.issued, l.due, l.returned ?? '—']))),
+    section('helpdesk', 'Help desk requests', ['Raised', 'Category', 'Subject', 'Status', 'Last message'],
+      tickets.filter((t) => t.userId === userId).map((t) => [at(new Date(t.createdAt)), t.category, text(t.subject), t.status, text(t.messages[t.messages.length - 1]?.body, 300)])),
+    section('surveys', 'Survey and consent answers', ['Answered', 'Form', 'Answer'],
+      answers.filter((a) => a.userId === userId).map((a) => [at(new Date(a.at)), text(surveyTitle.get(a.surveyId)), a.option])),
+    section('meetings', 'Parent-teacher meetings', ['Date', 'Time', 'Teacher', 'Parent', 'Child', 'Note'],
+      meetings.map((b) => { const s = slotById.get(b.slotId); return [s?.date ?? '—', s?.start ?? '—', s?.teacherName ?? '—', b.parentName, b.childName, text(b.note)]; })),
+    ...(staffDays.length ? [section('staff', 'Staff attendance', ['Date', 'In', 'Out'], staffDays.sort((a, b) => b.date.localeCompare(a.date)).slice(0, take).map((d) => [d.date, d.in, d.out ?? '—']))] : []),
     section('account', 'Account', ['Field', 'Value'], [
       ['Login ID', text(account.detail?.loginId)], ['Role', account.role], ['Section', text(account.detail?.section)], ['Department', text(account.detail?.department)],
       ['Employee ID', text(account.detail?.employeeId)], ['Relationship', text(account.detail?.relationship)],

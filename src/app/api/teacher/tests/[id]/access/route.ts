@@ -5,6 +5,7 @@ import { requireAuth } from '@/lib/auth';
 import { apiError, readBody } from '@/lib/apiAuth';
 import { recordAudit } from '@/lib/audit';
 import prisma from '@/lib/db';
+import { publishProblem } from '@/lib/examRules';
 import { manageableTestWhere, ownStudentWhere } from '@/lib/teacherAccess';
 
 export const dynamic = 'force-dynamic';
@@ -72,9 +73,8 @@ export async function PUT(request: NextRequest, { params }: Params) {
     const parsed = schema.safeParse(await readBody(request));
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     const { accessCode, showAnswers, isPublished } = parsed.data;
-    if (isPublished && !test._count.questions) {
-      return NextResponse.json({ error: 'Add questions before publishing the test.' }, { status: 400 });
-    }
+    const problem = isPublished ? publishProblem(test.examCategory, test._count.questions) : null;
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
     // A teacher changes only their own students; blocks set by other teachers stay.
     const mine = new Set(students.map((s) => s.id));

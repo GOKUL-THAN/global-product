@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, getCurrentUser } from '@/lib/auth';
 import prisma from '@/lib/db';
+import { studentTestWhere } from '@/lib/testAccess';
 import { z } from 'zod';
 import { readBody, intParam, queryParam } from '@/lib/apiAuth';
 
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest) {
     const courseId = queryParam(searchParams, 'courseId');
 
     const where = {
-      ...(isPrivileged ? {} : { isPublished: true }),
+      ...(isPrivileged ? {} : { AND: [user?.role === 'STUDENT' ? await studentTestWhere(user.id) : { id: 'none' }] }),
       ...(type ? { testType: type } : {}),
       ...(courseId ? { courseId } : {}),
     };

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { adminFetch } from '@/lib/adminFetch';
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
@@ -133,6 +134,9 @@ export default function AdminTestsPage() {
               <p className="font-bold text-sm text-gray-900">{t.title}</p>
               <p className="text-gray-500">{t.testType} · {t.durationMinutes} min · {t._count.questions} questions · {t._count.attempts} attempts</p>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+            <Link href={`/tests/${t.id}`} className="btn-secondary px-3 py-1.5">Edit &amp; assign</Link>
+            <Link href={`/tests/${t.id}/report`} className="btn-secondary px-3 py-1.5">Results</Link>
             <button
               type="button"
               onClick={() => togglePublish(t)}
@@ -142,6 +146,7 @@ export default function AdminTestsPage() {
             >
               {t.isPublished ? 'Published' : 'Publish Test'}
             </button>
+            </div>
           </div>
         ))}
       </div>

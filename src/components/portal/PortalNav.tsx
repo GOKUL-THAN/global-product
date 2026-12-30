@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
-  Activity, Award, BarChart3, CalendarDays, CalendarOff, FileText, Library, Megaphone, Star, Table, Trophy, Bell, BookOpen, CalendarCheck, ClipboardCheck, ClipboardList, CreditCard,
+  Activity, Award, BarChart3, CalendarDays, CalendarOff, MonitorCheck, ClipboardPenLine, Clock, BookCopy, Contact, MessagesSquare, NotebookPen, Package, Hash, Wallet, Handshake, LifeBuoy, ListChecks, Medal, FileText, Library, Megaphone, Star, Table, Trophy, Bell, BookOpen, CalendarCheck, ClipboardCheck, ClipboardList, CreditCard,
   Database, HelpCircle, LayoutDashboard, ListTodo, Menu, MessageSquare, Target, TrendingUp,
   User, Users, Video, X, type LucideIcon,
 } from 'lucide-react';
@@ -17,7 +17,7 @@ const ICONS = {
   attendance: CalendarCheck, certificates: Award, fees: CreditCard, notifications: Bell,
   profile: User, children: Users, progress: TrendingUp, messages: MessageSquare,
   classes: Video, students: Users, questions: Database, pulse: Activity,
-  schedule: CalendarDays, leave: CalendarOff, library: Library, feedback: Star, gradebook: Table, report: FileText, announce: Megaphone, events: Trophy,
+  schedule: CalendarDays, monitor: MonitorCheck, leave: CalendarOff, diary: ClipboardPenLine, staff: Clock, meetings: Handshake, helpdesk: LifeBuoy, surveys: ListChecks, leaderboard: Medal, syllabus: ListTodo, ranks: Hash, flashcards: BookCopy, forum: MessagesSquare, remarks: NotebookPen, idcard: Contact, books: Package, payslips: Wallet, library: Library, feedback: Star, gradebook: Table, report: FileText, announce: Megaphone, events: Trophy,
 } satisfies Record<string, LucideIcon>;
 
 export interface PortalNavItem {

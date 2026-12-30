@@ -1,12 +1,28 @@
 import type { Prisma } from '@prisma/client';
+import prisma from './db';
+import { assignedConfigs } from './examConfig';
+import { assignedTo } from './examRules';
 
-/** Tests a student may see: published, and either open to all or part of a course they are enrolled in. */
-export function studentTestWhere(userId: string): Prisma.TestWhereInput {
+/**
+ * Tests a student may see: published and not barred. An exam assigned to chosen students, batches or
+ * classes is for them alone; any other is open to all, or to the students of its course.
+ */
+export async function studentTestWhere(userId: string): Promise<Prisma.TestWhereInput> {
+  const [configs, profile] = await Promise.all([
+    assignedConfigs(),
+    prisma.studentProfile.findUnique({ where: { userId }, select: { classId: true, batchStudents: { where: { status: 'ACTIVE' }, select: { batchId: true } } } }),
+  ]);
+  const me = { userId, classId: profile?.classId ?? null, batchIds: profile?.batchStudents.map((b) => b.batchId) ?? [] };
+  const mine = configs.filter((c) => assignedTo(c, me)).map((c) => c.testId);
+
   return {
     isPublished: true,
     OR: [
-      { courseId: null },
-      { course: { enrolments: { some: { userId, status: { in: ['ACTIVE', 'COMPLETED'] } } } } },
+      { id: { in: mine } },
+      {
+        id: { notIn: configs.map((c) => c.testId) },
+        OR: [{ courseId: null }, { course: { enrolments: { some: { userId, status: { in: ['ACTIVE', 'COMPLETED'] } } } } }],
+      },
     ],
     // Teachers can bar individual students from a test.
     AND: [{ OR: [{ rule: null }, { rule: { NOT: { blockedIds: { has: userId } } } }] }],

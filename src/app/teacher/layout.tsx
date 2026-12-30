@@ -36,12 +36,20 @@ const teacherNav: PortalNavGroup[] = [
       { icon: 'gradebook', label: 'Gradebook', href: '/teacher/gradebook' },
       { icon: 'questions', label: 'Question Bank', href: '/teacher/question-bank' },
       { icon: 'tests', label: 'Tests & Exams', href: '/teacher/tests' },
+      { icon: 'monitor', label: 'Live Exam Monitor', href: '/teacher/exam-monitor' },
     ],
   },
   {
     title: 'Connect',
     items: [
       { icon: 'doubts', label: 'Doubt Queue', href: '/teacher/doubts', tab: 'Doubts' },
+      { icon: 'diary', label: 'Class Diary', href: '/teacher/diary' },
+      { icon: 'meetings', label: 'Parent Meetings', href: '/teacher/meetings' },
+      { icon: 'surveys', label: 'Surveys', href: '/teacher/surveys' },
+      { icon: 'syllabus', label: 'Syllabus Tracker', href: '/teacher/syllabus' },
+      { icon: 'flashcards', label: 'Flashcards', href: '/teacher/flashcards' },
+      { icon: 'forum', label: 'Class Forum', href: '/teacher/forum' },
+      { icon: 'remarks', label: 'Student Remarks', href: '/teacher/remarks' },
       { icon: 'messages', label: 'Messages', href: '/teacher/messages' },
       { icon: 'announce', label: 'Announcements', href: '/teacher/announcements' },
       { icon: 'notifications', label: 'Notifications', href: '/teacher/notifications' },
@@ -50,6 +58,11 @@ const teacherNav: PortalNavGroup[] = [
   {
     title: 'Account',
     items: [
+      { icon: 'staff', label: 'My Attendance', href: '/teacher/staff' },
+      { icon: 'books', label: 'My Books', href: '/teacher/books' },
+      { icon: 'payslips', label: 'My Payslips', href: '/teacher/payslips' },
+      { icon: 'idcard', label: 'ID Card', href: '/teacher/documents' },
+      { icon: 'helpdesk', label: 'Help Desk', href: '/teacher/helpdesk' },
       { icon: 'profile', label: 'My Profile', href: '/teacher/profile' },
     ],
   },
