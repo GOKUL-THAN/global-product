@@ -13,7 +13,7 @@ test('Expense: claim → line → submit → approve → posted to Books → rei
   await expect(page.getByRole('heading', { name: /EXP-00001/ })).toBeVisible();
   await page.getByRole('button', { name: 'Add expense' }).click();
   await page.getByLabel('Description *').fill('Train fare');
-  await page.getByLabel('Amount (₹) *').fill('850.50');
+  await page.getByLabel(/^Amount \(₹\)/).fill('850.50');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByRole('cell', { name: 'Train fare' })).toBeVisible();
   await page.getByRole('button', { name: 'Submit for approval' }).click();
@@ -76,7 +76,7 @@ test('Payroll components and launcher links', async ({ page }) => {
   await page.getByRole('button', { name: 'Add component' }).click();
   await page.getByLabel('Code (e.g. BASIC) *').fill('BASIC');
   await page.getByLabel('Name *').fill('Basic pay');
-  await page.getByLabel('Value (₹ or %) *').fill('50');
+  await page.getByLabel(/^Value \(₹ or %/).fill('50');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByRole('cell', { name: '50%' })).toBeVisible();
   await page.goto('/dashboard');
@@ -154,6 +154,15 @@ test('Commerce: list a product → open the shop → visitor orders → accept �
   await dlg.getByLabel(/^SKU/).fill('MUG'); await dlg.getByLabel(/^Name/).fill('Coffee mug'); await dlg.getByLabel(/^Selling price/).fill('200');
   await dlg.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('cell', { name: 'Coffee mug', exact: true })).toBeVisible();
+  // The shop refuses orders beyond stock, so there has to be some.
+  await page.goto('/inventory/stock');
+  await page.getByRole('button', { name: 'Receive stock' }).click();
+  // Required dropdowns have no blank entry, so the only choice is the first one.
+  await dlg.getByLabel(/^Warehouse/).selectOption({ index: 0 });
+  await dlg.getByLabel(/^Product/).selectOption({ index: 0 });
+  await dlg.getByLabel(/^Quantity/).fill('10');
+  await dlg.getByRole('button', { name: 'Receive' }).click();
+  await expect(status(page)).toContainText('Stock received');
 
   await page.goto('/commerce');
   await page.getByRole('button', { name: 'Set up store' }).click();
@@ -171,7 +180,7 @@ test('Commerce: list a product → open the shop → visitor orders → accept �
   await guest.goto(`/shop/${slug}`);
   await guest.getByLabel('Quantity of Coffee mug').fill('2');
   await guest.getByLabel('Full name').fill('Ravi Kumar');
-  await guest.getByLabel('Email').fill('ravi@example.test');
+  await guest.getByLabel('Email', { exact: true }).fill('ravi@example.test');
   await guest.getByLabel('Phone').fill('9876543210');
   await guest.getByLabel('Delivery address').fill('12 MG Road, Bengaluru');
   await guest.getByLabel('State').selectOption({ label: 'Karnataka' });
@@ -264,6 +273,44 @@ test('GMT AI: propose a lead → confirm → it exists (Claude replaced by a loc
   }
 });
 
+// In this file because it needs the same stand-in port as the test above, and tests in one file never overlap.
+test('AI instructions: versions are kept, an old one can be restored, and the model receives the current one', async ({ page }) => {
+  const systems: string[] = [];
+  const fake = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (d) => (raw += d));
+    req.on('end', () => {
+      systems.push(JSON.stringify(JSON.parse(raw).system));
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-6', usage: { input_tokens: 1, output_tokens: 1 }, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Good morning.' }] }));
+    });
+  });
+  await new Promise<void>((ok) => fake.listen(4199, '127.0.0.1', ok));
+  try {
+    await register(page);
+    await page.goto('/ai/instructions');
+    const box = page.getByLabel('Instructions'), save = page.getByRole('button', { name: 'Save new version' });
+    await expect(save).toBeDisabled();
+    for (const [i, text] of ['Always answer in short sentences', 'Mention our Pune office'].entries()) {
+      await box.fill(text);
+      await save.click();
+      await expect(page.getByRole('row').nth(1)).toContainText(text);
+      await expect(page.getByRole('cell', { name: String(i + 1), exact: true })).toBeVisible();
+    }
+    await page.getByRole('row').filter({ hasText: 'short sentences' }).getByRole('button', { name: 'Use again' }).click();
+    await expect(page.getByRole('cell', { name: '3', exact: true })).toBeVisible();
+    await expect(box).toHaveValue('Always answer in short sentences');
+    await page.goto('/ai');
+    await page.getByLabel('Message').fill('Hello');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByText('Good morning.')).toBeVisible();
+    expect(systems[0]).toContain('Always answer in short sentences');
+    expect(systems[0]).not.toContain('Pune office');
+  } finally {
+    fake.close();
+  }
+});
+
 test('Mail: draft → send to yourself → read, reply, trash; outside addresses refused without a mail server', async ({ page }) => {
   await register(page);
   const dlg = page.getByRole('dialog');
@@ -337,4 +384,38 @@ test('Platform: Ctrl K search, dark mode persists, menu on a phone screen, party
   await page.getByRole('button', { name: 'Open navigation' }).click();
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('Procurement: request low stock → approve → create the purchase order', async ({ page }) => {
+  await register(page);
+  const dlg = page.getByRole('dialog');
+  await page.goto('/inventory/warehouses');
+  await page.getByRole('button', { name: 'New warehouse' }).click();
+  await dlg.getByLabel(/^Code/).fill('MAIN'); await dlg.getByLabel(/^Name/).fill('Main');
+  await dlg.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('cell', { name: 'MAIN', exact: true })).toBeVisible();
+  await page.goto('/inventory/products');
+  await page.getByRole('button', { name: 'New product' }).click();
+  await dlg.getByLabel(/^SKU/).fill('MUG'); await dlg.getByLabel(/^Name/).fill('Coffee mug');
+  await dlg.getByLabel(/^Reorder level/).fill('5'); await dlg.getByLabel(/^Reorder quantity/).fill('20');
+  await dlg.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('cell', { name: 'Coffee mug', exact: true })).toBeVisible();
+  await page.goto('/inventory/partners');
+  await page.getByRole('button', { name: 'New partner' }).click();
+  await dlg.getByLabel(/^Type/).selectOption('SUPPLIER');
+  await dlg.getByLabel(/^Name/).fill('Potter & Co');
+  await dlg.getByRole('button', { name: 'Save' }).click();
+  await expect(dlg).toHaveCount(0);
+
+  await page.goto('/inventory/requests');
+  await page.getByRole('button', { name: 'Request low stock' }).click();
+  await dlg.getByLabel(/^Deliver to/).selectOption({ label: 'MAIN – Main' });
+  await dlg.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(page.getByRole('cell', { name: 'PR-00001' })).toBeVisible();
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('button', { name: 'Create order' }).click();
+  await dlg.getByLabel(/^Supplier/).selectOption({ label: 'Potter & Co' });
+  await dlg.getByRole('button', { name: 'Create draft order' }).click();
+  await page.getByRole('link', { name: 'View order' }).click();
+  await expect(page.getByRole('heading', { name: /DRAFT/ })).toBeVisible();
 });

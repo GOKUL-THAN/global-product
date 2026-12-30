@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-29.** The only current status file is [PROGRESS.md](../PROGRESS.md). This page is kept as history and may be wrong.
+
 # Development progress
 
 ## Environment (checked 2026-12-23)
@@ -160,3 +162,13 @@ Product audit change: Flow moves from "not built" to "first version". Not built:
 **Not run:** Playwright end-to-end and production builds (the dev servers were in use on ports 3000/4000). Notification hooks for leave, time, tasks, leads, shares and failed events have no dedicated tests; the ticket hooks and the notification API do.
 
 **Next phase:** Phase 6 gaps — Expense claims, Recruit, Payroll structures.
+
+## Feature completion and advanced features (2026-12-23)
+
+**Implemented** the items marked IMPLEMENTED or PARTIAL in MASTER_IMPLEMENTATION_TRACKER.md: missing product features, then insights and forecasts, live notifications, installable app, brand colour, branches, data export, multi-currency quotes, shopper accounts, AI receipt reading and reply drafts, OpenID Connect sign-in, a GSTR-1 working list and a flow diagram.
+
+**Database:** migrations `20261224060000` to `20261224110000`.
+
+**Behaviour change:** `campaigns/events/track` now requires sign-in (it was public).
+
+IMPLEMENTED means covered by API tests or type checks, not tried against real external services. Limits are in known-issues.md.

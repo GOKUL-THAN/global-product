@@ -42,6 +42,7 @@ export class WarehousePatchDto {
   @IsOptional() @IsString() @str(1, 100) name?: string;
   @IsOptional() @IsString() @str(1, 300) address?: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
+  @IsOptional() @IsBoolean() autoReorder?: boolean;
 }
 export class PartnerDto {
   @IsIn(['SUPPLIER', 'CUSTOMER']) kind: string;
@@ -75,8 +76,8 @@ export class AdjustmentDto {
   @IsOptional() @IsArray() @ArrayMaxSize(1000) @IsString({ each: true }) serialNos?: string[];
 }
 
-export class PoLineDto { @IsUUID() productId: string; @IsInt() @Min(1) @Max(MAXQ) qty: number; @IsInt() @Min(0) @Max(MAXP) unitCostPaise: number }
-export class SoLineDto { @IsUUID() productId: string; @IsInt() @Min(1) @Max(MAXQ) qty: number; @IsInt() @Min(0) @Max(MAXP) unitPricePaise: number }
+export class PoLineDto { @IsUUID() productId: string; @IsInt() @Min(1) @Max(MAXQ) qty: number; @IsInt() @Min(0) @Max(MAXP) unitCostPaise: number; /** An alternate unit of the product; qty and cost are then per that unit. */ @IsOptional() @IsString() @str(1, 20) uom?: string }
+export class SoLineDto { @IsUUID() productId: string; @IsInt() @Min(1) @Max(MAXQ) qty: number; /** Left out: the customer's price list, else the product's selling price. */ @IsOptional() @IsInt() @Min(0) @Max(MAXP) unitPricePaise?: number; @IsOptional() @IsString() @str(1, 20) uom?: string }
 export class PurchaseOrderDto {
   @IsUUID() supplierId: string; @IsUUID() warehouseId: string;
   @IsOptional() @IsDateString() expectedDate?: string; @IsOptional() @IsString() @str(1, 500) notes?: string;

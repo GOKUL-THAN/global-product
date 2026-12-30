@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { api, post } from '@/lib/api';
-import { btn, btn2, errMsg, inputCls } from '@/components/ui';
+import { btn, btn2, errMsg, inputCls, ErrorNote, Loading } from '@/components/ui';
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
@@ -50,33 +50,33 @@ export default function SignPublicDocument() {
   return (
     <main className="mx-auto max-w-3xl space-y-4 p-6">
       <p className="font-semibold">Global Minds Sign</p>
-      {error && <p role="alert" className="text-red-600">{error}</p>}
-      {!info && !error && <p className="text-slate-500">Loading…</p>}
+      <ErrorNote>{error}</ErrorNote>
+      {!info && !error && <Loading />}
       {info && <>
         <h1 className="text-2xl font-semibold">{info.title}</h1>
-        <p className="text-sm text-slate-600">{info.from} asks {info.email} to sign “{info.document}”.</p>
-        {info.message && <p className="rounded-md bg-slate-100 p-3 text-sm">{info.message}</p>}
+        <p className="text-sm text-muted">{info.from} asks {info.email} to sign “{info.document}”.</p>
+        {info.message && <p className="rounded-md bg-subtle p-3 text-sm">{info.message}</p>}
         {preview && <>
           {preview.type.startsWith('image/') ? <img src={preview.url} alt={info.document} className="max-h-[28rem] border" /> : <iframe src={preview.url} title={info.document} className="h-[28rem] w-full border" />}
-          <a className="text-sm text-indigo-600" href={preview.url} download={info.document}>Download document</a>
+          <a className="text-sm text-accent-text" href={preview.url} download={info.document}>Download document</a>
         </>}
-        <p className="break-all text-xs text-slate-500">SHA-256: {info.sha256}</p>
-        {done ? <p role="status" className="rounded-md bg-green-50 p-3 text-green-800">{done}</p>
-          : !info.canSign ? <p role="status" className="rounded-md bg-amber-50 p-3 text-amber-900">Nothing to do: your signature is {info.signatureStatus.toLowerCase()} and the request is {info.requestStatus.toLowerCase()}.</p>
-          : <form onSubmit={submit} className="space-y-3 rounded-lg bg-white p-4 ring-1 ring-slate-200">
+        <p className="break-all text-xs text-faint">SHA-256: {info.sha256}</p>
+        {done ? <p role="status" className="rounded-md bg-success-soft p-3 text-success">{done}</p>
+          : !info.canSign ? <p role="status" className="rounded-md bg-warn-soft p-3 text-warn">Nothing to do: your signature is {info.signatureStatus.toLowerCase()} and the request is {info.requestStatus.toLowerCase()}.</p>
+          : <form onSubmit={submit} className="space-y-3 rounded-lg bg-surface p-4 ring-1 ring-line">
             <label className="block text-sm">Your full name *<input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></label>
             <fieldset className="flex gap-4 text-sm"><legend className="sr-only">Signature style</legend>
               <label><input type="radio" checked={type === 'TYPED'} onChange={() => setType('TYPED')} /> Type</label>
               <label><input type="radio" checked={type === 'DRAWN'} onChange={() => { setType('DRAWN'); setDrawn(false); }} /> Draw</label></fieldset>
             {type === 'TYPED' ? <p className="min-h-12 border-b font-serif text-3xl italic">{name}</p> : <div>
-              <canvas ref={canvas} width={500} height={150} aria-label="Signature pad" className="w-full max-w-lg touch-none rounded-md border border-slate-300"
+              <canvas ref={canvas} width={500} height={150} aria-label="Signature pad" className="w-full max-w-lg touch-none rounded-md border border-line-strong bg-white"
                 onPointerDown={(e) => { drawing.current = true; e.currentTarget.setPointerCapture(e.pointerId); const c = e.currentTarget.getContext('2d')!; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(...point(e)); }}
                 onPointerMove={(e) => { if (!drawing.current) return; const c = e.currentTarget.getContext('2d')!; c.lineTo(...point(e)); c.stroke(); setDrawn(true); }}
                 onPointerUp={() => { drawing.current = false; }} />
-              <button type="button" className="block text-sm text-indigo-600" onClick={clear}>Clear</button></div>}
+              <button type="button" className="block text-sm text-accent-text" onClick={clear}>Clear</button></div>}
             <label className="flex gap-2 text-sm"><input type="checkbox" required checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I have reviewed the document and agree to sign it electronically.</label>
             <button className={btn} disabled={busy}>Sign document</button>
-            <div className="flex gap-2 border-t pt-3"><input aria-label="Reason for declining" placeholder="Reason for declining (optional)" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /><button type="button" className={btn2} disabled={busy} onClick={decline}>Decline</button></div>
+            <div className="flex flex-col gap-2 border-t pt-3 sm:flex-row"><input aria-label="Reason for declining" placeholder="Reason for declining (optional)" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /><button type="button" className={btn2} disabled={busy} onClick={decline}>Decline</button></div>
           </form>}
       </>}
     </main>

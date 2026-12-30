@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-29.** The only current status file is [PROGRESS.md](../PROGRESS.md). This page is kept as history and may be wrong.
+
 # Production readiness — 2026-12-23
 **Verdict: not ready for production.**
 

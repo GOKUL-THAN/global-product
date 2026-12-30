@@ -45,12 +45,16 @@ export class SearchService {
     const tasks: Promise<SearchHit[]>[] = [];
 
     if (has('crm')) {
+      // With private records on, people without crm.admin only find what they own (as in CRM itself).
+      const hidden = !u.permissions.has('crm.admin') && (await this.prisma.crmSettings.findUnique({ where: { organizationId: org } }))?.privateRecords;
+      const mine = hidden ? { ownerId: u.id } : {};
       tasks.push(
         this.prisma.crmLead
           .findMany({
             where: {
               organizationId: org,
               deletedAt: null,
+              ...mine,
               OR: [
                 { firstName: { contains: q, mode: 'insensitive' } },
                 { lastName: { contains: q, mode: 'insensitive' } },
@@ -76,6 +80,7 @@ export class SearchService {
             where: {
               organizationId: org,
               deletedAt: null,
+              ...mine,
               OR: [
                 { firstName: { contains: q, mode: 'insensitive' } },
                 { lastName: { contains: q, mode: 'insensitive' } },
@@ -100,6 +105,7 @@ export class SearchService {
             where: {
               organizationId: org,
               deletedAt: null,
+              ...mine,
               name: { contains: q, mode: 'insensitive' },
             },
             take: 5,
@@ -120,6 +126,7 @@ export class SearchService {
             where: {
               organizationId: org,
               deletedAt: null,
+              ...mine,
               name: { contains: q, mode: 'insensitive' },
             },
             take: 5,

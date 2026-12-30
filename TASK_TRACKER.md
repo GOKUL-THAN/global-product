@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-29.** The only current status file is [PROGRESS.md](PROGRESS.md). This page is kept as history and may be wrong.
+
 # Task Tracker
 Legend: [x] done & tested · [~] partial · [ ] not started
 
@@ -90,5 +92,6 @@ Legend: [x] done & tested · [~] partial · [ ] not started
 
 ## M24 Missing features batch (2026-12-23)
 - [x] API keys, webhooks, project planning, Desk extras, stock takes, product CSV, cash flow, budgets, customer links, web screens, tests
+- [x] Flow cron scheduling (FLOW-06): schedule.interval trigger, cron/nextRunAt fields, enqueueScheduled, tests
 - [ ] Build and run the Docker/Nginx/CI files; run a backup and restore
 - [ ] Items still NOT STARTED or BLOCKED in docs/MASTER_IMPLEMENTATION_TRACKER.md

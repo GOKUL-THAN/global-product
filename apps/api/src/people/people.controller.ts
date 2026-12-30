@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Ip, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PeopleService } from './people.service';
 import * as d from './people.dto';
@@ -17,6 +17,7 @@ export class PeopleController {
   constructor(private s: PeopleService) {}
   @Get('dashboard') @R dash(@CurrentUser() u: U) { return this.s.dashboard(u); }
   @Get('me') @R me(@CurrentUser() u: U) { return this.s.me(u); }
+  @Patch('me') @R upMe(@CurrentUser() u: U, @Body() b: d.SelfPatchDto) { return this.s.updateMe(u, b); }
   @Get('directory') @R dir(@CurrentUser() u: U, @Query() q: d.ListQ) { return this.s.directory(u, q); }
 
   @Get('users') @W users(@CurrentUser() u: U) { return this.s.unlinkedUsers(u); }
@@ -46,7 +47,7 @@ export class PeopleController {
   @Post('holidays') @W mkHol(@CurrentUser() u: U, @Body() b: d.HolidayDto) { return this.s.createHoliday(u, b); }
   @Delete('holidays/:id') @W delHol(@CurrentUser() u: U, @Id() id: string) { return this.s.deleteHoliday(u, id); }
 
-  @Post('attendance/check-in') @R ci(@CurrentUser() u: U) { return this.s.checkIn(u); }
+  @Post('attendance/check-in') @R ci(@CurrentUser() u: U, @Ip() ip: string, @Body() b: d.CheckInDto) { return this.s.checkIn(u, { ip, latitude: b.latitude, longitude: b.longitude }); }
   @Post('attendance/check-out') @R co(@CurrentUser() u: U) { return this.s.checkOut(u); }
   @Get('attendance') @R att(@CurrentUser() u: U, @Query() q: d.ListQ) { return this.s.attendance(u, q); }
   @Get('attendance/summary') @W attSum(@CurrentUser() u: U, @Query() q: d.ListQ) { return this.s.attendanceSummary(u, q); }
@@ -59,5 +60,6 @@ export class PeopleController {
   @Get('payroll') @A runs(@CurrentUser() u: U) { return this.s.payrollRuns(u); }
   @Post('payroll') @A mkRun(@CurrentUser() u: U, @Body() b: d.PayrollDto) { return this.s.createPayroll(u, b); }
   @Get('payroll/:id') @A run(@CurrentUser() u: U, @Id() id: string) { return this.s.payrollRun(u, id); }
+  @Post('payroll/:id/reverse') @A reverse(@CurrentUser() u: U, @Id() id: string, @Body() b: d.ReverseDto) { return this.s.reversePayroll(u, id, b.reason); }
   @Post('payroll/:id/finalize') @A fin(@CurrentUser() u: U, @Id() id: string) { return this.s.finalizePayroll(u, id); }
 }

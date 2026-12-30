@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
+import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { inrText, orgDate } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import { NotificationService } from '../common/notification.service';
 import { attachment, StorageService, type UploadedBlob } from '../common/storage.service';
@@ -8,6 +10,7 @@ import { LedgerService } from '../books/ledger.service';
 import { nextCode } from '../common/sequence';
 import type { AuthUser } from '../common/auth.types';
 import * as d from './expense.dto';
+import { primaryEntity } from '../books/tax/entity';
 
 type Tx = Prisma.TransactionClient;
 const EDITABLE = ['DRAFT', 'REJECTED'];
@@ -55,8 +58,11 @@ export class ExpenseService {
       c.projectId ? this.prisma.projProject.findFirst({ where: { id: c.projectId }, select: { id: true, code: true, name: true } }) : null,
       this.prisma.integrationLink.findUnique({ where: { organizationId_key: { organizationId: u.organizationId, key: `exp.claim:${c.id}` } } }),
     ]);
+    // A warning for the claimant and approver, not a block: only "seen elsewhere" is revealed, never whose claim.
+    const hashes = c.lines.flatMap((l) => (l.receiptHash ? [l.receiptHash] : []));
+    const same = hashes.length ? await this.prisma.expLine.findMany({ where: { organizationId: u.organizationId, receiptHash: { in: hashes }, claim: { status: { not: 'REJECTED' } } }, select: { id: true, receiptHash: true } }) : [];
     return {
-      ...c, lines: c.lines.map(({ receiptKey, ...l }) => ({ ...l, hasReceipt: !!receiptKey })),
+      ...c, lines: c.lines.map(({ receiptKey, receiptHash, ...l }) => ({ ...l, hasReceipt: !!receiptKey, duplicateReceipt: same.some((x) => x.receiptHash === receiptHash && x.id !== l.id) })),
       claimant: claimant?.fullName, project, journalPosted: !!posted,
       canDecide: c.status === 'SUBMITTED' && (await this.canDecide(u, c)), isMine: c.userId === u.id,
     };
@@ -129,10 +135,25 @@ export class ExpenseService {
     return { deleted: true };
   }
   async addLine(u: AuthUser, id: string, b: d.ExpenseLineDto) {
-    if (day(b.date) > new Date()) throw new BadRequestException('An expense cannot be dated in the future');
+    if (day(b.date) > await orgDate(this.prisma, u.organizationId)) throw new BadRequestException('An expense cannot be dated in the future');
     await this.editable(u, id, async (tx) => {
       if ((await tx.expLine.count({ where: { claimId: id } })) >= 100) throw new BadRequestException('A claim can have at most 100 lines');
-      await tx.expLine.create({ data: { organizationId: u.organizationId, claimId: id, date: day(b.date), category: b.category, description: b.description, amountPaise: BigInt(b.amountPaise) } });
+      const policy = await tx.expPolicy.findUnique({ where: { organizationId_category: { organizationId: u.organizationId, category: b.category } } });
+      let amount: bigint; const extra: { distanceKm?: number; currency?: string; foreignAmount?: bigint; fxRate?: number } = {};
+      if (b.category === 'MILEAGE') {
+        if (!b.distanceKm) throw new BadRequestException('Give the distance in kilometres');
+        if (!policy?.ratePaisePerKm) throw new BadRequestException('No mileage rate has been set — ask an expense administrator');
+        amount = BigInt(Math.round(b.distanceKm * Number(policy.ratePaisePerKm))); extra.distanceKm = b.distanceKm;
+      } else if (b.currency && b.currency !== (await primaryEntity(tx, u.organizationId)).baseCurrency) {
+        if (!b.foreignAmount || !b.fxRate) throw new BadRequestException('A foreign expense needs foreignAmount and fxRate');
+        amount = BigInt(Math.round(b.foreignAmount * b.fxRate)); Object.assign(extra, { currency: b.currency, foreignAmount: BigInt(b.foreignAmount), fxRate: b.fxRate });
+      } else {
+        if (!b.amountPaise) throw new BadRequestException('amountPaise is required');
+        amount = BigInt(b.amountPaise);
+      }
+      if (amount <= 0n) throw new BadRequestException('The amount must be greater than zero');
+      if (policy?.maxPaise && amount > policy.maxPaise) throw new BadRequestException(`The limit for ${b.category.toLowerCase()} is ${inrText(policy.maxPaise)} per line`);
+      await tx.expLine.create({ data: { organizationId: u.organizationId, claimId: id, date: day(b.date), category: b.category, description: b.description, amountPaise: amount, ...extra } });
       await this.retotal(tx, id);
     });
     return this.view(u, id);
@@ -149,7 +170,7 @@ export class ExpenseService {
     await this.editable(u, id, async (tx) => {
       if (!(await tx.expLine.findFirst({ where: { id: lineId, claimId: id } }))) throw new NotFoundException('Line not found');
       const stored = await this.storage.put(u.organizationId, file, { allow: ['application/pdf', 'image/png', 'image/jpeg'] });
-      await tx.expLine.update({ where: { id: lineId }, data: { receiptKey: stored.storageKey, receiptName: stored.name, receiptMime: stored.mimeType } });
+      await tx.expLine.update({ where: { id: lineId }, data: { receiptKey: stored.storageKey, receiptName: stored.name, receiptMime: stored.mimeType, receiptHash: createHash('sha256').update(file!.buffer).digest('hex') } });
     });
     return this.view(u, id);
   }
@@ -204,7 +225,17 @@ export class ExpenseService {
       const acct = await tx.booksAccount.findFirst({ where: { id: b.paidFromId, organizationId: u.organizationId, type: 'ASSET', systemKey: { in: ['BANK', 'CASH'] } } })
         ?? await tx.booksAccount.findFirst({ where: { id: b.paidFromId, organizationId: u.organizationId, type: 'ASSET', systemKey: null } });
       if (!acct) throw new BadRequestException('paidFromId must be a bank or cash account');
-      await this.ledger.post(tx, u.organizationId, { date: day(b.date), memo: `Reimbursement ${c.code}`, source: 'EXPENSE_PAYMENT', sourceId: id, userId: u.id, lines: [{ accountId: await this.ledger.sys(tx, u.organizationId, 'EMP_PAY'), debit: c.totalPaise }, { accountId: acct.id, credit: c.totalPaise }] });
+      // Outstanding advances to the claimant are used up first; only the rest is paid out.
+      let left = c.totalPaise, used = 0n;
+      await tx.$queryRaw`SELECT id FROM exp_advances WHERE "organizationId" = ${u.organizationId}::uuid AND "userId" = ${c.userId}::uuid FOR UPDATE`;
+      for (const a of await tx.expAdvance.findMany({ where: { organizationId: u.organizationId, userId: c.userId, outstandingPaise: { gt: 0 } }, orderBy: { createdAt: 'asc' } })) {
+        if (!left) break;
+        const take = a.outstandingPaise < left ? a.outstandingPaise : left;
+        await tx.expAdvance.update({ where: { id: a.id }, data: { outstandingPaise: a.outstandingPaise - take } });
+        left -= take; used += take;
+      }
+      if (used) await tx.expClaim.update({ where: { id }, data: { advancePaise: used } });
+      await this.ledger.post(tx, u.organizationId, { date: day(b.date), memo: `Reimbursement ${c.code}`, source: 'EXPENSE_PAYMENT', sourceId: id, userId: u.id, lines: [{ accountId: await this.ledger.sys(tx, u.organizationId, 'EMP_PAY'), debit: c.totalPaise }, ...(left ? [{ accountId: acct.id, credit: left }] : []), ...(used ? [{ accountId: await this.ledger.sys(tx, u.organizationId, 'EMP_ADVANCE'), credit: used }] : [])] });
     });
     await this.log(u, 'claim.reimbursed', id);
     await this.notices.notify(u.organizationId, [c.userId], { title: `Expense claim ${c.code} was reimbursed`, link: `/expense/claims/${id}` }, u.id);

@@ -1,11 +1,11 @@
 'use client';
 import { api } from '@/lib/api';
-import { inr, Kpi, useList } from '@/components/ui';
+import { inr, Kpi, useList, ErrorNote, Loading } from '@/components/ui';
 
 export default function BooksDashboard() {
   const { data: d, error } = useList(() => api('/books/dashboard'), []);
-  if (error) return <p role="alert" className="text-red-600">{error}</p>;
-  if (!d) return <p className="text-slate-500">Loading…</p>;
+  if (error) return <ErrorNote>{error}</ErrorNote>;
+  if (!d) return <Loading />;
   return (
     <div className="space-y-6"><h1 className="text-2xl font-semibold">Books dashboard</h1>
       <section className="grid grid-cols-2 gap-4 md:grid-cols-4">

@@ -10,11 +10,11 @@ export default function PublicFilePage() {
   const [f, setF] = useState<any>(null); const [err, setErr] = useState('');
   useEffect(() => { api(`/public/files/${token}`, { auth: false }).then(setF).catch((e) => setErr(errMsg(e))); }, [token]);
   return (
-    <main className="grid min-h-screen place-items-center p-4"><div className="w-full max-w-md space-y-3 rounded-xl bg-white p-8 shadow-sm ring-1 ring-slate-200">
-      {!f ? <p role={err ? 'alert' : undefined} className={err ? 'text-red-600' : 'text-slate-500'}>{err || 'Loading…'}</p> : <>
-        <p className="text-sm text-slate-500">{f.from} shared a file</p><h1 className="break-all text-xl font-semibold">{f.name}</h1>
-        <p className="text-sm text-slate-600">{(f.sizeBytes / 1024).toFixed(1)} KB · link expires {new Date(f.expiresAt).toLocaleDateString()}</p>
-        <p className="text-xs text-slate-500">Files are not virus-scanned. Only open files from people you trust.</p>
+    <main className="grid min-h-screen place-items-center p-4"><div className="w-full max-w-md space-y-3 rounded-xl bg-surface p-8 shadow-sm ring-1 ring-line">
+      {!f ? <p role={err ? 'alert' : undefined} className={err ? 'text-danger' : 'text-faint'}>{err || 'Loading…'}</p> : <>
+        <p className="text-sm text-faint">{f.from} shared a file</p><h1 className="break-all text-xl font-semibold">{f.name}</h1>
+        <p className="text-sm text-muted">{(f.sizeBytes / 1024).toFixed(1)} KB · link expires {new Date(f.expiresAt).toLocaleDateString()}</p>
+        <p className="text-xs text-faint">Files are not virus-scanned. Only open files from people you trust.</p>
         <a className={btn + ' inline-block'} href={`${BASE}/public/files/${encodeURIComponent(token)}/download`}>Download</a></>}
     </div></main>
   );

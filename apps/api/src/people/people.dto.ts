@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min, ValidateNested, IsLatitude, IsLongitude } from 'class-validator';
 
 const MONEY = 1_000_000_000_000;
 const MONTH = /^20[0-9]{2}-(0[1-9]|1[0-2])$/;
@@ -44,8 +44,11 @@ export class LeaveTypeDto {
   @IsString() @Length(2, 60) name: string;
   @IsOptional() @IsBoolean() paid?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(730) annualHalfDays?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(730) carryForwardHalfDays?: number;
+  @IsOptional() @IsIn(['YEARLY', 'MONTHLY']) accrual?: string;
 }
 export class LeaveTypePatchDto {
+  @IsOptional() @IsInt() @Min(0) @Max(730) carryForwardHalfDays?: number;
   @IsOptional() @IsString() @Length(2, 60) name?: string;
   @IsOptional() @IsInt() @Min(0) @Max(730) annualHalfDays?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
@@ -63,7 +66,13 @@ export class LeaveRequestDto {
   @IsOptional() @IsString() @Length(2, 500) reason?: string;
 }
 export class DecisionDto { @IsIn(['approve', 'reject']) action: string; @IsOptional() @IsString() @Length(2, 300) note?: string }
-export class HolidayDto { @IsDateString() date: string; @IsString() @Length(2, 80) name: string }
+export class HolidayDto { @IsDateString() date: string; @IsString() @Length(2, 80) name: string; @IsOptional() @IsString() @Length(0, 80) location?: string }
+/** What employees may change about themselves; pay, role and dates stay with HR. */
+export class SelfPatchDto {
+  @IsOptional() @IsString() @Length(0, 30) phone?: string;
+  @IsOptional() @IsString() @Length(0, 30) personalPhone?: string;
+  @IsOptional() @IsString() @Length(0, 300) address?: string;
+}
 
 export class RegularizeDto {
   @IsUUID() employeeId: string;
@@ -74,13 +83,20 @@ export class RegularizeDto {
 }
 export class PayrollDto { @Matches(MONTH, { message: 'month must be YYYY-MM' }) month: string }
 
+export class SlabDto {
+  /** Upper limit of the monthly wage for this band; leave out for the top band. */
+  @IsOptional() @IsInt() @Min(0) @Max(1_000_000_000_00) uptoPaise?: number | null;
+  @IsInt() @Min(0) @Max(1_000_000_000) amountPaise: number;
+}
 export class ComponentDto {
+  @IsOptional() @IsInt() @Min(1) @Max(1_000_000_000_00) eligibilityMaxPaise?: number;
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => SlabDto) slabs?: SlabDto[];
   @Matches(/^[A-Z][A-Z0-9_]{1,19}$/, { message: 'code must be 2-20 capital letters, digits or _' }) code: string;
   @IsString() @Length(2, 80) name: string;
-  @IsIn(['EARNING', 'DEDUCTION']) kind: string;
-  @IsIn(['FIXED', 'PERCENT_GROSS', 'PERCENT_BASIC']) calc: string;
+  @IsIn(['EARNING', 'DEDUCTION', 'EMPLOYER']) kind: string;
+  @IsIn(['FIXED', 'PERCENT_GROSS', 'PERCENT_BASIC', 'SLAB']) calc: string;
   /** Paise for FIXED, basis points (1% = 100) for percentages. */
-  @IsInt() @Min(1) @Max(1_000_000_000) value: number;
+  @IsInt() @Min(0) @Max(1_000_000_000) value: number;
   @IsOptional() @IsInt() @Min(1) @Max(1_000_000_000_00) wageCeilingPaise?: number;
 }
 export class ComponentPatchDto {
@@ -102,3 +118,9 @@ export class ListQ {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
 }
 export class _Unused { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(1) x: string[] }
+
+export class CheckInDto {
+  @IsOptional() @IsLatitude() latitude?: number;
+  @IsOptional() @IsLongitude() longitude?: number;
+}
+export class ReverseDto { @IsString() @Length(5, 300) reason: string }

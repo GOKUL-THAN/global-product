@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
@@ -8,10 +8,12 @@ import { AuditService } from '../common/audit.service';
 import { CurrentUser } from '../common/guards';
 import { RequirePermissions, RequireProduct } from '../common/auth.types';
 import type { AuthUser } from '../common/auth.types';
-import { toCsv } from '../crm/csv';
+import { parseCsv, toCsv } from '../crm/csv';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { UploadedBlob } from '../common/storage.service';
 import { evaluate, parseFormula } from './formula';
 
-export const FIELD_TYPES = ['text', 'longtext', 'number', 'date', 'checkbox', 'select', 'email', 'link', 'formula'] as const;
+export const FIELD_TYPES = ['text', 'longtext', 'number', 'date', 'checkbox', 'select', 'email', 'link', 'formula', 'file'] as const;
 const LEVELS = ['NONE', 'VIEW', 'EDIT', 'MANAGE'] as const;
 type Level = (typeof LEVELS)[number];
 const rank = (l: string) => LEVELS.indexOf(l as Level);
@@ -25,6 +27,14 @@ export class FieldDto {
   /** link: the table it points to, in the same app. */
   @IsOptional() @IsUUID() tableId?: string;
   @IsOptional() @IsString() @Length(1, 200) formula?: string;
+  /** Only people who manage the app see the value. */
+  @IsOptional() @IsBoolean() managersOnly?: boolean;
+  /** Everyone sees it; only managers change it. */
+  @IsOptional() @IsBoolean() readOnly?: boolean;
+}
+export class ReportQuery {
+  @IsString() @Length(1, 40) groupBy: string;
+  @IsOptional() @IsString() @Length(1, 40) sum?: string;
 }
 export class AppDto {
   @IsString() @Length(2, 80) name: string;
@@ -51,6 +61,14 @@ export class RecordQuery {
 
 type Field = FieldDto;
 const fieldsOf = (t: { fields: Prisma.JsonValue }) => t.fields as unknown as Field[];
+
+/** Fields this level may see. A formula over a hidden number is hidden too, or it would give the number away. */
+export function visible(fields: Field[], level: Level): Field[] {
+  if (level === 'MANAGE') return fields;
+  const open = fields.filter((f) => !f.managersOnly);
+  return open.filter((f) => f.type !== 'formula' || parseFormula(f.formula!).fields.every((k) => open.some((o) => o.key === k)));
+}
+const writable = (fields: Field[], level: Level) => (level === 'MANAGE' ? fields : visible(fields, level).filter((f) => !f.readOnly));
 
 /** What a user may do in an app: the best of ownership, personal membership and organization-wide access. */
 export async function appLevel(db: Prisma.TransactionClient, app: { id: string; ownerId: string; orgAccess: string }, userId: string, isAdmin: boolean): Promise<Level> {
@@ -99,7 +117,7 @@ export class CreatorService {
     const members = manage ? await this.prisma.creatorMember.findMany({ where: { appId: id } }) : [];
     const rows = manage ? await this.prisma.organizationUser.findMany({ where: { organizationId: u.organizationId, status: 'ACTIVE' }, select: { userId: true } }) : [];
     const users = manage ? await this.prisma.user.findMany({ where: { id: { in: rows.map((r) => r.userId) } }, select: { id: true, fullName: true }, orderBy: { fullName: 'asc' } }) : [];
-    return { ...app, level, members, users, tables: tables.map(({ _count, ...t }) => ({ ...t, records: _count.records })) };
+    return { ...app, level, members, users, tables: tables.map(({ _count, ...t }) => ({ ...t, fields: visible(fieldsOf(t), level), records: _count.records })) };
   }
   async createApp(u: AuthUser, b: AppDto) {
     if ((await this.prisma.creatorApp.count({ where: { organizationId: u.organizationId } })) >= 100) throw new BadRequestException('An organization can have at most 100 apps');
@@ -191,11 +209,33 @@ export class CreatorService {
           f.type === 'date' ? /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text)) :
           f.type === 'email' ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) :
           f.type === 'select' ? !!f.options?.includes(text) :
+          f.type === 'file' ? /^[0-9a-f-]{36}$/i.test(text) && !!(await this.prisma.creatorFile.findFirst({ where: { id: text, fieldKey: f.key } })) :
           f.type === 'link' ? /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text) && !!(await this.prisma.creatorRecord.findFirst({ where: { id: text, tableId: f.tableId } })) : true);
       if (!ok) throw new BadRequestException(`${f.label} is not valid`);
       out[f.key] = typeof v === 'string' ? text : (v as number | boolean);
     }
     return out;
+  }
+  /** The table's validation rules, over the values about to be saved. A blank input skips the rule. */
+  private checkRules(table: { rules: Prisma.JsonValue }, data: Record<string, unknown>) {
+    for (const r of (table.rules ?? []) as unknown as { left: string; op: string; right: string; message: string }[]) {
+      const a = evaluate(parseFormula(r.left).tree, data), b = evaluate(parseFormula(r.right).tree, data);
+      if (a === null || b === null) continue;
+      const ok = r.op === '<' ? a < b : r.op === '<=' ? a <= b : r.op === '>' ? a > b : r.op === '>=' ? a >= b : r.op === '=' ? a === b : a !== b;
+      if (!ok) throw new BadRequestException(r.message);
+    }
+  }
+  /** Validates and saves one new record, and announces it to Automation. */
+  async insert(table: { id: string; organizationId: string; rules: Prisma.JsonValue }, fields: Field[], input: Record<string, unknown>, userId: string) {
+    const data = await this.clean(fields, input);
+    this.checkRules(table, data);
+    if ((await this.prisma.creatorRecord.count({ where: { tableId: table.id } })) >= 10_000) throw new BadRequestException('A table can hold at most 10,000 records');
+    const row = await this.prisma.$transaction(async (tx) => {
+      const r = await tx.creatorRecord.create({ data: { organizationId: table.organizationId, tableId: table.id, data, createdById: userId, updatedById: userId } });
+      await tx.outboxEvent.create({ data: { organizationId: table.organizationId, type: 'creator.record.created', payload: { recordId: r.id } } });
+      return r;
+    });
+    return { row, data };
   }
   private computed(fields: Field[], data: Record<string, unknown>) {
     const out: Record<string, unknown> = Object.fromEntries(fields.filter((f) => f.type !== 'formula').map((f) => [f.key, data[f.key] ?? null]));
@@ -212,7 +252,7 @@ export class CreatorService {
 
   async records(u: AuthUser, tableId: string, q: RecordQuery) {
     const { table, level } = await this.table(u, tableId, 'VIEW');
-    const fields = fieldsOf(table);
+    const fields = visible(fieldsOf(table), level);
     const page = q.page ?? 1, pageSize = q.pageSize ?? 25;
     const like = q.q ? `%${q.q.replace(/[\\%_]/g, '\\$&')}%` : null;
     // Only fields still on the table are searched, so removed fields stay hidden.
@@ -226,30 +266,31 @@ export class CreatorService {
     const links: Record<string, { id: string; title: string }[]> = {};
     for (const f of fields.filter((x) => x.type === 'link')) {
       const target = await this.prisma.creatorTable.findFirst({ where: { id: f.tableId, appId: table.appId }, include: { records: { orderBy: { createdAt: 'desc' }, take: 1000 } } });
-      links[f.key] = (target?.records ?? []).map((r) => ({ id: r.id, title: this.title(fieldsOf(target!), r.data as Record<string, unknown>) }));
+      links[f.key] = (target?.records ?? []).map((r) => ({ id: r.id, title: this.title(visible(fieldsOf(target!), level), r.data as Record<string, unknown>) }));
     }
-    return { table, level, total: count[0].n, page, pageSize, links, items: rows.map((r) => ({ id: r.id, version: r.version, createdAt: r.createdAt, data: this.computed(fields, r.data) })) };
+    return { table: { ...table, fields }, level, total: count[0].n, page, pageSize, links, items: rows.map((r) => ({ id: r.id, version: r.version, createdAt: r.createdAt, data: this.computed(fields, r.data) })) };
   }
   async createRecord(u: AuthUser, tableId: string, b: RecordDto) {
-    const { table } = await this.table(u, tableId, 'EDIT');
-    const data = await this.clean(fieldsOf(table), b.data);
-    if ((await this.prisma.creatorRecord.count({ where: { tableId } })) >= 10_000) throw new BadRequestException('A table can hold at most 10,000 records');
-    const r = await this.prisma.creatorRecord.create({ data: { organizationId: u.organizationId, tableId, data, createdById: u.id, updatedById: u.id } });
+    const { table, level } = await this.table(u, tableId, 'EDIT');
+    const { row: r, data } = await this.insert(table, writable(fieldsOf(table), level), b.data, u.id);
     await this.record(u, 'record.created', r.id);
-    return { id: r.id, version: r.version, data: this.computed(fieldsOf(table), data) };
+    return { id: r.id, version: r.version, data: this.computed(visible(fieldsOf(table), level), data) };
   }
   private async existing(u: AuthUser, id: string) {
     const r = await this.prisma.creatorRecord.findFirst({ where: { id, organizationId: u.organizationId } });
     if (!r) throw new NotFoundException('Record not found');
-    const { table } = await this.table(u, r.tableId, 'EDIT');
-    return { r, table };
+    const { table, level } = await this.table(u, r.tableId, 'EDIT');
+    return { r, table, level };
   }
   async updateRecord(u: AuthUser, id: string, b: RecordDto) {
-    const { r, table } = await this.existing(u, id);
+    const { r, table, level } = await this.existing(u, id);
     if (b.version === undefined) throw new BadRequestException('version is required');
-    const fields = fieldsOf(table);
+    const fields = writable(fieldsOf(table), level);
+    // Values this person may not change (and fields since removed) are carried over untouched.
     const kept = Object.fromEntries(Object.entries(r.data as Record<string, unknown>).filter(([k]) => !fields.some((f) => f.key === k)));
-    const data = { ...kept, ...(await this.clean(fields, b.data)) } as Prisma.InputJsonValue;
+    const merged = { ...kept, ...(await this.clean(fields, b.data)) };
+    this.checkRules(table, merged);
+    const data = merged as Prisma.InputJsonValue;
     const n = await this.prisma.creatorRecord.updateMany({ where: { id, version: b.version }, data: { data, version: b.version + 1, updatedById: u.id } });
     if (!n.count) throw new ConflictException('Someone else changed this record — reload and try again');
     await this.record(u, 'record.updated', id);
@@ -264,9 +305,54 @@ export class CreatorService {
     await this.record(u, 'record.deleted', id);
     return { deleted: true };
   }
+  /** All rows are checked before any is saved. Columns are matched by field label or key. */
+  async importCsv(u: AuthUser, tableId: string, file?: UploadedBlob) {
+    const { table, level } = await this.table(u, tableId, 'EDIT');
+    if (!file?.buffer?.length) throw new BadRequestException('Choose a CSV file');
+    const fields = writable(fieldsOf(table), level).filter((f) => f.type !== 'formula');
+    const [header, ...rows] = parseCsv(file.buffer.toString('utf8').replace(/^\uFEFF/, ''));
+    const cols = (header ?? []).map((h) => fields.find((f) => [f.key, f.label.toLowerCase()].includes(h.trim().toLowerCase())));
+    if (!cols.some(Boolean)) throw new BadRequestException('No column matches a field name');
+    if (!rows.length || rows.length > 1000) throw new BadRequestException('Import between 1 and 1000 rows at a time');
+    if ((await this.prisma.creatorRecord.count({ where: { tableId } })) + rows.length > 10_000) throw new BadRequestException('A table can hold at most 10,000 records');
+    const clean = [];
+    for (const [n, row] of rows.entries()) {
+      const input: Record<string, unknown> = {};
+      for (const [i, f] of cols.entries()) {
+        const raw = (row[i] ?? '').trim();
+        if (!f || raw === '') continue;
+        input[f.key] = f.type === 'number' ? Number(raw.replace(/,/g, '')) : f.type === 'checkbox' ? ['true', 'yes', '1'].includes(raw.toLowerCase()) : raw;
+      }
+      try { const row = await this.clean(fields, input); this.checkRules(table, row); clean.push(row); }
+      catch (e) { throw new BadRequestException(`Row ${n + 2}: ${(e as Error).message}`); }
+    }
+    await this.prisma.creatorRecord.createMany({ data: clean.map((data) => ({ organizationId: u.organizationId, tableId, data, createdById: u.id, updatedById: u.id })) });
+    await this.record(u, 'table.imported', tableId);
+    return { imported: clean.length };
+  }
+
+  /** Count (and optional total of a number field) per value of one field. */
+  async report(u: AuthUser, tableId: string, q: ReportQuery) {
+    const { table, level } = await this.table(u, tableId, 'VIEW');
+    const fields = visible(fieldsOf(table), level);
+    const by = fields.find((f) => f.key === q.groupBy && ['text', 'select', 'checkbox', 'date', 'email'].includes(f.type));
+    if (!by) throw new BadRequestException('Group by a text, choice, date, email or tick-box field');
+    const sum = q.sum ? fields.find((f) => f.key === q.sum && ['number', 'formula'].includes(f.type)) : undefined;
+    if (q.sum && !sum) throw new BadRequestException('Total a number field');
+    const groups = new Map<string, { label: string; count: number; total: number }>();
+    for (const r of await this.prisma.creatorRecord.findMany({ where: { tableId }, select: { data: true }, take: 10_000 })) {
+      const d = this.computed(fields, r.data as Record<string, unknown>);
+      const label = d[by.key] === null ? '(blank)' : String(d[by.key]);
+      const g = groups.get(label) ?? { label, count: 0, total: 0 };
+      g.count++; g.total += sum ? Number(d[sum.key] ?? 0) : 0;
+      groups.set(label, g);
+    }
+    return { groupBy: by.label, sum: sum?.label ?? null, rows: [...groups.values()].sort((a, b) => b.count - a.count).slice(0, 200) };
+  }
+
   async csv(u: AuthUser, tableId: string) {
-    const { table } = await this.table(u, tableId, 'VIEW');
-    const fields = fieldsOf(table);
+    const { table, level } = await this.table(u, tableId, 'VIEW');
+    const fields = visible(fieldsOf(table), level);
     const [rows, { links }] = await Promise.all([this.prisma.creatorRecord.findMany({ where: { tableId }, orderBy: { createdAt: 'asc' }, take: 5000 }), this.records(u, tableId, { pageSize: 1 })]);
     await this.record(u, 'table.exported', tableId);
     return toCsv(fields.map((f) => f.label), rows.map((r) => { const d = this.computed(fields, r.data as Record<string, unknown>); return fields.map((f) => (f.type === 'link' ? links[f.key].find((x) => x.id === d[f.key])?.title ?? '' : d[f.key])); }));
@@ -291,6 +377,9 @@ export class CreatorController {
   @Delete('tables/:id') @W removeTable(@CurrentUser() u: AuthUser, @Id() id: string) { return this.s.removeTable(u, id); }
   @Get('tables/:id/records') @R records(@CurrentUser() u: AuthUser, @Id() id: string, @Query() q: RecordQuery) { return this.s.records(u, id, q); }
   @Get('tables/:id/export') @R @Header('Content-Type', 'text/csv; charset=utf-8') async csv(@CurrentUser() u: AuthUser, @Id() id: string) { return new StreamableFile(Buffer.from(await this.s.csv(u, id))); }
+  @Get('tables/:id/report') @R report(@CurrentUser() u: AuthUser, @Id() id: string, @Query() q: ReportQuery) { return this.s.report(u, id, q); }
+  @Post('tables/:id/import') @R @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024, files: 1 } }))
+  importCsv(@CurrentUser() u: AuthUser, @Id() id: string, @UploadedFile() f?: UploadedBlob) { return this.s.importCsv(u, id, f); }
   @Post('tables/:id/records') @R createRecord(@CurrentUser() u: AuthUser, @Id() id: string, @Body() b: RecordDto) { return this.s.createRecord(u, id, b); }
   @Patch('records/:id') @R updateRecord(@CurrentUser() u: AuthUser, @Id() id: string, @Body() b: RecordDto) { return this.s.updateRecord(u, id, b); }
   @Delete('records/:id') @R @HttpCode(200) removeRecord(@CurrentUser() u: AuthUser, @Id() id: string) { return this.s.removeRecord(u, id); }

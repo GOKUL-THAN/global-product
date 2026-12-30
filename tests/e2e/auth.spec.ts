@@ -4,7 +4,7 @@ import { alert, status, login, logout, mailbox, PW, register, tokenFrom, uniq, W
 
 test('register, sign out, wrong password shows an error, sign in works', async ({ page }) => {
   const email = await register(page);
-  await expect(page.getByRole('heading', { name: /Welcome, Priya Admin/ })).toBeVisible();
+  await expect(page.getByText(/Welcome, Priya Admin/)).toBeVisible();
   await logout(page);
   await login(page, email, 'Wrong-pass-123');
   await expect(alert(page)).toContainText('Invalid email or password');

@@ -35,6 +35,9 @@ export class AdminService {
     const data: any = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined));
     if (data.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(data.gstin)) throw new BadRequestException('Invalid GSTIN format');
     if (data.gstin && !data.stateCode) data.stateCode = data.gstin.slice(0, 2);
+    // Whoever turns the requirement on must already meet it, so it cannot lock the whole organization out.
+    if (data.requireMfa && !(await this.prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { mfaEnabled: true } })).mfaEnabled)
+      throw new BadRequestException('Turn on two-factor authentication for your own account first');
     const org = await this.prisma.organization.update({ where: { id: u.organizationId }, data });
     await this.audit.record({ organizationId: u.organizationId, userId: u.id, action: 'org.updated', entity: 'organization', entityId: org.id, metadata: body });
     return org;

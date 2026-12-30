@@ -17,7 +17,7 @@ describe('Auth (e2e)', () => {
       const a = await registerOrg(http);
       const me = await http().get('/auth/me').set(bearer(a.accessToken)).expect(200);
       expect(me.body.roles.map((r: any) => r.key)).toEqual(['ORG_ADMIN']);
-      expect(me.body.products).toHaveLength(19); // includes Expense, Recruit, Billing, Commerce and AI
+      expect(me.body.products).toHaveLength(22); // includes Expense, Recruit, Billing, Commerce, AI, Bookings, Chat and Surveys
       expect(me.body.permissions).toContain('admin.users.manage');
     });
     it('stores an Argon2id hash, never the password', async () => {

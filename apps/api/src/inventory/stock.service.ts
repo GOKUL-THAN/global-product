@@ -64,23 +64,45 @@ export class StockService {
       await tx.invSerial.createMany({ data: i.serialNos!.filter((s) => !known.has(s)).map((serialNo) => ({ organizationId: org, productId: p.id, serialNo, warehouseId: i.warehouseId })) });
       if (existing.length) await tx.invSerial.updateMany({ where: { id: { in: existing.map((s) => s.id) } }, data: { status: 'IN_STOCK', warehouseId: i.warehouseId } });
     }
+    if (p.costingMethod !== 'AVERAGE') await tx.invCostLayer.create({ data: { organizationId: org, productId: i.productId, warehouseId: i.warehouseId, qtyLeft: i.qty, costLeftPaise: i.totalCostPaise } });
     await tx.$executeRaw`INSERT INTO inv_stock_levels (id, "organizationId", "productId", "warehouseId", qty, "valuePaise", "updatedAt")
-      VALUES (gen_random_uuid(), ${org}::uuid, ${i.productId}::uuid, ${i.warehouseId}::uuid, ${i.qty}::int, ${i.totalCostPaise}::bigint, now())
-      ON CONFLICT ("organizationId", "productId", "warehouseId") DO UPDATE SET qty = inv_stock_levels.qty + EXCLUDED.qty, "valuePaise" = inv_stock_levels."valuePaise" + EXCLUDED."valuePaise", "updatedAt" = now()`;
+      VALUES (gen_random_uuid(), ${org}::uuid, ${i.productId}::uuid, ${i.warehouseId}::uuid, ${i.qty}::int, ${i.totalCostPaise}::bigint, timezone('utc', now()))
+      ON CONFLICT ("organizationId", "productId", "warehouseId") DO UPDATE SET qty = inv_stock_levels.qty + EXCLUDED.qty, "valuePaise" = inv_stock_levels."valuePaise" + EXCLUDED."valuePaise", "updatedAt" = timezone('utc', now())`;
     await tx.invMove.create({ data: { organizationId: org, productId: i.productId, warehouseId: i.warehouseId, batchId, type: i.type, qtyDelta: i.qty, totalCostPaise: i.totalCostPaise, refType: i.refType, refId: i.refId, note: i.note, serialNos: i.serialNos ?? [], createdById: i.userId } });
   }
 
-  /** Removes stock at weighted-average cost. Returns the allocations (batch / serial / cost) so transfers can mirror them. */
+  /** Takes units from the oldest (FIFO) or newest (LIFO) receipts and returns what they cost. */
+  private async consumeLayers(tx: Tx, org: string, warehouseId: string, productId: string, qty: number, newestFirst: boolean) {
+    await tx.$queryRaw`SELECT id FROM inv_cost_layers WHERE "organizationId" = ${org}::uuid AND "productId" = ${productId}::uuid AND "warehouseId" = ${warehouseId}::uuid AND "qtyLeft" > 0 FOR UPDATE`;
+    const layers = await tx.invCostLayer.findMany({ where: { organizationId: org, productId, warehouseId, qtyLeft: { gt: 0 } }, orderBy: [{ createdAt: newestFirst ? 'desc' : 'asc' }, { id: 'asc' }] });
+    let need = qty, cost = 0n;
+    for (const l of layers) {
+      if (!need) break;
+      const take = Math.min(need, l.qtyLeft);
+      const part = take === l.qtyLeft ? l.costLeftPaise : (l.costLeftPaise * BigInt(take)) / BigInt(l.qtyLeft);
+      await tx.invCostLayer.update({ where: { id: l.id }, data: { qtyLeft: l.qtyLeft - take, costLeftPaise: l.costLeftPaise - part } });
+      need -= take; cost += part;
+    }
+    return need ? null : cost;
+  }
+
+  /** Removes stock at weighted-average, FIFO or LIFO cost. Returns the allocations (batch / serial / cost) so transfers can mirror them. */
   async issue(tx: Tx, org: string, i: IssueIn): Promise<{ totalCost: bigint; allocs: Alloc[] }> {
     const p = await this.product(tx, org, i.productId); await this.warehouse(tx, org, i.warehouseId);
     this.checkTracking(p, i.qty, i.batchNo, i.serialNos, true);
-    const rows = await tx.$queryRaw<{ cost: bigint }[]>`
+    let rows: { cost: bigint }[];
+    if (p.costingMethod !== 'AVERAGE') {
+      const cost = await this.consumeLayers(tx, org, i.warehouseId, i.productId, i.qty, p.costingMethod === 'LIFO');
+      rows = cost === null ? [] : await tx.$queryRaw<{ cost: bigint }[]>`UPDATE inv_stock_levels SET qty = qty - ${i.qty}::int, "valuePaise" = "valuePaise" - ${cost}::bigint, "updatedAt" = timezone('utc', now())
+        WHERE "organizationId" = ${org}::uuid AND "productId" = ${i.productId}::uuid AND "warehouseId" = ${i.warehouseId}::uuid AND qty >= ${i.qty}::int RETURNING ${cost}::bigint AS cost`;
+    } else rows = await tx.$queryRaw<{ cost: bigint }[]>`
       WITH cur AS (SELECT id, "valuePaise" AS v FROM inv_stock_levels WHERE "organizationId" = ${org}::uuid AND "productId" = ${i.productId}::uuid AND "warehouseId" = ${i.warehouseId}::uuid FOR UPDATE)
       UPDATE inv_stock_levels l SET qty = l.qty - ${i.qty}::int,
-        "valuePaise" = l."valuePaise" - (CASE WHEN l.qty = ${i.qty}::int THEN l."valuePaise" ELSE ROUND(l."valuePaise"::numeric * ${i.qty}::int / l.qty)::bigint END), "updatedAt" = now()
+        "valuePaise" = l."valuePaise" - (CASE WHEN l.qty = ${i.qty}::int THEN l."valuePaise" ELSE ROUND(l."valuePaise"::numeric * ${i.qty}::int / l.qty)::bigint END), "updatedAt" = timezone('utc', now())
       FROM cur WHERE l.id = cur.id AND l.qty >= ${i.qty}::int RETURNING (cur.v - l."valuePaise") AS cost`;
     if (!rows.length) throw new ConflictException(`Insufficient stock for ${p.sku} in this warehouse`);
     const total = rows[0].cost;
+    await this.keepReserved(tx, org, i, p.sku);
 
     // Allocate to batches (explicit batch, otherwise first-expiry-first-out; expired batches are never issued).
     const parts: { batchId?: string; batchNo?: string; mfgDate?: Date | null; expiryDate?: Date | null; qty: number }[] = [];
@@ -109,6 +131,14 @@ export class StockService {
       await tx.invMove.create({ data: { organizationId: org, productId: i.productId, warehouseId: i.warehouseId, batchId: x.batchId, type: i.type, qtyDelta: -x.qty, totalCostPaise: cost, refType: i.refType, refId: i.refId, note: i.note, serialNos: p.tracking === 'SERIAL' ? i.serialNos! : [], createdById: i.userId } });
     }
     return { totalCost: total, allocs };
+  }
+
+  /** What is left must still cover the units held for other sales orders. */
+  private async keepReserved(tx: Tx, org: string, i: IssueIn, sku: string) {
+    const held = await tx.invSalesLine.aggregate({ where: { productId: i.productId, order: { organizationId: org, warehouseId: i.warehouseId, status: { in: ['CONFIRMED', 'PARTIAL'] }, ...(i.refType === 'SO' && i.refId ? { id: { not: i.refId } } : {}) } }, _sum: { reservedQty: true } });
+    if (!held._sum.reservedQty) return;
+    const level = await tx.invStockLevel.findUnique({ where: { organizationId_productId_warehouseId: { organizationId: org, productId: i.productId, warehouseId: i.warehouseId } } });
+    if ((level?.qty ?? 0) < held._sum.reservedQty) throw new ConflictException(`${sku}: ${held._sum.reservedQty} unit(s) are reserved for sales orders`);
   }
 
   async currentAvgCost(tx: Tx | PrismaService, org: string, productId: string, warehouseId: string): Promise<bigint | null> {

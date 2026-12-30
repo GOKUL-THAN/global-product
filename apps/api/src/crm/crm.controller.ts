@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CrmService } from './crm.service';
+import { CrmPipelineService } from './pipelines';
 import { CrmQuotesService } from './quotes.service';
 import * as q from './quotes.dto';
 import * as d from './crm.dto';
@@ -18,19 +19,24 @@ const id = () => Param('id', ParseUUIDPipe);
 @ApiTags('crm') @ApiBearerAuth() @RequireProduct('crm')
 @Controller('crm')
 export class CrmController {
-  constructor(private s: CrmService, private qs: CrmQuotesService) {}
+  constructor(private s: CrmService, private qs: CrmQuotesService, private ps: CrmPipelineService) {}
   @Get('quotes') @R quotes(@CurrentUser() u: U, @Query() x: q.QuoteListQ) { return this.qs.list(u, x); }
   @Post('quotes') @W mkQuote(@CurrentUser() u: U, @Body() b: q.QuoteDto) { return this.qs.create(u, b); }
   @Get('quotes/:id') @R quote(@CurrentUser() u: U, @id() i: string) { return this.qs.get(u, i); }
   @Patch('quotes/:id') @W upQuote(@CurrentUser() u: U, @id() i: string, @Body() b: q.QuotePatchDto) { return this.qs.update(u, i, b); }
   @Delete('quotes/:id') @W rmQuote(@CurrentUser() u: U, @id() i: string) { return this.qs.remove(u, i); }
   @Post('quotes/:id/duplicate') @W dupQuote(@CurrentUser() u: U, @id() i: string) { return this.qs.duplicate(u, i); }
+  @Post('quotes/:id/revise') @W reviseQuote(@CurrentUser() u: U, @id() i: string) { return this.qs.revise(u, i); }
   @Post('quotes/:id/send') @W sendQuote(@CurrentUser() u: U, @id() i: string) { return this.qs.send(u, i); }
   @Post('quotes/:id/accept') @W okQuote(@CurrentUser() u: U, @id() i: string, @Body() b: q.DecisionDto) { return this.qs.accept(u, i, b); }
   @Post('quotes/:id/reject') @W noQuote(@CurrentUser() u: U, @id() i: string, @Body() b: q.RejectDto) { return this.qs.reject(u, i, b); }
 
   @Get('dashboard') @R dashboard(@CurrentUser() u: U) { return this.s.dashboard(u); }
-  @Get('pipeline') @R pipeline(@CurrentUser() u: U) { return this.s.pipeline(u); }
+  @Get('pipeline') @R pipeline(@CurrentUser() u: U, @Query('pipelineId', new ParseUUIDPipe({ optional: true })) p?: string) { return this.s.pipeline(u, p); }
+  @Get('pipelines') @R pipelines(@CurrentUser() u: U) { return this.ps.list(u); }
+  @Post('pipelines') @A mkPipeline(@CurrentUser() u: U, @Body() b: d.PipelineDto) { return this.ps.create(u, b); }
+  @Patch('pipelines/:id') @A upPipeline(@CurrentUser() u: U, @id() i: string, @Body() b: d.PipelineDto) { return this.ps.update(u, i, b); }
+  @Delete('pipelines/:id') @A rmPipeline(@CurrentUser() u: U, @id() i: string) { return this.ps.remove(u, i); }
   @Get('forecast') @R forecast(@CurrentUser() u: U) { return this.s.forecast(u); }
 
   // leads
@@ -38,6 +44,9 @@ export class CrmController {
   @Get('leads/export') @R async exp(@CurrentUser() u: U, @Res() res: Response) { res.type('text/csv').attachment('leads.csv').send(await this.s.exportCsv(u, 'lead')); }
   @Post('leads/import') @W impLeads(@CurrentUser() u: U, @Body() b: d.ImportDto) { return this.s.importCsv(u, 'lead', b.csv); }
   @Post('leads/assign') @W assign(@CurrentUser() u: U, @Body() b: d.AssignDto) { return this.s.assign(u, b); }
+  @Post('leads/merge') @W mergeL(@CurrentUser() u: U, @Body() b: d.MergeDto) { return this.s.merge(u, 'lead', b.keepId, b.mergeId); }
+  @Post('contacts/merge') @W mergeC(@CurrentUser() u: U, @Body() b: d.MergeDto) { return this.s.merge(u, 'contact', b.keepId, b.mergeId); }
+  @Get('leads/duplicates') @R dupL(@CurrentUser() u: U) { return this.s.duplicates(u, 'lead'); }
   @Get('leads/:id') @R lead(@CurrentUser() u: U, @id() i: string) { return this.s.get(u, 'lead', i); }
   @Post('leads') @W mkLead(@CurrentUser() u: U, @Body() b: d.LeadDto) { return this.s.create(u, 'lead', b); }
   @Patch('leads/:id') @W upLead(@CurrentUser() u: U, @id() i: string, @Body() b: d.LeadPatchDto) { return this.s.update(u, 'lead', i, b); }
@@ -48,6 +57,7 @@ export class CrmController {
   @Get('contacts') @R contacts(@CurrentUser() u: U, @Query() q: d.ListQuery) { return this.s.list(u, 'contact', q); }
   @Get('contacts/export') @R async expC(@CurrentUser() u: U, @Res() res: Response) { res.type('text/csv').attachment('contacts.csv').send(await this.s.exportCsv(u, 'contact')); }
   @Post('contacts/import') @W impContacts(@CurrentUser() u: U, @Body() b: d.ImportDto) { return this.s.importCsv(u, 'contact', b.csv); }
+  @Get('contacts/duplicates') @R dupC(@CurrentUser() u: U) { return this.s.duplicates(u, 'contact'); }
   @Get('contacts/:id') @R contact(@CurrentUser() u: U, @id() i: string) { return this.s.get(u, 'contact', i); }
   @Post('contacts') @W mkContact(@CurrentUser() u: U, @Body() b: d.ContactDto) { return this.s.create(u, 'contact', b); }
   @Patch('contacts/:id') @W upContact(@CurrentUser() u: U, @id() i: string, @Body() b: d.ContactPatchDto) { return this.s.update(u, 'contact', i, b); }

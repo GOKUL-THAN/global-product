@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { api, post } from '@/lib/api';
-import { btn, btn2, errMsg, inputCls, Modal } from '@/components/ui';
+import { btn, btn2, errMsg, inputCls, Modal, card, Empty, ErrorNote, Loading } from '@/components/ui';
 
 interface Job {
   id: string;
@@ -56,33 +56,33 @@ export default function PublicCareersPage() {
     }
   }
 
-  if (err) return <main className="mx-auto max-w-3xl p-8"><p role="alert" className="text-red-600">{err}</p></main>;
-  if (!jobs) return <main className="mx-auto max-w-3xl p-8 text-slate-500">Loading Careers…</main>;
+  if (err) return <main className="mx-auto max-w-3xl p-8"><ErrorNote>{err}</ErrorNote></main>;
+  if (!jobs) return <main className="mx-auto max-w-3xl p-8"><Loading>Loading Careers…</Loading></main>;
 
   return (
     <main className="mx-auto max-w-4xl p-6 space-y-6">
-      <header className="border-b border-slate-200 pb-4">
-        <p className="text-xs uppercase tracking-wider text-indigo-600 font-semibold">Careers</p>
+      <header className="border-b border-line pb-4">
+        <p className="text-xs uppercase tracking-wider text-accent-text font-semibold">Careers</p>
         <h1 className="text-2xl font-bold">Join {orgName}</h1>
       </header>
 
-      {doneMsg && <p role="status" className="rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{doneMsg}</p>}
+      {doneMsg && <p role="status" className="rounded-md bg-success-soft px-4 py-3 text-sm text-success">{doneMsg}</p>}
 
       {jobs.length === 0 ? (
-        <p className="text-sm text-slate-500">No open positions right now. Check back soon.</p>
+        <Empty>No open positions right now. Check back soon.</Empty>
       ) : (
         <div className="space-y-3">
           {jobs.map((j) => (
-            <div key={j.id} className="rounded-xl bg-white p-5 ring-1 ring-slate-200 flex flex-wrap items-start justify-between gap-4">
+            <div key={j.id} className={`${card} p-5 flex flex-wrap items-start justify-between gap-4`}>
               <div className="space-y-1 max-w-2xl">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono text-slate-400">{j.code}</span>
+                  <span className="text-xs font-mono text-faint">{j.code}</span>
                   <h2 className="text-lg font-semibold">{j.title}</h2>
                 </div>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-faint">
                   {[j.location || 'Remote / Flexible', j.employmentType, `${j.openings} opening(s)`].join(' · ')}
                 </p>
-                {j.description && <p className="text-sm text-slate-700 pt-1 whitespace-pre-wrap">{j.description}</p>}
+                {j.description && <p className="text-sm text-fg pt-1 whitespace-pre-wrap">{j.description}</p>}
               </div>
               <button className={btn} onClick={() => { setSubmitErr(''); setApplying(j); }}>Apply</button>
             </div>
@@ -102,7 +102,7 @@ export default function PublicCareersPage() {
             <label className="block text-sm">Phone
               <input className={inputCls} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             </label>
-            {submitErr && <p role="alert" className="text-sm text-red-600">{submitErr}</p>}
+            <ErrorNote>{submitErr}</ErrorNote>
             <div className="flex justify-end gap-2">
               <button type="button" className={btn2} onClick={() => setApplying(null)}>Cancel</button>
               <button disabled={busy} className={btn}>{busy ? 'Submitting…' : 'Submit application'}</button>

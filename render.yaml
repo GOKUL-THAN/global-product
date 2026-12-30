@@ -1,0 +1,42 @@
+# Render Blueprint for the API: one always-running web service, PostgreSQL and a persistent disk.
+# Render dashboard -> New -> Blueprint -> pick this repository. Paid plans: a disk and the pre-deploy step need one.
+databases:
+  - name: gm-postgres
+    plan: 0.1c-256mb
+    region: singapore
+    postgresMajorVersion: '17'
+    databaseName: globalminds
+    user: gm
+    ipAllowList: [] # reachable only from your Render services
+
+services:
+  - type: web
+    name: gm-api
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run db:generate --workspace @gm/api && npm run build --workspace @gm/api
+    preDeployCommand: npm run db:migrate --workspace @gm/api
+    startCommand: npm run start --workspace @gm/api
+    healthCheckPath: /health
+    disk:
+      name: gm-files
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gm-postgres
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: STORAGE_DIR
+        value: /var/data/files
+      - key: WEB_ORIGIN
+        sync: false # the web app's address, e.g. https://app.example.com

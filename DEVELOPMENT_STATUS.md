@@ -1,9 +1,11 @@
+> **Superseded on 2026-12-29.** The only current status file is [PROGRESS.md](PROGRESS.md). This page is kept as history and may be wrong.
+
 # Development Status
 
 ## Milestone 24 — Missing features batch and deployment files (2026-12-23)
 **Built:** scoped/expiring API keys; signed webhooks; project subtasks, dependencies, milestones, timeline and timers; Desk attachments, merge, business-hours SLA, auto-assignment and CSAT; stock takes and product CSV; cash flow and monthly budgets; customer links for quotes and files; public help centre and careers page; quote/invoice printing; Flow webhook action; analytics metrics for newer products. Fixed an SSRF hole in the Flow webhook action.
 **Checked:** API type check clean; Jest 230/230 (31 suites); API and web production builds; Playwright 37/37.
-**Not checked:** Dockerfiles, Nginx, compose, CI workflow and `scripts/backup.mjs` have never been run. Webhooks have only reached a local test receiver. No test covers printing or Flow webhook delivery.
+**Not checked:** Dockerfiles, Nginx, compose, CI workflow have never been run. `scripts/backup.mjs` has been run against a temporary PostgreSQL 17 database only. Webhooks have only reached a local test receiver. No test covers printing or Flow webhook delivery.
 **Upgrade:** `npx prisma migrate deploy` in `apps/api` (additive migrations).
 **Later the same day:** another tool added scheduled flows and other changes. The duplicate cash-flow route was resolved (its report is now `books/reports/cash-movements`).
 
@@ -344,4 +346,20 @@ Repository was empty at start; this is the first milestone.
 **Not done (honest list)**
 - Real file storage (MinIO not wired; `storageKey` is recorded but files are not actually stored/retrieved from object storage), document preview, real-time collaboration, team folders beyond org-wide sharing, file restore from version, search across full text content.
 
-## Next milestone: Flow cron scheduling (FLOW-06) — time-based triggers for scheduled flows.
+## M13 — Flow cron scheduling (FLOW-06): COMPLETE
+
+**Built**
+- `schedule.interval` trigger: time-based flows that run on a configurable interval (1–525600 minutes).
+- `FlowDef.cron` and `FlowDef.nextRunAt` fields (migration `20261224050000_flow_cron`).
+- `FlowService.enqueueScheduled()`: called from the outbox poll loop, creates PENDING flow runs for due scheduled flows and advances `nextRunAt`.
+- Scheduled flows re-check owner permissions on every run; only `notify` and `webhook` actions are allowed (no record-dependent actions like `crm_task`, `desk_ticket`, `project_task`).
+- Placeholder validation rejects `{{field}}` in scheduled flow actions (no record data available).
+- Validation: cron interval must be a positive integer between 1 and 525600 minutes.
+- Tests: 2 new API e2e tests (cron schedules run on interval + skip when inactive; scheduled flows reject record-only actions).
+
+**Access rules**
+- Scheduled flows need `automation.write` (the trigger's own product permission is not checked since there's no record). Notify recipients need the trigger's product permission.
+
+**Not done**
+- Cron expression parsing (only fixed-minute intervals supported).
+- No UI for scheduling flows yet (API only).

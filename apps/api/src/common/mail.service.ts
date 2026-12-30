@@ -5,6 +5,8 @@ import { createTransport, type Transporter } from 'nodemailer';
 
 export interface MailMessage {
   to: string; subject: string; text: string;
+  html?: string;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
   /** Person the message is from: shown as the sender's name, and replies go to them. */
   sender?: { name: string; email: string };
   /** Header lines, when they differ from the one address being delivered to. */
@@ -19,7 +21,8 @@ const KEEP_SENT_DAYS = 90;
 const backoffMs = (attempts: number) => [1, 5, 30, 120][Math.min(attempts, 4) - 1] * 60_000;
 
 /**
- * Sends through SMTP when SMTP_HOST and MAIL_FROM are set; otherwise messages are only written to the server log.
+ * Sends through SMTP when SMTP_HOST and MAIL_FROM are set; otherwise only the subject is written to the server log.
+ * Bodies hold password-reset and signing links: MAIL_LOG_BODY=true shows them on a development machine, never in production.
  * Recent messages are kept in memory (capped) so tests can read them.
  */
 @Injectable()
@@ -57,7 +60,7 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
     const from = process.env.MAIL_FROM!;
     await this.transport.sendMail({
       from: m.sender ? { name: m.sender.name, address: from } : from, replyTo: m.sender?.email,
-      to: m.headers?.to ?? m.to, cc: m.headers?.cc, envelope: { from, to: m.to }, subject: m.subject, text: m.text,
+      to: m.headers?.to ?? m.to, cc: m.headers?.cc, envelope: { from, to: m.to }, subject: m.subject, text: m.text, html: m.html, attachments: m.attachments,
     });
   }
 
@@ -69,7 +72,8 @@ export class MailService implements OnModuleInit, OnModuleDestroy {
     this.sent.push(m);
     if (this.sent.length > 200) this.sent.shift();
     if (!this.delivers) {
-      if (process.env.NODE_ENV !== 'test') this.log.log(`To: ${m.to} | ${m.subject}\n${m.text}`);
+      if (process.env.MAIL_LOG_BODY === 'true' && process.env.NODE_ENV !== 'production') this.log.log(`To: ${m.to} | ${m.subject}\n${m.text}`);
+      else this.log.log(`Not sent (no mail server configured): ${m.subject}`);
       return true;
     }
     let error: string | null = null;

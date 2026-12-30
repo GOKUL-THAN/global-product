@@ -11,6 +11,9 @@ export class QuoteLineDto {
 }
 export class QuoteDto {
   @IsUUID() dealId: string;
+  /** ISO currency of the line rates; fxRate is rupees per one unit of it. */
+  @IsOptional() @Matches(/^[A-Z]{3}$/) currency?: string;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 6 }) @Min(0.000001) @Max(100000) fxRate?: number;
   @IsString() @Length(2, 150) title: string;
   @Matches(DATE, { message: 'validUntil must be YYYY-MM-DD' }) validUntil: string;
   @IsOptional() @IsString() stateCode?: string;

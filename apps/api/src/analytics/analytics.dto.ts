@@ -26,3 +26,7 @@ export class DashboardPatchDto {
   @IsOptional() @IsBoolean() shared?: boolean;
   @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => WidgetDto) widgets?: WidgetDto[];
 }
+
+export class TimeZoneDto {
+  @IsString() @Length(1, 60) timeZone: string;
+}

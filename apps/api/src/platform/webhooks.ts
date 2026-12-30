@@ -133,8 +133,8 @@ export class WebhookService implements OnModuleInit, OnModuleDestroy {
   async processPending(limit = 20): Promise<number> {
     // Claiming pushes nextAttemptAt into the future, so a second server cannot send the same delivery meanwhile.
     const claimed = await this.prisma.$queryRaw<{ id: string }[]>`
-      UPDATE webhook_deliveries SET "nextAttemptAt" = now() + interval '2 minutes' WHERE id IN (
-        SELECT id FROM webhook_deliveries WHERE status = 'PENDING' AND "nextAttemptAt" <= now() ORDER BY "createdAt" LIMIT ${limit} FOR UPDATE SKIP LOCKED
+      UPDATE webhook_deliveries SET "nextAttemptAt" = timezone('utc', now()) + interval '2 minutes' WHERE id IN (
+        SELECT id FROM webhook_deliveries WHERE status = 'PENDING' AND "nextAttemptAt" <= timezone('utc', now()) ORDER BY "createdAt" LIMIT ${limit} FOR UPDATE SKIP LOCKED
       ) RETURNING id`;
     for (const c of claimed) await this.deliver(c.id);
     return claimed.length;

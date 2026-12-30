@@ -231,7 +231,7 @@ describe('Expense, Recruit, Payroll, Forms and cross-product workflows (e2e)', (
       const mailed = ctx.mail.sent.filter((m) => m.subject === 'Hello' && m.to.endsWith('@acme.test'));
       expect(mailed.map((m) => m.to)).toEqual(['in@acme.test']);
       expect(mailed[0].text).toMatch(/^hi\n\n--\nUnsubscribe: http\S+\/unsubscribe\/\S+$/);
-      const track = (type: string, contactId: string) => http().post('/campaigns/events/track').send({ campaignId: c.id, type, contactId }).expect(201);
+      const track = (type: string, contactId: string) => http().post('/campaigns/events/track').set(bearer(o.token)).send({ campaignId: c.id, type, contactId }).expect(201);
       await track('OPENED', yes.id); await track('OPENED', yes.id); await track('OPENED', no.id); // repeat and non-recipient do not count
       expect(await o.get(`/campaigns/${c.id}`)).toMatchObject({ openCount: 1, clickCount: 0 });
       await track('UNSUBSCRIBED', yes.id);
@@ -248,7 +248,7 @@ describe('Expense, Recruit, Payroll, Forms and cross-product workflows (e2e)', (
       await o.post('/sign/requests', { documentId: doc.id, title: 'Sign lease', signers: [{ email: signer }] });
       const token = [...ctx.mail.sent].reverse().find((m) => m.to === signer)!.text.split('token=')[1];
       await http().post(`/sign/public/${token}/sign`).send({ name: 'S', signatureType: 'TYPED', signatureData: 'S', consent: true }).expect(200);
-      await outbox.processAll(); await outbox.processAll();
+      while (await outbox.processAll()); // the test database is shared: drain whatever other suites left
       const folders = (await o.get('/workdrive/folders')).items;
       expect(folders.map((f: any) => f.name)).toEqual(['Signed documents']);
       const files = (await o.get(`/workdrive/files?folderId=${folders[0].id}`)).items;

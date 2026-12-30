@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { api } from '@/lib/api';
+import { Badge, card, Empty, ErrorNote, inputCls, Loading } from '@/components/ui';
 
 interface Article {
   id: string;
@@ -35,14 +36,14 @@ export default function PublicHelpPage() {
     return () => clearTimeout(t);
   }, [slug, q]);
 
-  if (err) return <main className="mx-auto max-w-3xl p-8"><p role="alert" className="text-red-600">{err}</p></main>;
-  if (!articles) return <main className="mx-auto max-w-3xl p-8 text-slate-500">Loading Help Centre…</main>;
+  if (err) return <main className="mx-auto max-w-3xl p-8"><ErrorNote>{err}</ErrorNote></main>;
+  if (!articles) return <main className="mx-auto max-w-3xl p-8"><Loading>Loading Help Centre…</Loading></main>;
 
   return (
     <main className="mx-auto max-w-4xl p-6 space-y-6">
-      <header className="border-b border-slate-200 pb-4 flex flex-wrap items-center justify-between gap-3">
+      <header className="border-b border-line pb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-wider text-indigo-600 font-semibold">Help Centre</p>
+          <p className="text-xs uppercase tracking-wider text-accent-text font-semibold">Help Centre</p>
           <h1 className="text-2xl font-bold">{orgName}</h1>
         </div>
         <input
@@ -50,30 +51,31 @@ export default function PublicHelpPage() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search help articles…"
-          className="w-64 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          aria-label="Search help articles…"
+          className={`${inputCls} sm:w-64`}
         />
       </header>
 
       {selected ? (
-        <article className="rounded-xl bg-white p-6 ring-1 ring-slate-200 space-y-3">
-          <button onClick={() => setSelected(null)} className="text-sm text-indigo-600">← All articles</button>
-          {selected.category && <span className="ml-3 rounded bg-slate-100 px-2 py-0.5 text-xs">{selected.category}</span>}
+        <article className={`${card} space-y-3 break-words p-6`}>
+          <button onClick={() => setSelected(null)} className="text-sm text-accent-text">← All articles</button>
+          {selected.category && <span className="ml-3"><Badge>{selected.category}</Badge></span>}
           <h2 className="text-xl font-semibold">{selected.title}</h2>
-          <div className="whitespace-pre-wrap text-sm text-slate-700 leading-relaxed">{selected.body}</div>
+          <div className="whitespace-pre-wrap text-sm text-fg leading-relaxed">{selected.body}</div>
         </article>
       ) : articles.length === 0 ? (
-        <p className="text-sm text-slate-500">No published articles match your search.</p>
+        <Empty>No published articles match your search.</Empty>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {articles.map((a) => (
             <button
               key={a.id}
               onClick={() => setSelected(a)}
-              className="rounded-xl bg-white p-4 text-left ring-1 ring-slate-200 hover:ring-indigo-400 transition"
+              className="rounded-xl bg-surface p-4 text-left ring-1 ring-line hover:ring-accent transition"
             >
-              {a.category && <span className="text-xs font-medium text-indigo-600">{a.category}</span>}
-              <h2 className="font-semibold text-slate-900 mt-0.5">{a.title}</h2>
-              <p className="mt-1 line-clamp-2 text-xs text-slate-500">{a.body}</p>
+              {a.category && <span className="text-xs font-medium text-accent-text">{a.category}</span>}
+              <h2 className="font-semibold text-fg mt-0.5">{a.title}</h2>
+              <p className="mt-1 line-clamp-2 text-xs text-faint">{a.body}</p>
             </button>
           ))}
         </div>

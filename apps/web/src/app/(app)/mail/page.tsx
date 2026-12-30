@@ -1,14 +1,18 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
-import { api, post } from '@/lib/api';
+import { richHtml } from '@/lib/rich';
+import { useCallback, useEffect, useState, useRef } from 'react';
+import { api, post, upload } from '@/lib/api';
+import { downloadFile } from '@/lib/download';
 import { useMe } from '@/lib/me';
-import { Modal, btn, btn2, errMsg, inputCls } from '@/components/ui';
+import { Modal, btn, btn2, errMsg, inputCls, btnDanger, card, Empty, ErrorNote, Loading } from '@/components/ui';
 
 type Folder = 'INBOX' | 'SENT' | 'DRAFTS' | 'ARCHIVE' | 'TRASH';
 
 interface MailStatus {
   externalDelivery: boolean;
   unread: number;
+  signature: string;
+  labels: string[];
   people: { email: string; name: string }[];
 }
 
@@ -35,6 +39,9 @@ interface MailDetail {
   bcc?: string[];
   subject: string;
   body: string;
+  html: string;
+  labels: string[];
+  attachments: { id: string; name: string; sizeBytes: number }[];
   at: string;
   deliveries?: { email: string; status: string; error?: string | null }[];
 }
@@ -74,7 +81,9 @@ export default function MailPage() {
     bcc: string;
     subject: string;
     body: string;
+    files?: { id: string; name: string }[];
   } | null>(null);
+  const [label, setLabel] = useState('');
   const [sendErr, setSendErr] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -90,6 +99,7 @@ export default function MailPage() {
     try {
       const qs = new URLSearchParams({ folder, page: String(page), pageSize: '25' });
       if (q.trim()) qs.set('q', q.trim());
+      if (label) qs.set('label', label);
       const res = await api<{ total: number; items: MailListItem[] }>(`/mail/messages?${qs}`);
       setItems(res.items);
       setTotal(res.total);
@@ -98,7 +108,7 @@ export default function MailPage() {
     } finally {
       setLoading(false);
     }
-  }, [folder, page, q]);
+  }, [folder, page, q, label]);
 
   useEffect(() => { loadStatus(); }, [loadStatus]);
   useEffect(() => { loadList(); }, [loadList]);
@@ -115,6 +125,7 @@ export default function MailPage() {
           bcc: (d.bcc ?? []).join(', '),
           subject: d.subject,
           body: d.body,
+          files: d.attachments,
         });
         return;
       }
@@ -198,6 +209,48 @@ export default function MailPage() {
     }
   }
 
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  /** Wraps the selected text in the markers the mail formatter understands. */
+  const format = (before: string, after: string) => {
+    const el = bodyRef.current; if (!el || !compose) return;
+    const { selectionStart: a, selectionEnd: b, value } = el;
+    setCompose({ ...compose, body: value.slice(0, a) + before + value.slice(a, b) + after + value.slice(b) });
+    el.focus();
+  };
+  const draftFields = () => ({ to: parseEmails(compose!.to), cc: parseEmails(compose!.cc), bcc: parseEmails(compose!.bcc), subject: compose!.subject, body: compose!.body });
+
+  /** Files hang on a saved draft, so one is saved first. */
+  async function attach(file: File) {
+    if (!compose) return;
+    setSendErr('');
+    try {
+      const draftId = compose.draftId ?? (await post('/mail/drafts', { ...draftFields(), ...(compose.replyToId ? { replyToId: compose.replyToId } : {}) })).id;
+      const fd = new FormData(); fd.set('file', file);
+      const added = await upload(`/mail/drafts/${draftId}/attachments`, fd);
+      setCompose((c) => c && { ...c, draftId, files: [...(c.files ?? []), added] });
+    } catch (e) { setSendErr(errMsg(e)); }
+  }
+  async function detach(fileId: string) {
+    try { await api(`/mail/drafts/${compose!.draftId}/attachments/${fileId}`, { method: 'DELETE' }); setCompose((c) => c && { ...c, files: c.files?.filter((f) => f.id !== fileId) }); }
+    catch (e) { setSendErr(errMsg(e)); }
+  }
+  async function editSignature() {
+    const text = prompt('Signature added to new messages', status?.signature ?? '');
+    if (text === null) return;
+    try { await api('/mail/signature', { method: 'PUT', body: JSON.stringify({ text }) }); await loadStatus(); } catch (e) { setErr(errMsg(e)); }
+  }
+  async function editLabels() {
+    if (!selected) return;
+    const text = prompt('Labels, separated by commas', selected.labels.join(', '));
+    if (text === null) return;
+    try {
+      const r = await api(`/mail/messages/${selected.id}/labels`, { method: 'PUT', body: JSON.stringify({ labels: text.split(',').map((s) => s.trim()).filter(Boolean) }) });
+      setSelected({ ...selected, labels: r.labels });
+      await Promise.all([loadList(), loadStatus()]);
+    } catch (e) { setErr(errMsg(e)); }
+  }
+  const sig = () => (status?.signature ? `\n\n${status.signature}` : '');
+
   const pages = Math.max(1, Math.ceil(total / 25));
 
   return (
@@ -205,24 +258,26 @@ export default function MailPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Global Mail</h1>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-faint">
             {status?.externalDelivery
               ? 'Internal & external SMTP delivery enabled'
               : 'Internal organization mail (configure SMTP_* on server for external delivery)'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <input
             type="search"
+            aria-label="Search mail"
             placeholder="Search mail…"
             value={q}
             onChange={(e) => { setQ(e.target.value); setPage(1); }}
-            className="w-56 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className={`${inputCls} sm:!w-56`}
           />
+          {canWrite && <button className={btn2} onClick={editSignature}>Signature</button>}
           {canWrite && (
             <button
               className={btn}
-              onClick={() => { setSendErr(''); setCompose({ to: '', cc: '', bcc: '', subject: '', body: '' }); }}
+              onClick={() => { setSendErr(''); setCompose({ to: '', cc: '', bcc: '', subject: '', body: sig() }); }}
             >
               Compose
             </button>
@@ -230,64 +285,68 @@ export default function MailPage() {
         </div>
       </div>
 
-      {notice && <p role="status" className="text-sm text-green-700">{notice}</p>}
-      {err && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+      {notice && <p role="status" className="text-sm text-success">{notice}</p>}
+      {err && <div className="rounded-md bg-danger-soft px-3 py-2"><ErrorNote>{err}</ErrorNote></div>}
 
-      <div className="grid gap-4 lg:grid-cols-[180px_1fr_1.4fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[180px_minmax(0,1fr)_minmax(0,1.4fr)]">
         {/* Folders */}
-        <div className="rounded-lg bg-white p-2 ring-1 ring-slate-200 space-y-1 h-fit">
+        <div className={`${card} p-2 space-y-1 h-fit`}>
           {FOLDERS.map((f) => (
             <button
               key={f.key}
-              onClick={() => { setFolder(f.key); setPage(1); setSelected(null); }}
+              aria-current={folder === f.key && !label ? 'true' : undefined}
+              onClick={() => { setFolder(f.key); setLabel(''); setPage(1); setSelected(null); }}
               className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-sm ${
-                folder === f.key ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-700 hover:bg-slate-100'
+                folder === f.key ? 'bg-accent-soft font-medium text-accent-text' : 'text-fg hover:bg-subtle'
               }`}
             >
               <span>{f.label}</span>
               {f.key === 'INBOX' && (status?.unread ?? 0) > 0 && (
-                <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-xs text-white">{status!.unread}</span>
+                <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-fg">{status!.unread}</span>
               )}
             </button>
           ))}
+          {!!status?.labels?.length && <p className="px-3 pt-3 text-xs uppercase text-faint">Labels</p>}
+          {status?.labels?.map((l) => <button key={l} aria-current={label === l ? 'true' : undefined} onClick={() => { setLabel(l); setPage(1); setSelected(null); }} className={`block w-full truncate rounded-md px-3 py-1.5 text-left text-sm ${label === l ? 'bg-accent-soft font-medium text-accent-text' : 'text-fg hover:bg-subtle'}`}>{l}</button>)}
         </div>
 
         {/* Message list */}
-        <div className="rounded-lg bg-white ring-1 ring-slate-200 divide-y divide-slate-100 overflow-hidden">
+        <div className={`${card} divide-y divide-line overflow-hidden`}>
           {loading && !items ? (
-            <p className="p-6 text-center text-sm text-slate-500">Loading…</p>
+            <Loading />
           ) : !items?.length ? (
-            <p className="p-6 text-center text-sm text-slate-500">No messages in {folder.toLowerCase()}</p>
+            <Empty>No messages in {folder.toLowerCase()}</Empty>
           ) : (
             items.map((it) => (
               <div
                 key={it.id}
                 onClick={() => openMessage(it.id)}
-                className={`cursor-pointer p-3 hover:bg-slate-50 ${selected?.id === it.id ? 'bg-indigo-50/60' : ''}`}
+                className={`cursor-pointer p-3 hover:bg-subtle ${selected?.id === it.id ? 'bg-accent-soft' : ''}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`truncate text-sm ${!it.isRead ? 'font-semibold text-slate-900' : 'text-slate-700'}`}>
+                  <span className={`truncate text-sm ${!it.isRead ? 'font-semibold text-fg' : 'text-fg'}`}>
                     {folder === 'SENT' || folder === 'DRAFTS' ? `To: ${it.to.join(', ') || '(none)'}` : it.from}
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       aria-label={it.isStarred ? 'Unstar' : 'Star'}
                       onClick={(e) => { e.stopPropagation(); patchEntry(it.id, { isStarred: !it.isStarred }); }}
-                      className={`text-sm ${it.isStarred ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'}`}
+                      className={`text-sm ${it.isStarred ? 'text-amber-500' : 'text-faint hover:text-amber-500'}`}
                     >
                       ★
                     </button>
-                    <span className="text-xs text-slate-400">{new Date(it.at).toLocaleDateString()}</span>
+                    <span className="text-xs text-faint">{new Date(it.at).toLocaleDateString()}</span>
                   </div>
                 </div>
-                <p className={`truncate text-sm ${!it.isRead ? 'font-medium text-slate-900' : 'text-slate-600'}`}>
-                  {it.subject || '(no subject)'}
+                <p className={`text-sm ${!it.isRead ? 'font-medium text-fg' : 'text-muted'}`}>
+                  {/* The keyboard way in: its click bubbles to the row. */}
+                  <button type="button" className="block w-full truncate text-left">{it.subject || '(no subject)'}</button>
                 </p>
               </div>
             ))
           )}
           {total > 25 && (
-            <div className="flex items-center justify-between bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <div className="flex items-center justify-between bg-subtle px-3 py-2 text-xs text-muted">
               <button disabled={page <= 1} onClick={() => setPage(page - 1)} className={btn2}>Prev</button>
               <span>Page {page} / {pages}</span>
               <button disabled={page >= pages} onClick={() => setPage(page + 1)} className={btn2}>Next</button>
@@ -296,22 +355,22 @@ export default function MailPage() {
         </div>
 
         {/* Reading pane */}
-        <div className="rounded-lg bg-white p-5 ring-1 ring-slate-200 min-h-[360px]">
+        <div className={`${card} p-5 min-h-[360px]`}>
           {!selected ? (
-            <p className="text-sm text-slate-500">Select a message to read.</p>
+            <p className="text-sm text-faint">Select a message to read.</p>
           ) : (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
-                <div>
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
+                <div className="min-w-0 break-words">
                   <h2 className="text-lg font-semibold">{selected.subject || '(no subject)'}</h2>
-                  <p className="text-xs text-slate-500 mt-1">
-                    From: <span className="font-medium text-slate-700">{selected.from.name}</span> &lt;{selected.from.email}&gt;
+                  <p className="text-xs text-faint mt-1">
+                    From: <span className="font-medium text-fg">{selected.from.name}</span> &lt;{selected.from.email}&gt;
                   </p>
-                  <p className="text-xs text-slate-500">To: {selected.to.join(', ') || '—'}</p>
-                  {selected.cc.length > 0 && <p className="text-xs text-slate-500">Cc: {selected.cc.join(', ')}</p>}
-                  {selected.bcc && selected.bcc.length > 0 && <p className="text-xs text-slate-500">Bcc: {selected.bcc.join(', ')}</p>}
+                  <p className="text-xs text-faint">To: {selected.to.join(', ') || '—'}</p>
+                  {selected.cc.length > 0 && <p className="text-xs text-faint">Cc: {selected.cc.join(', ')}</p>}
+                  {selected.bcc && selected.bcc.length > 0 && <p className="text-xs text-faint">Bcc: {selected.bcc.join(', ')}</p>}
                 </div>
-                <span className="text-xs text-slate-400">{new Date(selected.at).toLocaleString()}</span>
+                <span className="text-xs text-faint">{new Date(selected.at).toLocaleString()}</span>
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -326,13 +385,14 @@ export default function MailPage() {
                         cc: '',
                         bcc: '',
                         subject: selected.subject.startsWith('Re:') ? selected.subject : `Re: ${selected.subject}`,
-                        body: `\n\n--- On ${new Date(selected.at).toLocaleString()}, ${selected.from.name} wrote:\n${selected.body}`,
+                        body: `${sig()}\n\n--- On ${new Date(selected.at).toLocaleString()}, ${selected.from.name} wrote:\n${selected.body}`,
                       });
                     }}
                   >
                     Reply
                   </button>
                 )}
+                <button className={btn2} onClick={editLabels}>Labels{selected.labels.length ? `: ${selected.labels.join(', ')}` : ''}</button>
                 <button className={btn2} onClick={() => patchEntry(selected.id, { isRead: !selected.isRead })}>
                   Mark {selected.isRead ? 'unread' : 'read'}
                 </button>
@@ -342,26 +402,28 @@ export default function MailPage() {
                 {selected.folder !== 'INBOX' && selected.inbound && (
                   <button className={btn2} onClick={() => patchEntry(selected.id, { folder: 'INBOX' })}>Move to Inbox</button>
                 )}
-                <button className="rounded-md border border-red-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50" onClick={() => deleteEntry(selected.id)}>
+                <button className={btnDanger} onClick={() => deleteEntry(selected.id)}>
                   {selected.folder === 'TRASH' ? 'Delete forever' : 'Move to Trash'}
                 </button>
               </div>
 
-              <div className="whitespace-pre-wrap rounded-md bg-slate-50 p-4 text-sm text-slate-800">{selected.body || '(empty body)'}</div>
+              {/* html is built by the server from escaped text: only bold, italic, lists and links can appear. */}
+              <div className="break-words rounded-md bg-subtle p-4 text-sm text-fg [&_a]:text-accent-text [&_a]:underline" dangerouslySetInnerHTML={{ __html: selected.html || '(empty body)' }} />
+              {selected.attachments.length > 0 && <ul className="space-y-1 text-sm">{selected.attachments.map((f) => <li key={f.id}><button className="break-all text-left text-accent-text" onClick={() => downloadFile(`/mail/messages/${selected.id}/attachments/${f.id}`, f.name).catch((e) => setErr(errMsg(e)))}>📎 {f.name}</button> <span className="text-xs text-faint">{Math.ceil(f.sizeBytes / 1024)} KB</span></li>)}</ul>}
 
               {selected.deliveries && selected.deliveries.length > 0 && (
-                <div className="border-t border-slate-100 pt-3">
+                <div className="border-t border-line pt-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold uppercase text-slate-500">External Delivery Status</h3>
+                    <h3 className="text-xs font-semibold uppercase text-faint">External Delivery Status</h3>
                     {canWrite && selected.deliveries.some((d) => d.status === 'FAILED') && (
                       <button className={btn2} onClick={() => retryDelivery(selected.id)}>Retry failed</button>
                     )}
                   </div>
                   <ul className="mt-2 space-y-1 text-xs">
                     {selected.deliveries.map((d) => (
-                      <li key={d.email} className="flex items-center justify-between">
+                      <li key={d.email} className="flex flex-wrap items-center justify-between gap-x-2 break-all">
                         <span>{d.email}</span>
-                        <span className={d.status === 'FAILED' ? 'text-red-600' : d.status === 'SENT' ? 'text-emerald-600' : 'text-slate-500'}>
+                        <span className={d.status === 'FAILED' ? 'text-danger' : d.status === 'SENT' ? 'text-success' : 'text-faint'}>
                           {d.status}{d.error ? ` — ${d.error}` : ''}
                         </span>
                       </li>
@@ -378,7 +440,7 @@ export default function MailPage() {
         <Modal title={compose.draftId ? 'Edit Draft' : 'Compose Mail'} onClose={() => setCompose(null)}>
           <div className="space-y-3">
             {status && status.people.length > 0 && (
-              <label className="block text-xs text-slate-500">
+              <label className="block text-xs text-faint">
                 Quick-add colleague
                 <select
                   className={`${inputCls} mt-1`}
@@ -403,7 +465,7 @@ export default function MailPage() {
               To (comma-separated)
               <input className={inputCls} value={compose.to} onChange={(e) => setCompose({ ...compose, to: e.target.value })} placeholder="colleague@acme-demo.test" />
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="block text-sm">
                 Cc
                 <input className={inputCls} value={compose.cc} onChange={(e) => setCompose({ ...compose, cc: e.target.value })} />
@@ -419,10 +481,14 @@ export default function MailPage() {
             </label>
             <label className="block text-sm">
               Body
-              <textarea rows={6} className={inputCls} value={compose.body} onChange={(e) => setCompose({ ...compose, body: e.target.value })} />
+              <textarea ref={bodyRef} rows={6} className={inputCls} value={compose.body} onChange={(e) => setCompose({ ...compose, body: e.target.value })} />
             </label>
-            {sendErr && <p role="alert" className="text-sm text-red-600">{sendErr}</p>}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Formatting"><button type="button" className={btn2} onClick={() => format('**', '**')}><b>Bold</b></button><button type="button" className={btn2} onClick={() => format('*', '*')}><i>Italic</i></button><button type="button" className={btn2} onClick={() => format('\n- ', '')}>• List</button></div>
+            {compose.body && <div role="group" aria-label="Preview" className="rounded bg-subtle p-2 text-sm" dangerouslySetInnerHTML={{ __html: richHtml(compose.body) }} />}
+            <label className="block text-sm">Attach a file<input type="file" className="mt-1 block w-full text-sm" onChange={(e) => { const f = e.target.files?.[0]; if (f) attach(f); e.target.value = ''; }} /></label>
+            {!!compose.files?.length && <ul className="text-sm">{compose.files.map((f) => <li key={f.id}>📎 {f.name} <button type="button" className="text-danger" onClick={() => detach(f.id)}>Remove</button></li>)}</ul>}
+            <ErrorNote>{sendErr}</ErrorNote>
+            <div className="flex flex-wrap justify-end gap-2">
               <button type="button" className={btn2} disabled={sending} onClick={() => handleCompose('draft')}>Save Draft</button>
               <button type="button" className={btn} disabled={sending} onClick={() => handleCompose('send')}>{sending ? 'Sending…' : 'Send'}</button>
             </div>

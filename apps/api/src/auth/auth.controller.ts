@@ -1,10 +1,10 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import * as dto from './dto';
-import { Public } from '../common/auth.types';
+import { AllowWithoutMfa, Public } from '../common/auth.types';
 import { CurrentUser } from '../common/guards';
 import type { AuthUser } from '../common/auth.types';
 import { loadEnv } from '../common/env';
@@ -42,7 +42,7 @@ export class AuthController {
   async refresh(@Body() d: dto.RefreshDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     return this.withCookie(req, res, await this.auth.refresh(d.refreshToken ?? req.cookies?.gm_refresh, this.ctx(req)));
   }
-  @Post('logout') @HttpCode(200)
+  @AllowWithoutMfa() @Post('logout') @HttpCode(200)
   logout(@CurrentUser() u: AuthUser, @Res({ passthrough: true }) res: Response) {
     res.clearCookie('gm_refresh', { path: this.env.cookiePath });
     return this.auth.logout(u.sessionId, u.id);
@@ -53,14 +53,19 @@ export class AuthController {
   @Public() @HttpCode(200) @Post('invitations/accept') accept(@Body() d: dto.AcceptInviteDto) { return this.auth.acceptInvite(d); }
 
   @Throttle(strict) @Post('resend-verification') @HttpCode(200) resend(@CurrentUser() u: AuthUser) { return this.auth.resendVerification(u.id); }
-  @Get('me') me(@CurrentUser() u: AuthUser) { return this.auth.me(u.id, u.organizationId); }
-  @Post('switch-org') @HttpCode(200)
+  @AllowWithoutMfa() @Get('me') me(@CurrentUser() u: AuthUser) { return this.auth.me(u.id, u.organizationId); }
+  @Put('me/preferences') preferences(@CurrentUser() u: AuthUser, @Body() d: dto.PreferencesDto) { return this.auth.setPreferences(u.id, d.timeZone); }
+  @AllowWithoutMfa() @Post('switch-org') @HttpCode(200)
   async switchOrg(@CurrentUser() u: AuthUser, @Body() d: dto.SwitchOrgDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     return this.withCookie(req, res, await this.auth.switchOrg(u.id, d.organizationId, this.ctx(req)));
   }
-  @Post('mfa/setup') @HttpCode(200) mfaSetup(@CurrentUser() u: AuthUser) { return this.auth.mfaSetup(u.id); }
-  @Post('mfa/enable') @HttpCode(200) mfaEnable(@CurrentUser() u: AuthUser, @Body() d: dto.MfaCodeDto) { return this.auth.mfaEnable(u.id, d.code); }
+  @Throttle(strict) @Post('change-password') @HttpCode(200) changePassword(@CurrentUser() u: AuthUser, @Body() d: dto.ChangePasswordDto, @Req() req: Request) {
+    return this.auth.changePassword(u.id, u.sessionId, d, this.ctx(req));
+  }
+  @AllowWithoutMfa() @Get('activity') activity(@CurrentUser() u: AuthUser) { return this.auth.activity(u.id); }
+  @AllowWithoutMfa() @Post('mfa/setup') @HttpCode(200) mfaSetup(@CurrentUser() u: AuthUser) { return this.auth.mfaSetup(u.id); }
+  @AllowWithoutMfa() @Post('mfa/enable') @HttpCode(200) mfaEnable(@CurrentUser() u: AuthUser, @Body() d: dto.MfaCodeDto) { return this.auth.mfaEnable(u.id, d.code); }
   @Post('mfa/disable') @HttpCode(200) mfaDisable(@CurrentUser() u: AuthUser, @Body() d: dto.MfaCodeDto) { return this.auth.mfaDisable(u.id, d.code); }
-  @Get('sessions') sessions(@CurrentUser() u: AuthUser) { return this.auth.listSessions(u.id); }
-  @Delete('sessions/:id') revoke(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.auth.revokeSession(u.id, id); }
+  @AllowWithoutMfa() @Get('sessions') sessions(@CurrentUser() u: AuthUser) { return this.auth.listSessions(u.id); }
+  @AllowWithoutMfa() @Delete('sessions/:id') revoke(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.auth.revokeSession(u.id, id); }
 }

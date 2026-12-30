@@ -22,6 +22,10 @@ export class TicketPatchDto {
 }
 export class AssignDto { @IsOptional() @IsUUID() assigneeId?: string | null }
 export class StatusDto { @IsIn(STATUSES as unknown as string[]) status: string }
+export class SplitDto {
+  @IsUUID() messageId: string;
+  @IsString() @Length(3, 200) subject: string;
+}
 export class MessageDto {
   @IsIn(['REPLY', 'NOTE', 'CUSTOMER']) kind: string;
   @IsString() @Length(1, 10000) body: string;

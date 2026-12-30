@@ -46,6 +46,7 @@ test('Desk: SLA → canned reply → ticket → note → reply & resolve → reo
   await page.getByLabel('Message', { exact: true }).fill('Looks like a locked account');
   await page.getByRole('button', { name: 'Add note' }).click();
   await expect(page.getByText('Looks like a locked account')).toBeVisible();
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue(''); // sent: the box empties only then
   await page.getByLabel('Message type').selectOption('REPLY');
   await page.getByLabel('Insert canned reply').selectOption({ label: 'Reset steps' });
   await expect(page.getByLabel('Message', { exact: true })).toHaveValue(/Forgot password/);

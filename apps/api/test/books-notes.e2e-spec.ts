@@ -46,6 +46,13 @@ describe('Books: credit/debit notes, PO bills (GRNI), salary payments (e2e)', ()
   }
 
   describe('credit notes', () => {
+    it('a note with compensation cess is accepted, totals include the cess and the books stay balanced', async () => {
+      const x = await org(); const inv = await invoice(x, 1000000);
+      const cn = await x.o.post('/books/credit-notes', { documentId: inv.id, date: today(), reason: 'Returned', lines: [{ ...line(100000), cessRate: 12 }] });
+      expect(cn).toMatchObject({ subtotalPaise: 100000, cessPaise: 12000, totalPaise: 130000 });
+      expect((await x.tb()).balanced).toBe(true);
+    });
+
     it('reduce the outstanding amount, post a balanced journal, and settle with later payments', async () => {
       const x = await org(); const inv = await invoice(x, 1000000, 400000); // total 11,80,000 paise, ₹4,000 paid
       expect(inv.totalPaise).toBe(1180000);

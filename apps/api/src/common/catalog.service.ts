@@ -8,10 +8,21 @@ export class CatalogService implements OnModuleInit {
 
   // Idempotent: keeps products + permission catalog in sync with code on every boot.
   async onModuleInit() {
-    for (const [key, name, description] of PRODUCTS)
-      await this.prisma.product.upsert({ where: { key }, update: { name, description }, create: { key, name, description } });
-    for (const key of ALL_PERMISSIONS)
-      await this.prisma.permission.upsert({ where: { key }, update: {}, create: { key, product: key.split('.')[0] } });
+    if (process.env.VERCEL) {
+      const [pCount, permCount] = await Promise.all([
+        this.prisma.product.count(),
+        this.prisma.permission.count(),
+      ]);
+      if (pCount >= PRODUCTS.length && permCount >= ALL_PERMISSIONS.length) return;
+    }
+    await this.prisma.product.createMany({
+      data: PRODUCTS.map(([key, name, description]) => ({ key, name, description })),
+      skipDuplicates: true,
+    });
+    await this.prisma.permission.createMany({
+      data: ALL_PERMISSIONS.map((key) => ({ key, product: key.split('.')[0] })),
+      skipDuplicates: true,
+    });
   }
 
   /** Creates the org-scoped copies of system roles, subscriptions. Call inside a transaction client. */

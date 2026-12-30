@@ -6,6 +6,7 @@ import { AuditService } from '../common/audit.service';
 import { RequirePermissions, RequireProduct } from '../common/auth.types';
 import type { AuthUser } from '../common/auth.types';
 import { CurrentUser } from '../common/guards';
+import { customColumns } from '../common/custom-fields';
 import { parseCsv, toCsv } from '../crm/csv';
 import { PrismaService } from '../prisma/prisma.service';
 import { InventoryService } from './inventory.service';
@@ -98,7 +99,9 @@ export class StockTakeService {
 
   async exportProducts(u: AuthUser) {
     const rows = await this.prisma.invProduct.findMany({ where: { organizationId: u.organizationId, deletedAt: null }, orderBy: { sku: 'asc' }, take: 5000 });
-    return toCsv(COLUMNS, rows.map((p) => [p.sku, p.name, p.unit, p.barcode, (Number(p.costPaise) / 100).toFixed(2), (Number(p.sellPaise) / 100).toFixed(2), p.hsn, p.gstRate, p.reorderLevel, p.reorderQty]));
+    // Custom columns come last; importing the file back ignores them.
+    const custom = await customColumns(this.prisma, u.organizationId, 'product', rows.map((p) => p.id));
+    return toCsv([...COLUMNS, ...custom.header], rows.map((p) => [p.sku, p.name, p.unit, p.barcode, (Number(p.costPaise) / 100).toFixed(2), (Number(p.sellPaise) / 100).toFixed(2), p.hsn, p.gstRate, p.reorderLevel, p.reorderQty, ...custom.cells(p.id)]));
   }
   /** All or nothing: every row is checked before any product is written. Existing SKUs are updated. */
   async importProducts(u: AuthUser, b: ImportDto) {

@@ -26,6 +26,17 @@ export const TRIGGERS: Record<string, Trigger> = {
       return { data: { name, company: l.company ?? '', email: l.email ?? '', source: l.source ?? '', score: l.score }, crm: { entity: 'lead', id: l.id }, contact: contact(name, l.email) };
     },
   },
+  'creator.record.created': {
+    // Needs creator.admin because app data can be private to its members.
+    label: 'A Creator record is added', product: 'creator', permission: 'creator.admin',
+    fields: { app: 'text', table: 'text', title: 'text' },
+    async load(tx, org, p) {
+      const r = await tx.creatorRecord.findFirst({ where: { id: p.recordId, organizationId: org }, include: { table: { include: { app: true } } } });
+      if (!r) return null;
+      const first = Object.values(r.data as Record<string, unknown>).find((v) => typeof v === 'string');
+      return { data: { app: r.table.app.name, table: r.table.name, title: String(first ?? 'Untitled') } };
+    },
+  },
   'crm.deal.won': {
     label: 'A deal is won', product: 'crm', permission: 'crm.read', hasContact: true, hasCrmRecord: true,
     fields: { name: 'text', account: 'text', amount: 'number' },

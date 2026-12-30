@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Injectable } from '@nestjs/common';
 
 export type Params = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
-export type Reply = Pick<Anthropic.Beta.Messages.BetaMessage, 'content' | 'stop_reason'>;
+export type Reply = Pick<Anthropic.Beta.Messages.BetaMessage, 'content' | 'stop_reason'> & { usage?: { input_tokens: number; output_tokens: number } };
 
 /** The only place that talks to Claude. Without credentials in the server environment the assistant is off. */
 @Injectable()

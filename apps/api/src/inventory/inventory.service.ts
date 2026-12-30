@@ -10,7 +10,7 @@ const day = (s?: string) => (s ? new Date(`${s.slice(0, 10)}T00:00:00.000Z`) : u
 const clean = (o: any) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 const pg = (q: d.ListQ, def = 20) => ({ page: q.page ?? 1, pageSize: q.pageSize ?? def });
 const POL = (l: d.PoLineDto) => ({ productId: l.productId, qty: l.qty, unitCostPaise: BigInt(l.unitCostPaise) });
-const SOL = (l: d.SoLineDto) => ({ productId: l.productId, qty: l.qty, unitPricePaise: BigInt(l.unitPricePaise) });
+const SOL = (l: d.SoLineDto) => ({ productId: l.productId, qty: l.qty, unitPricePaise: BigInt(l.unitPricePaise!) });
 
 @Injectable()
 export class InventoryService {
@@ -90,7 +90,10 @@ export class InventoryService {
     const w = await this.prisma.invWarehouse.findFirst({ where: { id, organizationId: u.organizationId } });
     if (!w) throw new NotFoundException('Warehouse not found');
     if (b.isActive === false) { const s = await this.prisma.invStockLevel.aggregate({ where: { organizationId: u.organizationId, warehouseId: id }, _sum: { qty: true } }); if ((s._sum.qty ?? 0) > 0) throw new ConflictException('Warehouse still holds stock; transfer it first'); }
-    return this.prisma.invWarehouse.update({ where: { id }, data: clean(b) });
+    const { autoReorder, ...rest } = b;
+    // Stock levels are compared organisation-wide, so only one warehouse can receive automatic requests.
+    if (autoReorder) await this.prisma.invWarehouse.updateMany({ where: { organizationId: u.organizationId, id: { not: id } }, data: { autoReorderById: null } });
+    return this.prisma.invWarehouse.update({ where: { id }, data: { ...clean(rest), ...(autoReorder === undefined ? {} : { autoReorderById: autoReorder ? u.id : null }) } });
   }
   async partners(u: AuthUser, q: d.ListQ) {
     const { page: p, pageSize } = pg(q); const where: any = { organizationId: u.organizationId, deletedAt: null }; if (q.kind) where.kind = q.kind; if (q.q) where.name = { contains: q.q, mode: 'insensitive' };
@@ -145,6 +148,28 @@ export class InventoryService {
   }
 
   // ───────── purchase orders ─────────
+  /** Converts alternate units to stock units, so orders and stock always count the same thing. */
+  private async baseUnits<T extends { productId: string; qty: number; uom?: string }>(org: string, lines: T[], price: 'unitCostPaise' | 'unitPricePaise'): Promise<T[]> {
+    const out: T[] = [];
+    for (const l of lines) {
+      if (!l.uom) { out.push(l); continue; }
+      const unit = await this.prisma.invUom.findFirst({ where: { organizationId: org, productId: l.productId, name: l.uom } });
+      if (!unit) throw new BadRequestException(`Unknown unit "${l.uom}"`);
+      const per = (l as any)[price];
+      out.push({ ...l, qty: l.qty * unit.factor, ...(per === undefined ? {} : { [price]: Math.round(per / unit.factor) }) });
+    }
+    return out;
+  }
+  /** Fills missing sale prices from the customer's price list, then the product. */
+  private async priced(org: string, customerId: string, lines: d.SoLineDto[]) {
+    lines = await this.baseUnits(org, lines, 'unitPricePaise');
+    const missing = lines.filter((l) => l.unitPricePaise === undefined);
+    if (!missing.length) return lines;
+    const customer = await this.prisma.invPartner.findFirst({ where: { id: customerId, organizationId: org } });
+    const items = customer?.priceListId ? await this.prisma.invPriceItem.findMany({ where: { organizationId: org, listId: customer.priceListId } }) : [];
+    const products = await this.prisma.invProduct.findMany({ where: { organizationId: org, id: { in: missing.map((l) => l.productId) } } });
+    return lines.map((l) => (l.unitPricePaise !== undefined ? l : { ...l, unitPricePaise: Number(items.find((i) => i.productId === l.productId)?.pricePaise ?? products.find((p) => p.id === l.productId)!.sellPaise) }));
+  }
   private async checkRefs(u: AuthUser, partnerId: string, kind: string, warehouseId: string, lines: { productId: string }[]) {
     await this.partner(u, partnerId, kind); await this.stock.warehouse(this.prisma, u.organizationId, warehouseId);
     const ids = [...new Set(lines.map((l) => l.productId))];
@@ -159,7 +184,7 @@ export class InventoryService {
   async getPO(u: AuthUser, id: string) { const o = await this.prisma.invPurchaseOrder.findFirst({ where: { id, organizationId: u.organizationId }, include: { lines: true } }); if (!o) throw new NotFoundException('Purchase order not found'); return o; }
   async createPO(u: AuthUser, b: d.PurchaseOrderDto) {
     await this.checkRefs(u, b.supplierId, 'SUPPLIER', b.warehouseId, b.lines);
-    const o = await this.prisma.invPurchaseOrder.create({ data: { organizationId: u.organizationId, supplierId: b.supplierId, warehouseId: b.warehouseId, expectedDate: day(b.expectedDate), notes: b.notes, lines: { create: b.lines.map(POL) } }, include: { lines: true } });
+    const o = await this.prisma.invPurchaseOrder.create({ data: { organizationId: u.organizationId, supplierId: b.supplierId, warehouseId: b.warehouseId, expectedDate: day(b.expectedDate), notes: b.notes, lines: { create: (await this.baseUnits(u.organizationId, b.lines, 'unitCostPaise')).map(POL) } }, include: { lines: true } });
     await this.log(u, 'po.created', o.id); return o;
   }
   async patchPO(u: AuthUser, id: string, b: Partial<d.PurchaseOrderDto>) {
@@ -167,7 +192,7 @@ export class InventoryService {
     await this.checkRefs(u, b.supplierId ?? o.supplierId, 'SUPPLIER', b.warehouseId ?? o.warehouseId, b.lines ?? o.lines);
     return this.prisma.$transaction(async (tx) => {
       if (b.lines) await tx.invPurchaseLine.deleteMany({ where: { orderId: id } });
-      return tx.invPurchaseOrder.update({ where: { id }, include: { lines: true }, data: { supplierId: b.supplierId, warehouseId: b.warehouseId, expectedDate: day(b.expectedDate), notes: b.notes, ...(b.lines ? { lines: { create: b.lines.map(POL) } } : {}) } });
+      return tx.invPurchaseOrder.update({ where: { id }, include: { lines: true }, data: { supplierId: b.supplierId, warehouseId: b.warehouseId, expectedDate: day(b.expectedDate), notes: b.notes, ...(b.lines ? { lines: { create: (await this.baseUnits(u.organizationId, b.lines, 'unitCostPaise')).map(POL) } } : {}) } });
     });
   }
   async placePO(u: AuthUser, id: string) {
@@ -187,6 +212,7 @@ export class InventoryService {
     await this.prisma.$transaction(async (tx) => {
       const o = await tx.invPurchaseOrder.findFirst({ where: { id, organizationId: u.organizationId, status: { in: ['ORDERED', 'PARTIAL'] } }, include: { lines: true } });
       if (!o) throw new ConflictException('Order not found or not open for receiving');
+      if (o.salesOrderId) throw new ConflictException('This is a drop-ship order: mark it delivered instead');
       let value = 0n; const ref = randomUUID();
       for (const m of b.lines) {
         const line = o.lines.find((l) => l.id === m.lineId); if (!line) throw new BadRequestException('lineId does not belong to this order');
@@ -227,15 +253,16 @@ export class InventoryService {
   async getSO(u: AuthUser, id: string) { const o = await this.prisma.invSalesOrder.findFirst({ where: { id, organizationId: u.organizationId }, include: { lines: true } }); if (!o) throw new NotFoundException('Sales order not found'); return o; }
   async createSO(u: AuthUser, b: d.SalesOrderDto) {
     await this.checkRefs(u, b.customerId, 'CUSTOMER', b.warehouseId, b.lines);
-    const o = await this.prisma.invSalesOrder.create({ data: { organizationId: u.organizationId, customerId: b.customerId, warehouseId: b.warehouseId, notes: b.notes, lines: { create: b.lines.map(SOL) } }, include: { lines: true } });
+    const o = await this.prisma.invSalesOrder.create({ data: { organizationId: u.organizationId, customerId: b.customerId, warehouseId: b.warehouseId, notes: b.notes, lines: { create: (await this.priced(u.organizationId, b.customerId, b.lines)).map(SOL) } }, include: { lines: true } });
     await this.log(u, 'so.created', o.id); return o;
   }
   async patchSO(u: AuthUser, id: string, b: Partial<d.SalesOrderDto>) {
     const o = await this.getSO(u, id); if (o.status !== 'DRAFT') throw new ConflictException('Only draft orders can be edited');
     await this.checkRefs(u, b.customerId ?? o.customerId, 'CUSTOMER', b.warehouseId ?? o.warehouseId, b.lines ?? o.lines);
+    const soLines = b.lines ? await this.priced(u.organizationId, b.customerId ?? o.customerId, b.lines) : undefined;
     return this.prisma.$transaction(async (tx) => {
       if (b.lines) await tx.invSalesLine.deleteMany({ where: { orderId: id } });
-      return tx.invSalesOrder.update({ where: { id }, include: { lines: true }, data: { customerId: b.customerId, warehouseId: b.warehouseId, notes: b.notes, ...(b.lines ? { lines: { create: b.lines.map(SOL) } } : {}) } });
+      return tx.invSalesOrder.update({ where: { id }, include: { lines: true }, data: { customerId: b.customerId, warehouseId: b.warehouseId, notes: b.notes, ...(soLines ? { lines: { create: soLines.map(SOL) } } : {}) } });
     });
   }
   async confirmSO(u: AuthUser, id: string) {
@@ -249,7 +276,7 @@ export class InventoryService {
   async cancelSO(u: AuthUser, id: string) {
     const o = await this.getSO(u, id);
     if (!['DRAFT', 'CONFIRMED'].includes(o.status) || o.lines.some((l) => l.fulfilledQty > 0)) throw new ConflictException('Orders with shipments cannot be cancelled');
-    return this.prisma.invSalesOrder.update({ where: { id }, data: { status: 'CANCELLED' } });
+    return this.prisma.invSalesOrder.update({ where: { id }, data: { status: 'CANCELLED', lines: { updateMany: { where: {}, data: { reservedQty: 0 } } } } });
   }
   async fulfilSO(u: AuthUser, id: string, b: d.OrderMoveDto) {
     await this.prisma.$transaction(async (tx) => {
@@ -261,7 +288,7 @@ export class InventoryService {
         const n = await tx.$executeRaw`UPDATE inv_sales_lines SET "fulfilledQty" = "fulfilledQty" + ${m.qty}::int WHERE id = ${line.id}::uuid AND "fulfilledQty" + ${m.qty}::int <= qty`;
         if (!n) throw new ConflictException('Shipping more than ordered');
         const out = await this.stock.issue(tx, u.organizationId, { warehouseId: o.warehouseId, productId: line.productId, qty: m.qty, type: 'ISSUE', refType: 'SO', refId: id, note: `SO ${o.number}`, userId: u.id, batchNo: m.batchNo, serialNos: m.serialNos });
-        await tx.$executeRaw`UPDATE inv_sales_lines SET "issuedCostPaise" = "issuedCostPaise" + ${out.totalCost}::bigint WHERE id = ${line.id}::uuid`;
+        await tx.$executeRaw`UPDATE inv_sales_lines SET "issuedCostPaise" = "issuedCostPaise" + ${out.totalCost}::bigint, "reservedQty" = GREATEST("reservedQty" - ${m.qty}::int, 0) WHERE id = ${line.id}::uuid`;
         cost += out.totalCost; shipped.push({ productId: line.productId, qty: m.qty, unitPricePaise: Number(line.unitPricePaise) });
       }
       await this.emit(tx, u, 'inventory.so.shipped', { orderId: id, number: o.number, costPaise: Number(cost), partnerId: o.customerId, lines: shipped });
@@ -318,10 +345,20 @@ export class InventoryService {
   async stockSummary(u: AuthUser, q: d.ListQ) {
     const prods = await this.prisma.invProduct.findMany({ where: { organizationId: u.organizationId, deletedAt: null, isActive: true }, orderBy: { name: 'asc' }, include: { category: { select: { name: true } } } });
     const lv = await this.prisma.invStockLevel.groupBy({ by: ['productId'], where: { organizationId: u.organizationId, ...(q.warehouseId ? { warehouseId: q.warehouseId } : {}) }, _sum: { qty: true, valuePaise: true } });
-    let rows = prods.map((p) => { const l = lv.find((x) => x.productId === p.id); const onHand = l?._sum.qty ?? 0; return { id: p.id, sku: p.sku, name: p.name, category: p.category?.name ?? null, unit: p.unit, onHand, valuePaise: l?._sum.valuePaise ?? 0n, reorderLevel: p.reorderLevel, reorderQty: p.reorderQty, low: p.reorderLevel > 0 && onHand <= p.reorderLevel }; });
+    const levels = new Map(lv.map((x) => [x.productId, x]));
+    let rows = prods.map((p) => { const l = levels.get(p.id); const onHand = l?._sum.qty ?? 0; return { id: p.id, sku: p.sku, name: p.name, category: p.category?.name ?? null, unit: p.unit, onHand, valuePaise: l?._sum.valuePaise ?? 0n, reorderLevel: p.reorderLevel, reorderQty: p.reorderQty, low: p.reorderLevel > 0 && onHand <= p.reorderLevel }; });
     if (q.lowStock) rows = rows.filter((r) => r.low);
     if (q.q) rows = rows.filter((r) => `${r.sku} ${r.name}`.toLowerCase().includes(q.q!.toLowerCase()));
     return { rows };
+  }
+  /** Stock value and the number of products at or below their reorder level, without loading the products. */
+  async stockTotals(organizationId: string) {
+    const [r] = await this.prisma.$queryRaw<{ value: bigint; low: number }[]>`
+      SELECT COALESCE(SUM(l.value), 0)::bigint AS value, COUNT(*) FILTER (WHERE p."reorderLevel" > 0 AND COALESCE(l.qty, 0) <= p."reorderLevel")::int AS low
+      FROM inv_products p
+      LEFT JOIN (SELECT "productId", SUM(qty) AS qty, SUM("valuePaise") AS value FROM inv_stock_levels WHERE "organizationId" = ${organizationId}::uuid GROUP BY 1) l ON l."productId" = p.id
+      WHERE p."organizationId" = ${organizationId}::uuid AND p."deletedAt" IS NULL AND p."isActive"`;
+    return { stockValuePaise: Number(r.value), lowStockProducts: r.low };
   }
   async reorder(u: AuthUser) {
     const s = await this.stockSummary(u, { lowStock: 'true' } as d.ListQ);
@@ -339,8 +376,8 @@ export class InventoryService {
       this.prisma.invStockLevel.aggregate({ where: { organizationId: o }, _sum: { qty: true, valuePaise: true } }),
       this.prisma.invPurchaseOrder.count({ where: { organizationId: o, status: { in: ['ORDERED', 'PARTIAL'] } } }),
       this.prisma.invSalesOrder.count({ where: { organizationId: o, status: { in: ['CONFIRMED', 'PARTIAL'] } } }),
-      this.expiring(u, 30), this.stockSummary(u, {} as d.ListQ),
+      this.expiring(u, 30), this.stockTotals(o),
     ]);
-    return { activeProducts: skus, unitsOnHand: val._sum.qty ?? 0, stockValuePaise: val._sum.valuePaise ?? 0n, lowStockProducts: sum.rows.filter((r) => r.low).length, openPurchaseOrders: openPOs, openSalesOrders: openSOs, expiringBatches: expiring.items.length };
+    return { activeProducts: skus, unitsOnHand: val._sum.qty ?? 0, stockValuePaise: val._sum.valuePaise ?? 0n, lowStockProducts: sum.lowStockProducts, openPurchaseOrders: openPOs, openSalesOrders: openSOs, expiringBatches: expiring.items.length };
   }
 }

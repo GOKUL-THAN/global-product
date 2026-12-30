@@ -1,0 +1,47 @@
+'use client';
+import { useState } from 'react';
+import { api } from '@/lib/api';
+import { btn2, useList, card, ErrorNote, inputCls } from '@/components/ui';
+import { Section, useRun } from '@/components/feature';
+import { inr } from '@/lib/format';
+
+const FIELDS: [string, string][] = [['amountPaise', 'Amount'], ['expectedClose', 'Expected close date'], ['accountId', 'Account'], ['contactId', 'Contact'], ['competitor', 'Competitor']];
+
+function Node({ t }: { t: any }) {
+  return <li><span className="font-medium">{t.name}</span> <span className="text-faint">states {t.states.join(', ')} · {t.openDeals} open deals · {inr(t.openPaise)}</span>
+    {t.children.length > 0 && <ul className="ml-5 list-disc">{t.children.map((c: any) => <Node key={c.id} t={c} />)}</ul>}</li>;
+}
+
+export default function CrmRules() {
+  const pipelines = useList<any>(() => api('/crm/pipelines'), []);
+  const rules = useList<any>(() => api('/crm/stage-rules'), []);
+  const tree = useList<any>(() => api('/crm/territory-tree'), []);
+  const { run, note } = useRun(() => { rules.reload(); tree.reload(); });
+  const [child, setChild] = useState(''); const [parent, setParent] = useState('');
+  const flat = (list: any[]): any[] => list.flatMap((t) => [t, ...flat(t.children)]);
+  const all = flat(tree.data ?? []);
+  const toggle = (pipelineId: string | null, stage: string, field: string) => {
+    const cur: string[] = (rules.data ?? []).find((r: any) => r.pipelineKey === (pipelineId ?? '') && r.stage === stage)?.requiredFields ?? [];
+    const requiredFields = cur.includes(field) ? cur.filter((f) => f !== field) : [...cur, field];
+    run(() => api('/crm/stage-rules', { method: 'PUT', body: JSON.stringify({ pipelineId: pipelineId ?? undefined, stage, requiredFields }) }));
+  };
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold">Stage rules & territory tree</h1>
+      {note}
+      {(pipelines.data ?? []).map((p: any) => <Section key={p.id ?? 'default'} title={`${p.name}: what a deal needs before entering each stage`}>
+        <div className={`${card} overflow-x-auto`}><table className="w-full text-sm"><thead className="text-faint"><tr><th className="p-2 text-left">Stage</th>{FIELDS.map(([k, label]) => <th key={k} className="p-2">{label}</th>)}</tr></thead>
+          <tbody>{p.stages.filter((s: any) => s.key !== 'LOST').map((s: any) => <tr key={s.key} className="border-t"><td className="p-2">{s.name}</td>
+            {FIELDS.map(([k, label]) => <td key={k} className="p-2 text-center"><input type="checkbox" aria-label={`${s.name} needs ${label}`} checked={!!(rules.data ?? []).find((r: any) => r.pipelineKey === (p.id ?? '') && r.stage === s.key)?.requiredFields.includes(k)} onChange={() => toggle(p.id, s.key, k)} /></td>)}</tr>)}</tbody></table></div>
+      </Section>)}
+      <Section title="Territories">
+        <ErrorNote>{tree.error}</ErrorNote>
+        <ul className="text-sm">{(tree.data ?? []).map((t: any) => <Node key={t.id} t={t} />)}</ul>
+        <div className="flex flex-wrap items-center gap-2 text-sm">Put
+          <select aria-label="Territory" value={child} onChange={(e) => setChild(e.target.value)} className={inputCls + ' !w-auto max-w-full'}><option value="">territory…</option>{all.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>under
+          <select aria-label="Parent territory" value={parent} onChange={(e) => setParent(e.target.value)} className={inputCls + ' !w-auto max-w-full'}><option value="">(top level)</option>{all.filter((t) => t.id !== child).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+          <button className={btn2} disabled={!child} onClick={() => run(() => api(`/crm/territories/${child}`, { method: 'PATCH', body: JSON.stringify({ parentId: parent || null }) }))}>Move</button></div>
+      </Section>
+    </div>
+  );
+}

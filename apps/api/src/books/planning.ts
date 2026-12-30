@@ -7,6 +7,7 @@ import { RequirePermissions, RequireProduct } from '../common/auth.types';
 import type { AuthUser } from '../common/auth.types';
 import { CurrentUser } from '../common/guards';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDay } from '../common/time';
 import { LedgerService } from './ledger.service';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -49,7 +50,7 @@ export class BooksPlanningService {
     const [accounts, budgets, actual] = await Promise.all([
       this.prisma.booksAccount.findMany({ where: { organizationId: u.organizationId, type: { in: ['INCOME', 'EXPENSE'] } }, orderBy: { code: 'asc' } }),
       this.prisma.booksBudget.findMany({ where: { organizationId: u.organizationId, month } }),
-      this.prisma.booksJournalLine.groupBy({ by: ['accountId'], where: { entry: { organizationId: u.organizationId, date: range } }, _sum: { debitPaise: true, creditPaise: true } }),
+      this.prisma.booksJournalLine.groupBy({ by: ['accountId'], where: { entry: { organizationId: u.organizationId, date: range, source: { not: 'CLOSING' } } }, _sum: { debitPaise: true, creditPaise: true } }),
     ]);
     const rows = accounts.map((a) => {
       const x = actual.find((r) => r.accountId === a.id);
@@ -65,7 +66,7 @@ export class BooksPlanningService {
 
   async cashFlow(u: AuthUser, q: FlowQ) {
     await this.ledger.ensureChart(u.organizationId);
-    const to = day(q.to ?? new Date().toISOString());
+    const to = day(q.to ?? await orgDay(this.prisma, u.organizationId));
     const from = q.from ? day(q.from) : new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), 1));
     if (from > to) throw new BadRequestException('from is after to');
     const accounts = await this.prisma.booksAccount.findMany({ where: { organizationId: u.organizationId } });

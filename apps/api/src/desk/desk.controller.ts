@@ -26,6 +26,7 @@ export class DeskController {
   @Patch('tickets/:id') @W patch(@CurrentUser() u: U, @Id() id: string, @Body() b: d.TicketPatchDto) { return this.s.patch(u, id, b); }
   @Post('tickets/:id/assign') @W assign(@CurrentUser() u: U, @Id() id: string, @Body() b: d.AssignDto) { return this.s.assign(u, id, b); }
   @Post('tickets/:id/status') @W status(@CurrentUser() u: U, @Id() id: string, @Body() b: d.StatusDto) { return this.s.setStatus(u, id, b); }
+  @Post('tickets/:id/split') @W split(@CurrentUser() u: U, @Id() id: string, @Body() b: d.SplitDto) { return this.s.split(u, id, b); }
   @Post('tickets/:id/messages') @W msg(@CurrentUser() u: U, @Id() id: string, @Body() b: d.MessageDto) { return this.s.addMessage(u, id, b); }
 
   @Get('sla') @R sla(@CurrentUser() u: U) { return this.s.slaGet(u); }

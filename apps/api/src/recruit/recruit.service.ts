@@ -16,6 +16,8 @@ const NEXT: Record<string, string[]> = {
   OFFER: ['REJECTED'],
 };
 
+const cleanTags = (tags?: string[]) => [...new Set((tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean))];
+
 @Injectable()
 export class RecruitService {
   constructor(private prisma: PrismaService, private audit: AuditService, private access: AccessService,
@@ -31,6 +33,7 @@ export class RecruitService {
   }
 
   // ───────── jobs ─────────
+  departments(u: AuthUser) { return this.prisma.hrDepartment.findMany({ where: { organizationId: u.organizationId }, orderBy: { name: 'asc' }, select: { id: true, name: true } }); }
   async jobs(u: AuthUser) {
     const rows = await this.prisma.recJob.findMany({ where: { organizationId: u.organizationId }, orderBy: { createdAt: 'desc' }, include: { applications: { select: { stage: true } } } });
     return rows.map(({ applications, ...j }) => ({ ...j, applications: applications.length, hired: applications.filter((a) => a.stage === 'HIRED').length }));
@@ -43,7 +46,8 @@ export class RecruitService {
   }
   async patchJob(u: AuthUser, id: string, b: d.JobPatchDto) {
     if (!(await this.prisma.recJob.findFirst({ where: { id, organizationId: u.organizationId } }))) throw new NotFoundException('Job not found');
-    const job = await this.prisma.recJob.update({ where: { id }, data: { title: b.title, openings: b.openings, status: b.status, description: b.description } });
+    if (b.departmentId && !(await this.prisma.hrDepartment.findFirst({ where: { id: b.departmentId, organizationId: u.organizationId } }))) throw new BadRequestException('departmentId not found');
+    const job = await this.prisma.recJob.update({ where: { id }, data: { departmentId: b.departmentId, location: b.location, employmentType: b.employmentType, title: b.title, openings: b.openings, status: b.status, description: b.description, scorecard: b.scorecard } });
     await this.log(u, 'job.updated', id);
     return job;
   }
@@ -51,7 +55,7 @@ export class RecruitService {
   // ───────── candidates ─────────
   async candidates(u: AuthUser, q: d.RecQuery) {
     const rows = await this.prisma.recCandidate.findMany({
-      where: { organizationId: u.organizationId, ...(q.q ? { OR: [{ fullName: { contains: q.q, mode: 'insensitive' } }, { email: { contains: q.q, mode: 'insensitive' } }] } : {}) },
+      where: { organizationId: u.organizationId, ...(q.tag ? { tags: { has: q.tag.trim().toLowerCase() } } : {}), ...(q.q ? { OR: [{ fullName: { contains: q.q, mode: 'insensitive' } }, { email: { contains: q.q, mode: 'insensitive' } }] } : {}) },
       orderBy: { createdAt: 'desc' }, take: 200,
     });
     return rows.map(({ resumeKey, ...c }) => ({ ...c, hasResume: !!resumeKey }));
@@ -59,9 +63,16 @@ export class RecruitService {
   async createCandidate(u: AuthUser, b: d.CandidateDto) {
     const email = b.email.toLowerCase();
     if (await this.prisma.recCandidate.findUnique({ where: { organizationId_email: { organizationId: u.organizationId, email } } })) throw new ConflictException('A candidate with that email already exists');
-    const c = await this.prisma.recCandidate.create({ data: { ...b, email, organizationId: u.organizationId } });
+    const c = await this.prisma.recCandidate.create({ data: { ...b, tags: cleanTags(b.tags), email, organizationId: u.organizationId } });
     await this.log(u, 'candidate.created', c.id);
     return c;
+  }
+  /** Tags are how a talent pool is kept: tag a candidate, then filter by it when a job opens. */
+  async patchCandidate(u: AuthUser, id: string, b: d.CandidatePatchDto) {
+    await this.candidate(u, id);
+    const { resumeKey, ...c } = await this.prisma.recCandidate.update({ where: { id }, data: { ...b, tags: b.tags && cleanTags(b.tags) } });
+    await this.log(u, 'candidate.updated', id);
+    return { ...c, hasResume: !!resumeKey };
   }
   private async candidate(u: AuthUser, id: string) {
     const c = await this.prisma.recCandidate.findFirst({ where: { id, organizationId: u.organizationId } });
@@ -136,7 +147,11 @@ export class RecruitService {
     const i = await this.prisma.recInterview.findFirst({ where: { id, organizationId: u.organizationId } });
     if (!i) throw new NotFoundException('Interview not found');
     if (i.interviewerId !== u.id && !this.isAdmin(u)) throw new ForbiddenException('Only the interviewer or a Recruit admin can record feedback');
-    const n = await this.prisma.recInterview.updateMany({ where: { id, status: 'SCHEDULED' }, data: { status: b.status, rating: b.rating, recommendation: b.recommendation, feedback: b.feedback } });
+    const app = await this.prisma.recApplication.findFirstOrThrow({ where: { id: i.applicationId, organizationId: u.organizationId }, include: { job: { select: { scorecard: true } } } });
+    const given = b.scores?.map((x) => x.criterion) ?? [];
+    if (new Set(given).size !== given.length || given.some((c) => !app.job.scorecard.includes(c))) throw new BadRequestException("Scores must be for this job's scorecard, once each");
+    const scores = b.scores?.map((x) => ({ criterion: x.criterion, score: x.score }));
+    const n = await this.prisma.recInterview.updateMany({ where: { id, status: 'SCHEDULED' }, data: { status: b.status, rating: b.rating, recommendation: b.recommendation, feedback: b.feedback, scores } });
     if (!n.count) throw new ConflictException('This interview is already closed');
     await this.log(u, 'interview.feedback', id);
     return this.application(u, i.applicationId);

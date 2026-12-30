@@ -17,11 +17,13 @@ const Id = () => Param('id', ParseUUIDPipe);
 export class RecruitController {
   constructor(private s: RecruitService) {}
   @Get('interviewers') @W interviewers(@CurrentUser() u: U) { return this.s.interviewers(u); }
+  @Get('departments') @R departments(@CurrentUser() u: U) { return this.s.departments(u); }
   @Get('report') @R report(@CurrentUser() u: U) { return this.s.report(u); }
   @Get('jobs') @R jobs(@CurrentUser() u: U) { return this.s.jobs(u); }
   @Post('jobs') @W createJob(@CurrentUser() u: U, @Body() b: d.JobDto) { return this.s.createJob(u, b); }
   @Patch('jobs/:id') @W patchJob(@CurrentUser() u: U, @Id() id: string, @Body() b: d.JobPatchDto) { return this.s.patchJob(u, id, b); }
   @Get('candidates') @R candidates(@CurrentUser() u: U, @Query() q: d.RecQuery) { return this.s.candidates(u, q); }
+  @Patch('candidates/:id') @W patchCandidate(@CurrentUser() u: U, @Id() id: string, @Body() b: d.CandidatePatchDto) { return this.s.patchCandidate(u, id, b); }
   @Post('candidates') @W createCandidate(@CurrentUser() u: U, @Body() b: d.CandidateDto) { return this.s.createCandidate(u, b); }
   @Post('candidates/:id/resume') @W @ApiConsumes('multipart/form-data') @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
   upload(@CurrentUser() u: U, @Id() id: string, @UploadedFile() f?: UploadedBlob) { return this.s.uploadResume(u, id, f); }

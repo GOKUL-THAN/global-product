@@ -1,9 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { orgDay } from '../common/time';
 import { AuditService } from '../common/audit.service';
 import type { AuthUser } from '../common/auth.types';
 import { LedgerService } from './ledger.service';
 import * as d from './recon.dto';
+import { parseStatement } from './statement-parsers';
 
 const day = (s: string) => new Date(`${s}T00:00:00.000Z`);
 const iso = (t: Date) => t.toISOString().slice(0, 10);
@@ -28,7 +30,7 @@ export class BooksReconService {
 
   async import(u: AuthUser, b: d.ImportDto) {
     await this.bankAccount(u.organizationId, b.accountId);
-    const today = iso(new Date());
+    const today = await orgDay(this.prisma, u.organizationId);
     const seen = new Map<string, number>(); const rows = [];
     for (const l of b.lines) {
       if (l.amountPaise === 0) throw new BadRequestException('A statement line cannot have a zero amount');
@@ -44,6 +46,13 @@ export class BooksReconService {
     });
     await this.log(u, 'bank.imported', batchId, { added: r.count, skipped: rows.length - r.count });
     return { batchId, added: r.count, skippedDuplicates: rows.length - r.count };
+  }
+
+  async importFile(u: AuthUser, b: d.StatementFileDto) {
+    const lines = parseStatement(b.format, b.content);
+    if (!lines.length) throw new BadRequestException(`No transactions found in this ${b.format.toUpperCase()} file`);
+    if (lines.length > 500) throw new BadRequestException('A file may hold at most 500 transactions; export a shorter period');
+    return this.import(u, { accountId: b.accountId, lines });
   }
 
   async list(u: AuthUser, q: d.BankListQ) {
@@ -66,6 +75,7 @@ export class BooksReconService {
       WHERE e."organizationId" = ${org}::uuid AND jl."accountId" = ${l.accountId}::uuid
         AND jl."debitPaise" - jl."creditPaise" = ${l.amountPaise}
         AND NOT EXISTS (SELECT 1 FROM books_bank_lines b WHERE b."matchedLineId" = jl.id)
+        AND NOT EXISTS (SELECT 1 FROM books_bank_splits s WHERE s."journalLineId" = jl.id)
       ORDER BY gap ASC, e.date ASC LIMIT ${limit}`;
     return rows.map((r) => ({ journalLineId: r.id, entryNumber: r.number, date: iso(r.date), memo: r.memo, source: r.source, amountPaise: Number(r.net), daysApart: Number(r.gap) }));
   }
@@ -79,6 +89,7 @@ export class BooksReconService {
     const jl = await this.prisma.booksJournalLine.findFirst({ where: { id: journalLineId, accountId: bl.accountId, entry: { organizationId: org } } });
     if (!jl) throw new BadRequestException('That ledger line is not on this account');
     if (jl.debitPaise - jl.creditPaise !== bl.amountPaise) throw new BadRequestException('Amounts differ — a statement line must match one ledger line of exactly the same amount');
+    if (await this.prisma.booksBankSplit.count({ where: { journalLineId } })) throw new ConflictException('That ledger line is already matched to another statement line');
     try {
       const r = await this.prisma.booksBankLine.updateMany({ where: { id: bankLineId, organizationId: org, matchedLineId: null }, data: { matchedLineId: journalLineId, matchedAt: new Date(), matchedById: userId } });
       if (r.count !== 1) throw new ConflictException('Statement line is already matched');
@@ -86,8 +97,12 @@ export class BooksReconService {
   }
   async match(u: AuthUser, id: string, b: d.MatchDto) { await this.doMatch(u.organizationId, u.id, id, b.journalLineId); await this.log(u, 'bank.matched', id, { journalLineId: b.journalLineId }); return this.ser(await this.line(u.organizationId, id)); }
   async unmatch(u: AuthUser, id: string) {
+    const line = await this.line(u.organizationId, id);
+    const signed = await this.prisma.booksReconciliation.findFirst({ where: { organizationId: u.organizationId, accountId: line.accountId, statementDate: { gte: line.date } } });
+    if (signed) throw new ConflictException('This line is part of a signed-off reconciliation; reopen it first');
     const r = await this.prisma.booksBankLine.updateMany({ where: { id, organizationId: u.organizationId, matchedLineId: { not: null } }, data: { matchedLineId: null, matchedAt: null, matchedById: null } });
     if (r.count !== 1) { await this.line(u.organizationId, id); throw new BadRequestException('Statement line is not matched'); }
+    await this.prisma.booksBankSplit.deleteMany({ where: { bankLineId: id } });
     await this.log(u, 'bank.unmatched', id); return this.ser(await this.line(u.organizationId, id));
   }
 
@@ -125,7 +140,7 @@ export class BooksReconService {
   async summary(u: AuthUser, q: d.AccountQ) {
     const acc = await this.bankAccount(u.organizationId, q.accountId); const org = u.organizationId;
     const [book] = await this.prisma.$queryRaw<{ bal: bigint; n: bigint }[]>`SELECT COALESCE(SUM(jl."debitPaise" - jl."creditPaise"), 0) AS bal, COUNT(*) AS n FROM books_journal_lines jl JOIN books_journal_entries e ON e.id = jl."entryId" WHERE e."organizationId" = ${org}::uuid AND jl."accountId" = ${q.accountId}::uuid`;
-    const [unclr] = await this.prisma.$queryRaw<{ net: bigint; n: bigint }[]>`SELECT COALESCE(SUM(jl."debitPaise" - jl."creditPaise"), 0) AS net, COUNT(*) AS n FROM books_journal_lines jl JOIN books_journal_entries e ON e.id = jl."entryId" WHERE e."organizationId" = ${org}::uuid AND jl."accountId" = ${q.accountId}::uuid AND NOT EXISTS (SELECT 1 FROM books_bank_lines b WHERE b."matchedLineId" = jl.id)`;
+    const [unclr] = await this.prisma.$queryRaw<{ net: bigint; n: bigint }[]>`SELECT COALESCE(SUM(jl."debitPaise" - jl."creditPaise"), 0) AS net, COUNT(*) AS n FROM books_journal_lines jl JOIN books_journal_entries e ON e.id = jl."entryId" WHERE e."organizationId" = ${org}::uuid AND jl."accountId" = ${q.accountId}::uuid AND NOT EXISTS (SELECT 1 FROM books_bank_lines b WHERE b."matchedLineId" = jl.id) AND NOT EXISTS (SELECT 1 FROM books_bank_splits s WHERE s."journalLineId" = jl.id)`;
     const [st] = await this.prisma.$queryRaw<{ total: bigint; matched: bigint; unmatched: bigint; un_n: bigint; m_n: bigint }[]>`SELECT COALESCE(SUM("amountPaise"), 0) AS total, COALESCE(SUM("amountPaise") FILTER (WHERE "matchedLineId" IS NOT NULL), 0) AS matched, COALESCE(SUM("amountPaise") FILTER (WHERE "matchedLineId" IS NULL), 0) AS unmatched, COUNT(*) FILTER (WHERE "matchedLineId" IS NULL) AS un_n, COUNT(*) FILTER (WHERE "matchedLineId" IS NOT NULL) AS m_n FROM books_bank_lines WHERE "organizationId" = ${org}::uuid AND "accountId" = ${q.accountId}::uuid`;
     const n = (v: bigint) => Number(v);
     return {
@@ -146,7 +161,7 @@ export class BooksReconService {
   }
   async setLock(u: AuthUser, b: d.LockDto) {
     const to = day(b.lockedThrough); if (Number.isNaN(to.getTime()) || iso(to) !== b.lockedThrough) throw new BadRequestException('Invalid date');
-    if (b.lockedThrough > iso(new Date())) throw new BadRequestException('Cannot lock a period that has not ended yet');
+    if (b.lockedThrough > await orgDay(this.prisma, u.organizationId)) throw new BadRequestException('Cannot lock a period that has not ended yet');
     const cur = await this.prisma.booksPeriodLock.findUnique({ where: { organizationId: u.organizationId } });
     const reopening = !!cur && to < cur.lockedThrough;
     if (reopening && !b.reason) throw new BadRequestException('Give a reason when reopening a closed period');
@@ -155,6 +170,44 @@ export class BooksReconService {
     await this.log(u, reopening ? 'period.reopened' : 'period.locked', undefined, { from: cur ? iso(cur.lockedThrough) : null, to: b.lockedThrough, reason: b.reason, unmatchedStatementLines: unmatched });
     return { ...(await this.getLock(u)), reopened: reopening, warnings: unmatched ? [`${unmatched} bank statement line(s) in this period are still unmatched`] : [] };
   }
+  /**
+   * Moves income and expense balances up to `yearEnd` into retained earnings. Only what is not already
+   * closed moves, so a second run after a late entry closes just the difference.
+   */
+  async closeYear(u: AuthUser, yearEnd: string) {
+    const org = u.organizationId, date = day(yearEnd);
+    if (Number.isNaN(date.getTime()) || iso(date) !== yearEnd) throw new BadRequestException('Invalid date');
+    if (yearEnd >= await orgDay(this.prisma, org)) throw new BadRequestException('The year has not ended yet');
+    await this.ledger.ensureChart(org);
+    const retained = await this.retainedEarnings(org);
+    const result = await this.prisma.$transaction(async (tx) => {
+      // One close at a time per organization.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'year-close:' + org}))`;
+      const sums = await tx.booksJournalLine.groupBy({ by: ['accountId'], where: { account: { organizationId: org, type: { in: ['INCOME', 'EXPENSE'] } }, entry: { organizationId: org, date: { lte: date } } }, _sum: { debitPaise: true, creditPaise: true } });
+      let profit = 0n; const lines: { accountId: string; debit?: bigint; credit?: bigint }[] = [];
+      for (const s of sums) {
+        const net = (s._sum.creditPaise ?? 0n) - (s._sum.debitPaise ?? 0n);
+        if (!net) continue;
+        profit += net;
+        lines.push(net > 0n ? { accountId: s.accountId, debit: net } : { accountId: s.accountId, credit: -net });
+      }
+      if (!lines.length) throw new ConflictException(`There is nothing to close up to ${yearEnd}`);
+      if (profit) lines.push(profit > 0n ? { accountId: retained, credit: profit } : { accountId: retained, debit: -profit });
+      const entry = await this.ledger.post(tx, org, { date, memo: `Year-end close to ${yearEnd}`, source: 'CLOSING', userId: u.id, lines });
+      return { entryId: entry.id, number: entry.number, profitPaise: Number(profit) };
+    });
+    await this.log(u, 'year.closed', result.entryId, { yearEnd, profitPaise: result.profitPaise });
+    return result;
+  }
+  private async retainedEarnings(org: string) {
+    const found = await this.prisma.booksAccount.findFirst({ where: { organizationId: org, systemKey: 'RETAINED' } });
+    if (found) return found.id;
+    const codes = new Set((await this.prisma.booksAccount.findMany({ where: { organizationId: org }, select: { code: true } })).map((a) => a.code));
+    let code = 3900; while (codes.has(String(code))) code++;
+    const made = await this.prisma.booksAccount.create({ data: { organizationId: org, code: String(code), name: 'Retained earnings', type: 'EQUITY', systemKey: 'RETAINED' } });
+    return made.id;
+  }
+
   /** Friendly pre-check used by the ledger (the database trigger is the backstop). */
   async assertOpen(tx: any, org: string, date: Date) {
     const l = await tx.booksPeriodLock.findUnique({ where: { organizationId: org } });
