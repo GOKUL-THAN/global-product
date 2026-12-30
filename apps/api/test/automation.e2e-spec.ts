@@ -134,5 +134,61 @@ describe('Automation flows (e2e)', () => {
       await other.get(`/automation/flows/${flow.id}/runs`, 404);
       await http().delete(`/automation/flows/${flow.id}`).set(bearer(other.token)).expect(404);
     });
+
+    it("cron schedules run on the interval and skip when inactive", async () => {
+      const o = await org();
+
+      // meta should list schedule.interval
+      // One minute interval, valid placeholders check should reject {{name}} since schedule has no fields
+      // Actually schedule.interval has empty fields, so {{name}} is invalid:
+      await make(o, { name: "bad placeholder", trigger: "schedule.interval", cron: "5", actions: [{ type: "notify", title: "Digest {{name}}" }] }, 400);
+
+      // invalid cron values
+      await make(o, { name: "bad", trigger: "schedule.interval", cron: "abc", actions: [{ type: "notify", title: "x" }] }, 400);
+      await make(o, { name: "bad", trigger: "schedule.interval", cron: "0", actions: [{ type: "notify", title: "x" }] }, 400);
+      await make(o, { name: "bad", trigger: "schedule.interval", cron: "-1", actions: [{ type: "notify", title: "x" }] }, 400);
+
+      // meta should list schedule.interval
+      const meta = await o.get("/automation/meta");
+      expect(meta.triggers.map((t: any) => t.key)).toContain("schedule.interval");
+      const schedTrigger = meta.triggers.find((t: any) => t.key === "schedule.interval");
+      expect(schedTrigger.actions).toContain("notify");
+      expect(schedTrigger.actions).toContain("webhook");
+
+      const flow = await make(o, { name: "Hourly digest", trigger: "schedule.interval", cron: "1", actions: [{ type: "notify", title: "Hourly digest" }] });
+
+      // Initially no runs because nextRunAt is in the future
+      await outbox.processAll();
+      await outbox.processAll();
+      expect(await runs(o, flow.id)).toHaveLength(0);
+
+      // Advance nextRunAt to the past manually to force execution
+      await raw.flowDef.update({ where: { id: flow.id }, data: { nextRunAt: new Date(Date.now() - 60_000) } });
+      await outbox.processAll(); // creates the PENDING run
+      await outbox.processAll(); // executes it
+      const histories = await runs(o, flow.id);
+      expect(histories.length).toBeGreaterThan(0);
+      expect(histories[0].status).toBe("SUCCESS");
+      expect((await o.get("/notifications")).items.map((n: any) => n.title)).toContain("Hourly digest");
+
+      // The flow rescheduled itself after running
+      const updated = await raw.flowDef.findUnique({ where: { id: flow.id } });
+      expect(updated!.nextRunAt!.getTime()).toBeGreaterThan(Date.now());
+
+      // Deactivating stops future runs
+      const before = await runs(o, flow.id);
+      await o.patch(`/automation/flows/${flow.id}/active`, { isActive: false });
+      await outbox.processAll();
+      await outbox.processAll();
+      const afterDeactivate = await runs(o, flow.id);
+      expect(afterDeactivate.length).toBe(before.length); // no new runs after deactivation
+    });
+
+    it("scheduled flows cannot use record-only actions (crm_task, desk_ticket, project_task)", async () => {
+      const o = await org();
+      await make(o, { name: "cron task", trigger: "schedule.interval", cron: "5", actions: [{ type: "crm_task", title: "x" }] }, 400);
+      await make(o, { name: "cron ticket", trigger: "schedule.interval", cron: "5", actions: [{ type: "desk_ticket", title: "x" }] }, 400);
+      await make(o, { name: "cron project", trigger: "schedule.interval", cron: "5", actions: [{ type: "project_task", title: "x", projectId: "00000000-0000-0000-0000-000000000000" }] }, 400);
+    });
   });
 });

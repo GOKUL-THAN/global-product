@@ -11,7 +11,7 @@ test('Bookings: service → customer books → the time is gone for others → d
   await dlg.getByLabel(/^Name/).fill('First consultation');
   await dlg.getByLabel(/^Minutes \*/).fill('60');
   await dlg.getByLabel('Priya Admin').check();
-  for (const d of ['Sun', 'Sat']) await dlg.getByLabel(d).check();
+  for (const d of ['Sun', 'Sat']) await dlg.getByRole('checkbox', { name: d }).check();
   await dlg.getByLabel(/^Opens/).fill('10:00');
   await dlg.getByLabel(/^Closes/).fill('10:30');
   await dlg.getByRole('button', { name: 'Save' }).click();

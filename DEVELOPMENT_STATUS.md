@@ -346,4 +346,20 @@ Repository was empty at start; this is the first milestone.
 **Not done (honest list)**
 - Real file storage (MinIO not wired; `storageKey` is recorded but files are not actually stored/retrieved from object storage), document preview, real-time collaboration, team folders beyond org-wide sharing, file restore from version, search across full text content.
 
-## Next milestone: Flow cron scheduling (FLOW-06) — time-based triggers for scheduled flows.
+## M13 — Flow cron scheduling (FLOW-06): COMPLETE
+
+**Built**
+- `schedule.interval` trigger: time-based flows that run on a configurable interval (1–525600 minutes).
+- `FlowDef.cron` and `FlowDef.nextRunAt` fields (migration `20261224050000_flow_cron`).
+- `FlowService.enqueueScheduled()`: called from the outbox poll loop, creates PENDING flow runs for due scheduled flows and advances `nextRunAt`.
+- Scheduled flows re-check owner permissions on every run; only `notify` and `webhook` actions are allowed (no record-dependent actions like `crm_task`, `desk_ticket`, `project_task`).
+- Placeholder validation rejects `{{field}}` in scheduled flow actions (no record data available).
+- Validation: cron interval must be a positive integer between 1 and 525600 minutes.
+- Tests: 2 new API e2e tests (cron schedules run on interval + skip when inactive; scheduled flows reject record-only actions).
+
+**Access rules**
+- Scheduled flows need `automation.write` (the trigger's own product permission is not checked since there's no record). Notify recipients need the trigger's product permission.
+
+**Not done**
+- Cron expression parsing (only fixed-minute intervals supported).
+- No UI for scheduling flows yet (API only).

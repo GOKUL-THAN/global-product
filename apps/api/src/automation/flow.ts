@@ -143,8 +143,9 @@ export class FlowService {
         if (['greater_than', 'less_than'].includes(c.op) && (t.fields[c.field] !== 'number' || !Number.isFinite(Number(c.value || NaN)))) throw new BadRequestException(`${c.op} needs a number field and a number`);
         if (!['is_empty', 'is_not_empty'].includes(c.op) && !c.value) throw new BadRequestException('A condition value is required');
       }
-      for (const a of f.actions) for (const p of placeholders(`${a.title} ${a.message ?? ''}`)) if (!(p in t.fields)) throw new BadRequestException(`Unknown placeholder {{${p}}}`);
     }
+    // Always validate placeholders. Scheduled flows have no record fields, so no {{...}} placeholders are allowed.
+    for (const a of f.actions) for (const p of placeholders(`${a.title} ${a.message ?? ''}`)) if (!(p in t.fields)) throw new BadRequestException(`Unknown placeholder {{${p}}}`);
     // Scheduled flows: validate the cron interval is present and reasonable.
     if (scheduled && !f.cron) throw new BadRequestException('A scheduled flow needs a cron interval in minutes');
     if (scheduled && f.cron) {

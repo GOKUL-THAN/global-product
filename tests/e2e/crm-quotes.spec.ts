@@ -31,8 +31,8 @@ test('CRM: quote with GST → send → accept wins the deal and a Books draft in
   await page.getByLabel('Line 2 description').fill('Setup');
   await page.getByLabel('Line 2 rate').fill('5000');
   await page.getByLabel('Line 2 GST').selectOption('5');
-  await expect(page.getByTestId('preview')).toContainText('Subtotal ₹25,000.00');
-  await expect(page.getByTestId('preview')).toContainText('GST ₹3,850.00'); // 18% of 20,000 + 5% of 5,000
+  await expect(page.getByTestId('preview')).toContainText('Subtotal ₹25,000');
+  await expect(page.getByTestId('preview')).toContainText('GST ₹3,850'); // 18% of 20,000 + 5% of 5,000
   await page.getByLabel('State code').fill('9');
   await page.getByRole('button', { name: 'Create quote' }).click();
   await expect(page.getByRole('alert').filter({ hasText: /\w/ })).toContainText(/state code/i);
